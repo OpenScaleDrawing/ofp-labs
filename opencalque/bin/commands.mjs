@@ -190,15 +190,16 @@ function render(renderer, drawings) {
       return null
     }
     writeFileSync(svg.replace(/\.svg$/, '.render.txt'), said || 'The renderer reported nothing.\n')
-    entries.push({ svg: d.svg, drawn: d.drawn, sha256: sha256(d.bytes), renderer: commit, reported: said.trim().length > 0 })
+    entries.push({ svg: d.svg, svgSha256: sha256(readFileSync(svg)), drawn: d.drawn, sha256: sha256(d.bytes), renderer: commit, reported: said.trim().length > 0 })
   }
   return entries
 }
 
 // Writes nothing: regenerates every file in memory and compares it with the
-// committed one, byte for byte, and checks each committed SVG was drawn from
-// the OFP file now beside it.
-function outreachCheck(spec) {
+// committed one, byte for byte; checks each committed SVG is the one
+// renders.json records, and was drawn from the OFP file now beside it. `dir`
+// is the outreach folder to check, for the tests.
+export function outreachCheck(spec, dir = OUTREACH) {
   const { files, checks, drawings } = outreachFiles(spec)
   let problems = 0
   const problem = (message) => {
@@ -206,23 +207,24 @@ function outreachCheck(spec) {
     problems++
   }
   for (const [path, text] of files) {
-    const committed = join(OUTREACH, path)
+    const committed = join(dir, path)
     if (!existsSync(committed)) problem(`${path}: missing`)
     else if (!readFileSync(committed).equals(Buffer.from(text, 'utf8'))) problem(`${path}: differs from what the converter writes now`)
   }
   for (const [path, result] of checks) if (!result.ok) problem(`${path}: its check fails: ${result.errors.join('; ')}`)
-  const rendersPath = join(OUTREACH, 'renders.json')
+  const rendersPath = join(dir, 'renders.json')
   const renders = existsSync(rendersPath) ? JSON.parse(readFileSync(rendersPath, 'utf8')) : []
   if (renders.length !== drawings.length) problem(`renders.json: ${renders.length} entries, expected ${drawings.length}`)
   for (const d of drawings) {
     const entry = renders.find((r) => r.svg === d.svg)
     if (!entry) problem(`${d.svg}: not in renders.json`)
     else if (entry.sha256 !== sha256(d.bytes)) problem(`${d.svg}: drawn from another version of ${d.drawn}`)
-    if (!existsSync(join(OUTREACH, d.svg))) problem(`${d.svg}: missing`)
-    if (!existsSync(join(OUTREACH, d.svg.replace(/\.svg$/, '.render.txt')))) problem(`${d.svg.replace(/\.svg$/, '.render.txt')}: missing`)
+    if (!existsSync(join(dir, d.svg))) problem(`${d.svg}: missing`)
+    else if (entry && entry.svgSha256 !== sha256(readFileSync(join(dir, d.svg)))) problem(`${d.svg}: not the SVG renders.json records`)
+    if (!existsSync(join(dir, d.svg.replace(/\.svg$/, '.render.txt')))) problem(`${d.svg.replace(/\.svg$/, '.render.txt')}: missing`)
   }
   const compared = files.size + drawings.length
-  console.error(problems ? `${problems} problem(s) in outreach/` : `outreach/ is as the converter writes it: ${files.size} files compared, ${drawings.length} SVGs matched to what they draw`)
+  console.error(problems ? `${problems} problem(s) in outreach/` : `outreach/ is as the converter writes it: ${files.size} files compared, ${drawings.length} SVGs matched to what they draw and to their recorded hashes`)
   if (compared === 0) return 2
   return problems ? 1 : 0
 }

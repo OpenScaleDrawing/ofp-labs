@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { DidNotRun } from './lib.mjs'
 
 // Raise this when cases are added.
-const EXPECTED = 59
+const EXPECTED = 68
 
 const dir = fileURLToPath(new URL('./cases/', import.meta.url))
 const only = process.argv[2]
@@ -26,6 +26,11 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort()) {
     cases = (await import(pathToFileURL(join(dir, file)).href)).default
   } catch (e) {
     console.log(`DID NOT RUN  ${file}: ${e.message}`)
+    notRun++
+    continue
+  }
+  if (!Array.isArray(cases)) {
+    console.log(`DID NOT RUN  ${file}: its default export is not a list of cases`)
     notRun++
     continue
   }

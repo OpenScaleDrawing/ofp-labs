@@ -7,7 +7,7 @@
 // Always format 18: OpenCalque's published schema accepts no other.
 
 import { generateNKeysBetween } from '../vendor/fractional-indexing/index.js'
-import { ITEM_KINDS, KINDS, MANY_TO_ONE, MATERIAL_PATTERNS, ONE_WAY_DOORS, doorTypeOf, windowTypeOf } from './tables.mjs'
+import { ITEM_KINDS, KINDS, MANY_TO_ONE, MATERIAL_PATTERNS, SLIDING_DOORS, doorTypeOf, windowTypeOf } from './tables.mjs'
 import { FORMAT_VERSION, middleAcross, sizeOf } from './adapter.mjs'
 import { add, angle, cross, directionOf, length, mToMm, ofpAngleOf, place, rightOf, rotate, roundTo, scale, sub, textCentreOffset, toOcPoint, unit } from './frame.mjs'
 
@@ -132,6 +132,8 @@ class Writer {
     for (const c of ofp.compasses ?? []) this.compass(c)
     for (const b of ofp.scaleBars ?? []) this.scaleBar(b)
 
+    // OpenCalque needs a layer even in a drawing with nothing on it.
+    if (this.layers.size === 0) this.layerFor({}, 'walls')
     return { name, info, layers: [...this.layers.values()], materials: [...this.materials.values()], nodes: this.nodes, losses: this.losses }
   }
 
@@ -161,6 +163,7 @@ class Writer {
       this.levelIds.set(l.id, node.id)
       previous = { e, height }
     }
+    if (sorted[0].e !== 0) this.lose(sorted[0].l.id, `the lowest level is at ${sorted[0].e} m: OpenCalque stacks levels from 0`)
     this.firstLevel = this.levelIds.get(sorted[0].l.id)
   }
 
@@ -241,10 +244,14 @@ class Writer {
     if (o.kind === 'window') {
       kind = 'arch.window'
       const { type, nearest } = windowTypeOf(o.operation)
-      if (nearest) this.lose(o.id, `window operation "${o.operation}": drawn as a casement`)
+      if (nearest) this.lose(o.id, `window operation "${o.operation}": OpenCalque has no such window, drawn as a fixed one (shut)`)
       props.type = type
       props.panes = Math.max(1, Math.round(o.leaves ?? 1))
-      if (type === 'Casement' || type === 'Tilt and turn') props.angle = roundTo(Math.min(1, Math.max(0, o.openFraction ?? 1)) * 90, 0.001)
+      if (type === 'Casement' || type === 'Tilt and turn') {
+        props.angle = roundTo(Math.min(1, Math.max(0, o.openFraction ?? 1)) * 90, 0.001)
+        // The jamb an odd pane is hinged on: OFP's hingeEnd, as for a door.
+        props.hinge = atZero(o.hingeEnd ?? 'start') ? 'Left' : 'Right'
+      }
       if (type === 'Sliding') props.opened = roundTo(Math.min(1, Math.max(0, o.openFraction ?? 1)) * 100, 0.001)
       props.height = mm(o.height ?? 1.2)
       props.sillHeight = mm(o.sillHeight ?? 0.9)
@@ -263,7 +270,7 @@ class Writer {
       if (o.sillHeight) props.sillHeight = mm(o.sillHeight)
       const hinged = atZero(o.hingeEnd ?? 'start') ? 'Left' : 'Right'
       if (type === 'Single') props.hinge = hinged
-      if (ONE_WAY_DOORS.has(type)) props.slide = hinged
+      if (SLIDING_DOORS.has(type)) props.slide = hinged
       if (type === 'Single' || type === 'Double') props.angle = o.openAngle ?? 90
       if (type === 'Sliding') {
         props.leaves = Math.min(4, Math.max(2, Math.round(o.leaves ?? 2)))

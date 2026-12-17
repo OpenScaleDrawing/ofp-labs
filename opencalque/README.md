@@ -109,6 +109,10 @@ Each output's `.losses.txt` lists what its own conversion dropped.
 - item types with no kind, drawn as a rectangle and their name;
 - metadata other than name, author, client and project.
 
+A window in an OFP file with no `openFraction` is open, by OFP's default, so it
+comes into OpenCalque swung open; OpenCalque's own windows, and those in its
+examples, are shut unless opened.
+
 Rooms are drawn without their floor colour in the SVGs: the renderer fills a
 room only from an outline the file holds, and nothing here works rooms'
 outlines out.

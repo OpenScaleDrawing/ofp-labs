@@ -5,7 +5,7 @@
 // that OpenCalque would migrate as it opens is refused: open and save it there
 // first.
 
-import { DOOR_OPERATIONS, KINDS, NAMED_MATERIALS, ONE_WAY_DOORS, PATTERN_MATERIALS, WINDOW_OPERATIONS, itemTypeOf } from './tables.mjs'
+import { DOOR_OPERATIONS, KINDS, NAMED_MATERIALS, PATTERN_MATERIALS, SLIDING_DOORS, WINDOW_OPERATIONS, itemTypeOf } from './tables.mjs'
 import { childrenOf, course, hostOf, leavesOf, migrationNeeded, openingSpan, resolveProps, sizeOf, wallSides } from './adapter.mjs'
 import { BASELINE_DROP, angle, cross, hexColour, isOfpId, mmToM, place, rotate, roundTo, textCentreOffset, toOfpPoint, unit, sub } from './frame.mjs'
 
@@ -27,6 +27,7 @@ class Converter {
     this.losses = []
     this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], floorOpenings: [], worktops: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
     this.metadata = {}
+    this.fallbackIds = 0
   }
 
   lose(id, what) {
@@ -80,7 +81,7 @@ class Converter {
 
   // The properties every element shares: id, name, level, layer tag, style.
   common(node, plan, { level = true, style = true } = {}) {
-    const el = { id: isOfpId(node.id) ? node.id : `oc-${this.lists.levels.length}-${Object.keys(this.doc.nodes).indexOf(node.id)}` }
+    const el = { id: isOfpId(node.id) ? node.id : `oc-${++this.fallbackIds}` }
     if (typeof node.name === 'string' && node.name) el.name = node.name
     if (level && plan.level) el.level = plan.level
     const layer = node.layer !== undefined ? this.doc.layers[node.layer] : undefined
@@ -397,7 +398,7 @@ class Converter {
         else el.leaves = op.leaves
         if (op.glazed) el.glazed = true
         if (props.type === 'Single') el.hingeEnd = jamb(props.hinge === 'Left')
-        if (ONE_WAY_DOORS.has(props.type)) el.hingeEnd = jamb(props.slide === 'Left')
+        if (SLIDING_DOORS.has(props.type)) el.hingeEnd = jamb(props.slide === 'Left')
         el.swingSide = side
         if (op.operation === 'swing' && props.angle !== 90) el.openAngle = props.angle
         if (op.operation === 'sliding') el.openFraction = roundTo(Math.min(100, Math.max(0, props.opened)) / 100, 0.001)
@@ -410,6 +411,7 @@ class Converter {
       el.operation = WINDOW_OPERATIONS[props.type]
       el.leaves = Math.max(1, Math.round(props.panes))
       el.swingSide = side
+      if ((props.type === 'Casement' || props.type === 'Tilt and turn') && el.leaves % 2 === 1) el.hingeEnd = jamb(props.hinge === 'Left')
       if (props.type === 'Casement' || props.type === 'Tilt and turn') el.openFraction = roundTo(Math.min(1, Math.max(0, props.angle / 90)), 0.001)
       if (props.type === 'Sliding') el.openFraction = roundTo(Math.min(100, Math.max(0, props.opened)) / 100, 0.001)
       el.height = m(props.height)

@@ -52,8 +52,9 @@ export default [
     run() {
       const renders = JSON.parse(readFileSync(join(OUTREACH, 'renders.json'), 'utf8'))
       const text = readme()
-      const section = text.slice(text.indexOf('**What the renderer reported**'), text.indexOf('**Example 03 is drawn two ways.**'))
-      ok(section.length > 0, 'the README has no "What the renderer reported" section')
+      const [from, to] = [text.indexOf('**What the renderer reported**'), text.indexOf('**Example 03 is drawn two ways.**')]
+      ok(from >= 0 && to > from, 'the README has no "What the renderer reported" section, or it has lost the paragraph after it')
+      const section = text.slice(from, to)
       for (const r of renders) {
         const name = r.svg.split('/').pop()
         const said = readFileSync(join(OUTREACH, r.svg.replace(/\.svg$/, '.render.txt')), 'utf8')

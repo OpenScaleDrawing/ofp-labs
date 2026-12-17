@@ -14,6 +14,12 @@ From OpenCalque, github.com/laurent512/opencalque, release 2.23.0
   `packages/core/src/registry.ts`), and the kind and parameter tables in
   `src/tables.mjs` (transcribed from `packages/ext-architecture/src/*.ts` and
   `packages/warehouse/extensions/*.json`).
+- the geometry `src/adapter.mjs` works out as OpenCalque does (`wallSides`,
+  `middleAcross`, `resolveParams`, `openingSpan`, `overlap`, `hostWall`,
+  `cornerSofaSize`, and the migration triggers of `migrations.ts`), `place` in
+  `src/frame.mjs` (`applyTransform`), and `catmullRom` in `src/to-ofp.mjs`
+  (`smoothPoints`), each following OpenCalque's code;
+- `outreach/from-opencalque/*`, converted from the four example drawings.
 
 ```
 MIT License

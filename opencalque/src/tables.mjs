@@ -236,6 +236,10 @@ export const DOOR_OPERATIONS = {
 // Door types that slide one way, which `slide` says (the others swing or part).
 export const ONE_WAY_DOORS = new Set(['Sliding on wall', 'Pocket'])
 
+// Door types whose `slide` says which way they open: the one-way ones, and a
+// glazed sliding door, whose `slide` says which leaf moves and towards which jamb.
+export const SLIDING_DOORS = new Set([...ONE_WAY_DOORS, 'Sliding'])
+
 // OFP door operation → OpenCalque door type. Operations OpenCalque has no
 // type for are drawn as the nearest one, and reported.
 export function doorTypeOf(operation = 'swing', leaves = 1) {
@@ -257,7 +261,9 @@ export const WINDOW_OPERATIONS = {
 
 export function windowTypeOf(operation = 'fixed') {
   const exact = Object.entries(WINDOW_OPERATIONS).find(([, op]) => op === operation)
-  return exact ? { type: exact[0] } : { type: 'Casement', nearest: true }
+  // Top-hung, bottom-hung, pivot and sash windows do not swing across the plan:
+  // the nearest OpenCalque type is a fixed window, never an open casement.
+  return exact ? { type: exact[0] } : { type: 'Fixed', nearest: true }
 }
 
 // Hatching pattern → OFP material family. Patterns not

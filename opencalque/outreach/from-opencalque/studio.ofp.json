@@ -146,6 +146,7 @@
       "operation": "sideHung",
       "leaves": 3,
       "swingSide": "right",
+      "hingeEnd": "start",
       "openFraction": 0,
       "height": 1.25,
       "position": 1.95,

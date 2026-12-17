@@ -1,20 +1,23 @@
 [
   {
     "svg": "from-opencalque/apartment.svg",
+    "svgSha256": "12aa59ef6ee6c4ff1614f96e7e522ed79b17a8005ed6196ad71703e976faad56",
     "drawn": "from-opencalque/apartment.ofp.json",
-    "sha256": "8e86ae810069ac066317735ed226e1bab6947477bd8d0e0e252a531b3b2c27b8",
+    "sha256": "21db182a930e3e7c6f356fd30625871a5bfc96e6c0457d3327c968717cb2bc1a",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-opencalque/house.svg",
+    "svgSha256": "5c48bb255876c50494972211d579fbb2d2d8029ca50762277992942438cbe800",
     "drawn": "from-opencalque/house.ofp.json",
-    "sha256": "90bb58441691c30c4a6c6f9932e2683580bebc77bdab89a0f52afed5ba7038f3",
+    "sha256": "3a6e5381f5e933e77b72f7a6ecf220438adda98c699fa7e89e16d53cd55e87ec",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-opencalque/office.svg",
+    "svgSha256": "5c616286b16b3d08271ddc96d03b87c0f82561f4180affe99a900e7ccb6551da",
     "drawn": "from-opencalque/office.ofp.json",
     "sha256": "d406515b98e3b9ebac8640ae0d1cecd5bfebfadb939dba8d13d8a06db0263e01",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
@@ -22,13 +25,15 @@
   },
   {
     "svg": "from-opencalque/studio.svg",
+    "svgSha256": "3bdfbde7a7bb5f936f3ebe90f27ba7aed511f765bc0196cf0f756f926507b5a0",
     "drawn": "from-opencalque/studio.ofp.json",
-    "sha256": "3242a4057b6961ae9d891342e9db63d24e4891b7c3fbae3c95b429c80edc3fe9",
+    "sha256": "df7c8bef78ac620ef3f160a5b082a8bee2c762305fa6e5a311266eb12a12c66e",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-ofp/01-single-room.ofp.svg",
+    "svgSha256": "0364974be0a89b1f9e47f81a5fb1d2c0cc134e873034e01c3c7a5b90e02fa4bf",
     "drawn": "OpenFloorPlan 6aa008d: examples/01-single-room.json",
     "sha256": "123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
@@ -36,6 +41,7 @@
   },
   {
     "svg": "from-ofp/02-open-plan-flat.ofp.svg",
+    "svgSha256": "052852352b390773fe0b2fc422cabfe4c8f84da8a9a95bb765964899caf71835",
     "drawn": "OpenFloorPlan 6aa008d: examples/02-open-plan-flat.json",
     "sha256": "a92b78465b25fe267b4a57d6d54efe1510146ffc8448a3b1fa475ac9a953a2be",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
@@ -43,6 +49,7 @@
   },
   {
     "svg": "from-ofp/03-two-level-house.ofp.svg",
+    "svgSha256": "87505ee1c9078dc3d71204cde9f89cd0a0002667224e569dd1bcc1bade60464c",
     "drawn": "OpenFloorPlan 6aa008d: examples/03-two-level-house.json",
     "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
@@ -50,6 +57,7 @@
   },
   {
     "svg": "from-ofp/04-basic-shed-base.ofp.svg",
+    "svgSha256": "fd572c38365ff6571175ebc089feec0e26f3dc2be9a4609b1a226cf0903892d3",
     "drawn": "OpenFloorPlan 6aa008d: examples/04-basic-shed-base.json",
     "sha256": "668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",

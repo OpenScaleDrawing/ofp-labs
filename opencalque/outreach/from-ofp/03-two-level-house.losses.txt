@@ -5,5 +5,5 @@ g-hall: room use "hall": OpenCalque rooms have a name only
 f-landing: room use "landing": OpenCalque rooms have a name only
 g-front-door: finish, glazed: not converted
 g-arch: shape, archRise: not converted
-f-window: window operation "verticalSliding": drawn as a casement
+f-window: window operation "verticalSliding": OpenCalque has no such window, drawn as a fixed one (shut)
 stair-1: stair finishes: not converted

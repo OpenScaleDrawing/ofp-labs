@@ -6,7 +6,7 @@ w3: finishes on the faces of a wall: OpenCalque gives a wall one material
 w4: finishes on the faces of a wall: OpenCalque gives a wall one material
 room-kitchen: room use "kitchen": OpenCalque rooms have a name only
 room-living: room use "living": OpenCalque rooms have a name only
-window-kitchen: window operation "topHung": drawn as a casement
+window-kitchen: window operation "topHung": OpenCalque has no such window, drawn as a fixed one (shut)
 worktop-1: tags "Furniture": OpenCalque has no tags
 worktop-1: worktop finish: not converted
 cab-1: tags "Furniture": OpenCalque has no tags

@@ -283,9 +283,8 @@
       "kind": "arch.window",
       "props": {
         "width": 1000,
-        "type": "Casement",
+        "type": "Fixed",
         "panes": 1,
-        "angle": 90,
         "height": 1100,
         "sillHeight": 900
       },

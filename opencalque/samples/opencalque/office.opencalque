@@ -1,0 +1,1096 @@
+{
+  "format": "opencalque",
+  "version": 14,
+  "id": "doc_u3ul7z7k9h",
+  "name": "Office",
+  "unit": "mm",
+  "layers": {
+    "layer_1": {
+      "id": "layer_1",
+      "name": "Walls",
+      "order": "a0"
+    },
+    "rooms": {
+      "id": "rooms",
+      "name": "Rooms",
+      "order": "a1"
+    },
+    "furniture": {
+      "id": "furniture",
+      "name": "Furniture",
+      "order": "a2",
+      "color": "#5b6472"
+    },
+    "notes": {
+      "id": "notes",
+      "name": "Dimensions and notes",
+      "order": "a3",
+      "color": "#1d4ed8"
+    }
+  },
+  "nodes": {
+    "page_1": {
+      "id": "page_1",
+      "name": "Second floor",
+      "parent": null,
+      "order": "a0",
+      "type": "page"
+    },
+    "n_cfbr0p2b5a": {
+      "id": "n_cfbr0p2b5a",
+      "name": "Second floor",
+      "parent": "page_1",
+      "order": "a0",
+      "type": "paper",
+      "x": -5500,
+      "y": -5000,
+      "width": 29700,
+      "height": 21000,
+      "scale": 100,
+      "titleBlock": {
+        "date": "{date}",
+        "number": "{page-number} / {pages}"
+      }
+    },
+    "n_fme3yyvg1d": {
+      "id": "n_fme3yyvg1d",
+      "parent": "page_1",
+      "order": "a1",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 16000,
+        "y": 0
+      },
+      "thickness": 300
+    },
+    "n_w0d5lng2uu": {
+      "id": "n_w0d5lng2uu",
+      "parent": "page_1",
+      "order": "a2",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 16000,
+        "y": 0
+      },
+      "b": {
+        "x": 16000,
+        "y": 10000
+      },
+      "thickness": 300
+    },
+    "n_hvcgk650en": {
+      "id": "n_hvcgk650en",
+      "parent": "page_1",
+      "order": "a3",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 16000,
+        "y": 10000
+      },
+      "b": {
+        "x": 0,
+        "y": 10000
+      },
+      "thickness": 300
+    },
+    "n_g9m672s0h7": {
+      "id": "n_g9m672s0h7",
+      "parent": "page_1",
+      "order": "a4",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 0,
+        "y": 10000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      },
+      "thickness": 300
+    },
+    "n_ywxnm99sam": {
+      "id": "n_ywxnm99sam",
+      "parent": "page_1",
+      "order": "a5",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 11000,
+        "y": 0
+      },
+      "b": {
+        "x": 11000,
+        "y": 10000
+      },
+      "thickness": 100
+    },
+    "n_mr08gpsa5h": {
+      "id": "n_mr08gpsa5h",
+      "parent": "page_1",
+      "order": "a6",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 11000,
+        "y": 3200
+      },
+      "b": {
+        "x": 16000,
+        "y": 3200
+      },
+      "thickness": 100
+    },
+    "n_vy22r0zoi0": {
+      "id": "n_vy22r0zoi0",
+      "parent": "page_1",
+      "order": "a7",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 11000,
+        "y": 6400
+      },
+      "b": {
+        "x": 16000,
+        "y": 6400
+      },
+      "thickness": 100
+    },
+    "n_hy7e1dgg36": {
+      "id": "n_hy7e1dgg36",
+      "parent": "page_1",
+      "order": "a8",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 0,
+        "y": 7000
+      },
+      "b": {
+        "x": 11000,
+        "y": 7000
+      },
+      "thickness": 100
+    },
+    "n_sn0ranas97": {
+      "id": "n_sn0ranas97",
+      "parent": "page_1",
+      "order": "a9",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 4000,
+        "y": 7000
+      },
+      "b": {
+        "x": 4000,
+        "y": 10000
+      },
+      "thickness": 100
+    },
+    "n_ctozv1hi3q": {
+      "id": "n_ctozv1hi3q",
+      "parent": "page_1",
+      "order": "aA",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 7500,
+        "y": 7000
+      },
+      "b": {
+        "x": 7500,
+        "y": 10000
+      },
+      "thickness": 100
+    },
+    "n_yt61ogj7ml": {
+      "id": "n_yt61ogj7ml",
+      "parent": "page_1",
+      "order": "aB",
+      "layer": "layer_1",
+      "type": "wall",
+      "a": {
+        "x": 9200,
+        "y": 7000
+      },
+      "b": {
+        "x": 9200,
+        "y": 10000
+      },
+      "thickness": 100
+    },
+    "n_3moubaaxr4": {
+      "id": "n_3moubaaxr4",
+      "parent": "page_1",
+      "order": "aC",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 1000,
+        "flip": true
+      },
+      "x": 4300,
+      "y": 10000,
+      "rotation": 0
+    },
+    "n_6pcyq799ag": {
+      "id": "n_6pcyq799ag",
+      "parent": "page_1",
+      "order": "aD",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 850,
+        "flip": true
+      },
+      "x": 11000,
+      "y": 2200,
+      "rotation": 90
+    },
+    "n_2cx53emtko": {
+      "id": "n_2cx53emtko",
+      "parent": "page_1",
+      "order": "aE",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 850,
+        "flip": true
+      },
+      "x": 11000,
+      "y": 4500,
+      "rotation": 90
+    },
+    "n_thp8ju4xu7": {
+      "id": "n_thp8ju4xu7",
+      "parent": "page_1",
+      "order": "aF",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 950,
+        "flip": true
+      },
+      "x": 11000,
+      "y": 7600,
+      "rotation": 90
+    },
+    "n_n742nt9yph": {
+      "id": "n_n742nt9yph",
+      "parent": "page_1",
+      "order": "aG",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 900,
+        "flip": true
+      },
+      "x": 400,
+      "y": 7000,
+      "rotation": 0
+    },
+    "n_8madvsf1la": {
+      "id": "n_8madvsf1la",
+      "parent": "page_1",
+      "order": "aH",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 1200,
+        "type": "Double",
+        "flip": true
+      },
+      "x": 5500,
+      "y": 7000,
+      "rotation": 0
+    },
+    "n_0r23y8jgat": {
+      "id": "n_0r23y8jgat",
+      "parent": "page_1",
+      "order": "aI",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 800,
+        "flip": true
+      },
+      "x": 8000,
+      "y": 7000,
+      "rotation": 0
+    },
+    "n_edqaj1010e": {
+      "id": "n_edqaj1010e",
+      "parent": "page_1",
+      "order": "aJ",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.door",
+      "props": {
+        "width": 800,
+        "flip": true
+      },
+      "x": 9800,
+      "y": 7000,
+      "rotation": 0
+    },
+    "n_4w8y452uqj": {
+      "id": "n_4w8y452uqj",
+      "parent": "page_1",
+      "order": "aK",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 2000,
+        "panes": 2
+      },
+      "x": 1000,
+      "y": 0,
+      "rotation": 0
+    },
+    "n_zmy8ves63e": {
+      "id": "n_zmy8ves63e",
+      "parent": "page_1",
+      "order": "aL",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 2000,
+        "panes": 2
+      },
+      "x": 3700,
+      "y": 0,
+      "rotation": 0
+    },
+    "n_b21pgh7oca": {
+      "id": "n_b21pgh7oca",
+      "parent": "page_1",
+      "order": "aM",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 2000,
+        "panes": 2
+      },
+      "x": 6400,
+      "y": 0,
+      "rotation": 0
+    },
+    "n_gnf2fmjb1k": {
+      "id": "n_gnf2fmjb1k",
+      "parent": "page_1",
+      "order": "aN",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 2000,
+        "panes": 2
+      },
+      "x": 12500,
+      "y": 0,
+      "rotation": 0
+    },
+    "n_e049uqai5h": {
+      "id": "n_e049uqai5h",
+      "parent": "page_1",
+      "order": "aO",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 1400
+      },
+      "x": 16000,
+      "y": 1000,
+      "rotation": 90
+    },
+    "n_abs68vmpo8": {
+      "id": "n_abs68vmpo8",
+      "parent": "page_1",
+      "order": "aP",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 1400
+      },
+      "x": 16000,
+      "y": 4200,
+      "rotation": 90
+    },
+    "n_zuckslp26r": {
+      "id": "n_zuckslp26r",
+      "parent": "page_1",
+      "order": "aQ",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 1800
+      },
+      "x": 16000,
+      "y": 7500,
+      "rotation": 90
+    },
+    "n_4ifdc1npr3": {
+      "id": "n_4ifdc1npr3",
+      "parent": "page_1",
+      "order": "aR",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 2000,
+        "panes": 2
+      },
+      "x": 0,
+      "y": 2500,
+      "rotation": 90
+    },
+    "n_5n22uavt6c": {
+      "id": "n_5n22uavt6c",
+      "parent": "page_1",
+      "order": "aS",
+      "layer": "layer_1",
+      "type": "parametric",
+      "kind": "arch.window",
+      "props": {
+        "width": 1600
+      },
+      "x": 1200,
+      "y": 10000,
+      "rotation": 0
+    },
+    "n_k4r4rcaq1r": {
+      "id": "n_k4r4rcaq1r",
+      "name": "Open space",
+      "parent": "page_1",
+      "order": "aT",
+      "layer": "rooms",
+      "type": "room",
+      "x": 5500,
+      "y": 5800,
+      "size": 220,
+      "material": "carpet"
+    },
+    "n_wdjq31pr70": {
+      "id": "n_wdjq31pr70",
+      "name": "Office",
+      "parent": "page_1",
+      "order": "aU",
+      "layer": "rooms",
+      "type": "room",
+      "x": 13500,
+      "y": 2500,
+      "size": 220,
+      "material": "carpet"
+    },
+    "n_qol21mo1tf": {
+      "id": "n_qol21mo1tf",
+      "name": "Office",
+      "parent": "page_1",
+      "order": "aV",
+      "layer": "rooms",
+      "type": "room",
+      "x": 13500,
+      "y": 4800,
+      "size": 220,
+      "material": "carpet"
+    },
+    "n_phyinvzitw": {
+      "id": "n_phyinvzitw",
+      "name": "Meeting room",
+      "parent": "page_1",
+      "order": "aW",
+      "layer": "rooms",
+      "type": "room",
+      "x": 12300,
+      "y": 9400,
+      "size": 220,
+      "material": "oak-parquet"
+    },
+    "n_lq41b78uv0": {
+      "id": "n_lq41b78uv0",
+      "name": "Kitchen",
+      "parent": "page_1",
+      "order": "aX",
+      "layer": "rooms",
+      "type": "room",
+      "x": 900,
+      "y": 8800,
+      "size": 220,
+      "material": "tiles"
+    },
+    "n_llnky3ixxd": {
+      "id": "n_llnky3ixxd",
+      "name": "Reception",
+      "parent": "page_1",
+      "order": "aY",
+      "layer": "rooms",
+      "type": "room",
+      "x": 5750,
+      "y": 8500,
+      "size": 220,
+      "material": "oak-parquet"
+    },
+    "n_56r1vh3fse": {
+      "id": "n_56r1vh3fse",
+      "name": "Toilet",
+      "parent": "page_1",
+      "order": "aZ",
+      "layer": "rooms",
+      "type": "room",
+      "x": 8350,
+      "y": 8500,
+      "size": 220,
+      "material": "tiles"
+    },
+    "n_v0ib8mqc05": {
+      "id": "n_v0ib8mqc05",
+      "name": "Toilet",
+      "parent": "page_1",
+      "order": "aa",
+      "layer": "rooms",
+      "type": "room",
+      "x": 10100,
+      "y": 8500,
+      "size": 220,
+      "material": "tiles"
+    },
+    "n_yjjyd4gevy": {
+      "id": "n_yjjyd4gevy",
+      "parent": "page_1",
+      "order": "ab",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 3900,
+      "y": 3400,
+      "rotation": 180
+    },
+    "n_se8m5r42zn": {
+      "id": "n_se8m5r42zn",
+      "parent": "page_1",
+      "order": "ac",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 3200,
+      "y": 1900,
+      "rotation": 0
+    },
+    "n_2ct88fix0r": {
+      "id": "n_2ct88fix0r",
+      "parent": "page_1",
+      "order": "ad",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 2500,
+      "y": 3400,
+      "rotation": 0
+    },
+    "n_070boln13b": {
+      "id": "n_070boln13b",
+      "parent": "page_1",
+      "order": "ae",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 3200,
+      "y": 4900,
+      "rotation": 180
+    },
+    "n_1maexw1q0y": {
+      "id": "n_1maexw1q0y",
+      "parent": "page_1",
+      "order": "af",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 5400,
+      "y": 3400,
+      "rotation": 180
+    },
+    "n_zwrbjml53w": {
+      "id": "n_zwrbjml53w",
+      "parent": "page_1",
+      "order": "ag",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 4700,
+      "y": 1900,
+      "rotation": 0
+    },
+    "n_tovrdiu5xp": {
+      "id": "n_tovrdiu5xp",
+      "parent": "page_1",
+      "order": "ah",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 4000,
+      "y": 3400,
+      "rotation": 0
+    },
+    "n_h85huvycd2": {
+      "id": "n_h85huvycd2",
+      "parent": "page_1",
+      "order": "ai",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 4700,
+      "y": 4900,
+      "rotation": 180
+    },
+    "n_e88z56lfb1": {
+      "id": "n_e88z56lfb1",
+      "parent": "page_1",
+      "order": "aj",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 6900,
+      "y": 3400,
+      "rotation": 180
+    },
+    "n_ovjyvcws7c": {
+      "id": "n_ovjyvcws7c",
+      "parent": "page_1",
+      "order": "ak",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 6200,
+      "y": 1900,
+      "rotation": 0
+    },
+    "n_r77okrkcek": {
+      "id": "n_r77okrkcek",
+      "parent": "page_1",
+      "order": "al",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 5500,
+      "y": 3400,
+      "rotation": 0
+    },
+    "n_q0a27aduun": {
+      "id": "n_q0a27aduun",
+      "parent": "page_1",
+      "order": "am",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 6200,
+      "y": 4900,
+      "rotation": 180
+    },
+    "n_u1lg6oj3ny": {
+      "id": "n_u1lg6oj3ny",
+      "parent": "page_1",
+      "order": "an",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 8400,
+      "y": 3400,
+      "rotation": 180
+    },
+    "n_y2tu0fkuc0": {
+      "id": "n_y2tu0fkuc0",
+      "parent": "page_1",
+      "order": "ao",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 7700,
+      "y": 1900,
+      "rotation": 0
+    },
+    "n_zqbjqwaf65": {
+      "id": "n_zqbjqwaf65",
+      "parent": "page_1",
+      "order": "ap",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1400,
+        "depth": 700
+      },
+      "x": 7000,
+      "y": 3400,
+      "rotation": 0
+    },
+    "n_p3h2mhpqsw": {
+      "id": "n_p3h2mhpqsw",
+      "parent": "page_1",
+      "order": "aq",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 7700,
+      "y": 4900,
+      "rotation": 180
+    },
+    "n_pp450rlvws": {
+      "id": "n_pp450rlvws",
+      "parent": "page_1",
+      "order": "ar",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1600,
+        "depth": 800
+      },
+      "x": 12300,
+      "y": 150,
+      "rotation": 0
+    },
+    "n_65qbh3s400": {
+      "id": "n_65qbh3s400",
+      "parent": "page_1",
+      "order": "as",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 13100,
+      "y": 1650,
+      "rotation": 180
+    },
+    "n_ldyajl1jrj": {
+      "id": "n_ldyajl1jrj",
+      "parent": "page_1",
+      "order": "at",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.desk",
+      "props": {
+        "width": 1600,
+        "depth": 800
+      },
+      "x": 15850,
+      "y": 4200,
+      "rotation": 90
+    },
+    "n_2ng64jcu9g": {
+      "id": "n_2ng64jcu9g",
+      "parent": "page_1",
+      "order": "au",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.officechair",
+      "props": {},
+      "x": 14200,
+      "y": 5000,
+      "rotation": 270
+    },
+    "n_4wl8rojq2a": {
+      "id": "n_4wl8rojq2a",
+      "parent": "page_1",
+      "order": "av",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "furn.table",
+      "props": {
+        "length": 2200,
+        "width": 1000,
+        "seats": 8
+      },
+      "x": 13300,
+      "y": 7600,
+      "rotation": 0
+    },
+    "n_bpcgmyw7zg": {
+      "id": "n_bpcgmyw7zg",
+      "parent": "page_1",
+      "order": "aw",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.fridge",
+      "props": {
+        "width": 600,
+        "depth": 650,
+        "doors": 1
+      },
+      "x": 3850,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_by6hzpji7q": {
+      "id": "n_by6hzpji7q",
+      "parent": "page_1",
+      "order": "ax",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.baseunit",
+      "props": {
+        "width": 1200,
+        "depth": 600,
+        "top": "Sink",
+        "sinkWidth": 1200,
+        "bowls": 1,
+        "drainer": "Left",
+        "doors": 2
+      },
+      "x": 3250,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_ys8wf7vzho": {
+      "id": "n_ys8wf7vzho",
+      "parent": "page_1",
+      "order": "ay",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.baseunit",
+      "props": {
+        "width": 600,
+        "depth": 600
+      },
+      "x": 2050,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_c0hh4pkf2y": {
+      "id": "n_c0hh4pkf2y",
+      "parent": "page_1",
+      "order": "az",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "furn.table",
+      "props": {
+        "length": 1200,
+        "width": 800,
+        "seats": 4
+      },
+      "x": 2300,
+      "y": 7550,
+      "rotation": 0
+    },
+    "n_dumqayt5qo": {
+      "id": "n_dumqayt5qo",
+      "parent": "page_1",
+      "order": "b00",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.sofa",
+      "props": {
+        "width": 1600,
+        "depth": 800,
+        "seats": 2
+      },
+      "x": 7400,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_np0hg80ot9": {
+      "id": "n_np0hg80ot9",
+      "parent": "page_1",
+      "order": "b01",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.toilet",
+      "props": {},
+      "x": 8150,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_vjsu6iscjz": {
+      "id": "n_vjsu6iscjz",
+      "parent": "page_1",
+      "order": "b02",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.washbasin",
+      "props": {
+        "width": 500,
+        "depth": 400,
+        "bowls": 1
+      },
+      "x": 9100,
+      "y": 7600,
+      "rotation": 90
+    },
+    "n_zbbf12pq9x": {
+      "id": "n_zbbf12pq9x",
+      "parent": "page_1",
+      "order": "b03",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.toilet",
+      "props": {},
+      "x": 9900,
+      "y": 9850,
+      "rotation": 180
+    },
+    "n_xpesub1ow5": {
+      "id": "n_xpesub1ow5",
+      "parent": "page_1",
+      "order": "b04",
+      "layer": "furniture",
+      "type": "parametric",
+      "kind": "arch.washbasin",
+      "props": {
+        "width": 500,
+        "depth": 400,
+        "bowls": 1
+      },
+      "x": 10900,
+      "y": 7600,
+      "rotation": 90
+    },
+    "n_ddmp4rbd1s": {
+      "id": "n_ddmp4rbd1s",
+      "parent": "page_1",
+      "order": "b05",
+      "layer": "notes",
+      "type": "dimension",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 16000,
+        "y": 0
+      },
+      "offset": -1500,
+      "size": 200,
+      "unit": "m",
+      "decimals": 2,
+      "showUnit": true
+    },
+    "n_cv6yrfvdrl": {
+      "id": "n_cv6yrfvdrl",
+      "parent": "page_1",
+      "order": "b06",
+      "layer": "notes",
+      "type": "dimension",
+      "a": {
+        "x": 0,
+        "y": 10000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      },
+      "offset": -1500,
+      "size": 200,
+      "unit": "m",
+      "decimals": 2,
+      "showUnit": true
+    },
+    "n_4zq6mywfy4": {
+      "id": "n_4zq6mywfy4",
+      "parent": "page_1",
+      "order": "b07",
+      "layer": "notes",
+      "type": "text",
+      "x": -4500,
+      "y": -3100,
+      "text": "Office, second floor",
+      "size": 800
+    },
+    "n_ciia49npcj": {
+      "id": "n_ciia49npcj",
+      "parent": "page_1",
+      "order": "b08",
+      "layer": "notes",
+      "type": "text",
+      "x": -4500,
+      "y": -2200,
+      "text": "160 m², eight desks. Scale 1:100",
+      "size": 400
+    }
+  },
+  "materials": {
+    "carpet": {
+      "id": "carpet",
+      "name": "Carpet",
+      "fill": "#cfd5dc",
+      "pattern": {
+        "kind": "Dots"
+      }
+    },
+    "tiles": {
+      "id": "tiles",
+      "name": "Tiles",
+      "fill": "#e8ebef",
+      "pattern": {
+        "kind": "Tiles"
+      }
+    },
+    "oak-parquet": {
+      "id": "oak-parquet",
+      "name": "Oak parquet",
+      "fill": "#dcc095",
+      "pattern": {
+        "kind": "Planks"
+      }
+    }
+  },
+  "info": {
+    "author": "OpenCalque"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "ofp-labs-opencalque",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Proof-of-concept converter between OpenCalque drawings and Open Floor Plan files.",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "bin": { "ocofp": "bin/ocofp.mjs" },
+  "scripts": {
+    "test": "node test/run.mjs"
+  }
+}

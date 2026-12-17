@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { DidNotRun } from './lib.mjs'
 
 // Raise this when cases are added.
-const EXPECTED = 16
+const EXPECTED = 24
 
 const dir = fileURLToPath(new URL('./cases/', import.meta.url))
 const only = process.argv[2]

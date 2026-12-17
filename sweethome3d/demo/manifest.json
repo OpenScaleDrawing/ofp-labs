@@ -1,0 +1,67 @@
+{
+  "note": "Written by npm run demo. Sweet Home 3D files made from the OpenFloorPlan examples (CC BY 4.0, see NOTICE.md), and SVGs of them. Input hashes are of the files with LF line endings.",
+  "inputs": [
+    {
+      "file": "examples/01-single-room.json",
+      "sha256": "123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553"
+    },
+    {
+      "file": "examples/02-open-plan-flat.json",
+      "sha256": "a92b78465b25fe267b4a57d6d54efe1510146ffc8448a3b1fa475ac9a953a2be"
+    },
+    {
+      "file": "examples/03-two-level-house.json",
+      "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe"
+    },
+    {
+      "file": "examples/04-basic-shed-base.json",
+      "sha256": "668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145"
+    }
+  ],
+  "openFloorPlanCommit": "6aa008d401b65e46f095a3ac4199ffdceef32211",
+  "rendererCommit": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+  "node": "v22.22.2",
+  "ajv": {
+    "version": "8.20.0",
+    "location": "OFP_SPEC_DIR/node_modules/ajv"
+  },
+  "consistency": "12 of 12 fixture pairs agree",
+  "outputs": [
+    {
+      "example": "01-single-room",
+      "sh3d": "from-ofp/01-single-room.sh3d",
+      "sh3dSha256": "7274c721c97d9d98e6b6f203fd71390e83302a96baa498382def691339bd3094",
+      "svg": "from-ofp/01-single-room.svg",
+      "fromSh3dSvg": "from-ofp/01-single-room.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": false
+    },
+    {
+      "example": "02-open-plan-flat",
+      "sh3d": "from-ofp/02-open-plan-flat.sh3d",
+      "sh3dSha256": "c1f91d067f0e06a0f5b1cf91b8991364605eacd2d5c98b94212deb80f531f07f",
+      "svg": "from-ofp/02-open-plan-flat.svg",
+      "fromSh3dSvg": "from-ofp/02-open-plan-flat.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": false
+    },
+    {
+      "example": "03-two-level-house",
+      "sh3d": "from-ofp/03-two-level-house.sh3d",
+      "sh3dSha256": "2d0ac338923f810523e468a3eea0d63ca890a437e7dd06967d71cdcc095c210a",
+      "svg": "from-ofp/03-two-level-house.svg",
+      "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": false
+    },
+    {
+      "example": "04-basic-shed-base",
+      "sh3d": "from-ofp/04-basic-shed-base.sh3d",
+      "sh3dSha256": "21bf8c27b6c9ee0c42346178a4953067e7ed86fc37fad1e79c0f05f2a6988033",
+      "svg": "from-ofp/04-basic-shed-base.svg",
+      "fromSh3dSvg": "from-ofp/04-basic-shed-base.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": false
+    }
+  ]
+}

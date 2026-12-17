@@ -1,0 +1,29 @@
+01-single-room.json
+not written: wall rightFinish.material: w-south, w-east, w-north, w-west
+not written: wall reference line side (written centred): w-south, w-east, w-north, w-west
+not written: opening inset: window-1
+not written: opening insetFace: window-1
+not written: opening revealFinish: window-1
+not written: room use (the name is kept): room-1
+not written: room floorFinish.material: room-1
+not written: views: view-existing, view-proposed
+not written: tags: w-south, w-east, w-north, w-west, window-1
+not written: metadata.description: file
+not written: metadata.revision: file
+not written: metadata.created: file
+not written: displayUnits: file
+
+read back from 01-single-room.sh3d: valid OFP
+
+renderer, drawing the example (01-single-room.svg):
+  nothing to report
+
+renderer, drawing the OFP read back from the .sh3d (01-single-room.from-sh3d.svg):
+  repaired: w-south: wall w-south: its start moved 0.106066 m to the point where its joined ends meet
+  repaired: w-south: wall w-south: its end moved 0.106066 m to the point where its joined ends meet
+  repaired: w-east: wall w-east: its start moved 0.106066 m to the point where its joined ends meet
+  repaired: w-east: wall w-east: its end moved 0.106066 m to the point where its joined ends meet
+  repaired: w-north: wall w-north: its start moved 0.106066 m to the point where its joined ends meet
+  repaired: w-north: wall w-north: its end moved 0.106066 m to the point where its joined ends meet
+  repaired: w-west: wall w-west: its start moved 0.106066 m to the point where its joined ends meet
+  repaired: w-west: wall w-west: its end moved 0.106066 m to the point where its joined ends meet

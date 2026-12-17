@@ -1,0 +1,32 @@
+02-open-plan-flat.json
+item rug-1: no height, written 1.0 cm
+not written: wall reference line side (written centred): w1, w2, w3, w4
+not written: wall leftFinish.material: w4
+not written: separators (they bound rooms only): sep-1
+not written: item vendor and catalogId of other vendors: fridge-1
+not written: item host (resolved position written): radiator-1
+not written: worktop outline (written as its bounding box; comes back as an item): worktop-1
+not written: opening anchor "end" (position kept; reads back from the start): door-entry
+not written: opening operation "topHung" (no sash; reads back as fixed): window-kitchen
+not written: room use (the name is kept): room-kitchen, room-living
+not written: room floorFinish.material: room-kitchen, room-living
+not written: views: view-all, view-empty, view-no-appliances
+not written: tags: cab-1, sink-1, fridge-1, table-1, sofa-1, rug-1, ctable-1, radiator-1, worktop-1
+not written: metadata.description: file
+not written: displayUnits: file
+
+read back from 02-open-plan-flat.sh3d: valid OFP
+
+renderer, drawing the example (02-open-plan-flat.svg):
+  not drawn: item symbols are not drawn by this version: 8 item(s) drawn as labelled rectangles
+
+renderer, drawing the OFP read back from the .sh3d (02-open-plan-flat.from-sh3d.svg):
+  repaired: w1: wall w1: its start moved 0.088388 m to the point where its joined ends meet
+  repaired: w1: wall w1: its end moved 0.088388 m to the point where its joined ends meet
+  repaired: w2: wall w2: its start moved 0.088388 m to the point where its joined ends meet
+  repaired: w2: wall w2: its end moved 0.088388 m to the point where its joined ends meet
+  repaired: w3: wall w3: its start moved 0.088388 m to the point where its joined ends meet
+  repaired: w3: wall w3: its end moved 0.088388 m to the point where its joined ends meet
+  repaired: w4: wall w4: its start moved 0.088388 m to the point where its joined ends meet
+  repaired: w4: wall w4: its end moved 0.088388 m to the point where its joined ends meet
+  not drawn: item symbols are not drawn by this version: 9 item(s) drawn as labelled rectangles

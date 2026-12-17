@@ -6,8 +6,8 @@ import { clone, equal, near, nearPoint, ok, sample, SAMPLE_NAMES, spec } from '.
 
 const byId = (list, id) => list?.find((e) => e.id === id)
 
-// Values from the hand conversion of `studio` made during the analysis
-// (studio.ofp.json). Provisional: worked by hand, not checked in OpenCalque.
+// Values worked out by hand from `studio` before the converter was written.
+// Provisional: not checked in OpenCalque.
 const STUDIO_WALLS = {
   n_5ksn9ca0bo: [[0, 0], [6, 0], 0.1, 0.1],
   n_8dc2rae34u: [[6, 0], [6, -4], 0.1, 0.1],

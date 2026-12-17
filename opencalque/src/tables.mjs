@@ -260,7 +260,7 @@ export function windowTypeOf(operation = 'fixed') {
   return exact ? { type: exact[0] } : { type: 'Casement', nearest: true }
 }
 
-// Hatching pattern → OFP material family (mapping section 3). Patterns not
+// Hatching pattern → OFP material family. Patterns not
 // listed fall back to the material's name, then to colour only.
 export const PATTERN_MATERIALS = {
   Planks: 'wood', Herringbone: 'wood', Basketweave: 'wood', Wood: 'wood',

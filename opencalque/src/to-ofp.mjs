@@ -1,7 +1,7 @@
 // OpenCalque drawing → OFP file, and what could not be carried over.
 //
-// The rules are the TASK mapping's, narrowed to what OpenCalque's example
-// drawings hold (README, "What is lost each way"). A drawing of an older format
+// Only what OpenCalque's example drawings hold is converted; everything else
+// is reported (README, "What is lost each way"). A drawing of an older format
 // that OpenCalque would migrate as it opens is refused: open and save it there
 // first.
 

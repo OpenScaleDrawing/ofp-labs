@@ -12,7 +12,7 @@ import { el, xmlDocument } from './xml.mjs'
 import * as models from './models.mjs'
 import {
   levelIndex, wallById, wallCentre, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
-  labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
+  labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
 } from './ofp.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 
@@ -23,9 +23,14 @@ const fmt = v => {
   return Number.isInteger(r) ? r.toFixed(1) : String(r)
 }
 const cm = v => fmt(v * 100)
+// angles in radians and fractions of a piece need more digits than lengths in cm
+const fine = v => {
+  const r = Math.round(v * 1e7) / 1e7 + 0
+  return Number.isInteger(r) ? r.toFixed(1) : String(r)
+}
 const X = p => fmt(p[0] * 100)
 const Y = p => fmt(-p[1] * 100)
-const rad = d => fmt(d * Math.PI / 180)
+const rad = d => fine(d * Math.PI / 180)
 const argb = c => {
   if (typeof c !== 'string') return undefined
   let h = c.replace(/^#/, '')
@@ -152,6 +157,105 @@ export function convert (doc, { roomOutline } = {}) {
     }))
   }
 
+  // ---- openings: a doorOrWindow centred in its wall, turned to it ----
+  // The piece's x axis runs along the wall from start to end, so its front
+  // (local +y, where a sash at yAxis 1 opens to) is the wall's right side.
+  const SASH_OPS = new Set(['swing', 'sideHung'])
+  for (const op of doc.openings || []) {
+    const w = walls.get(op.wall)
+    if (!w) { notes.push(`opening ${op.id}: its wall ${op.wall} is missing, not written`); continue }
+    const c = wallCentre(w)
+    const centre = [c.start[0] + c.dir[0] * alongFromStart(op, c.length), c.start[1] + c.dir[1] * alongFromStart(op, c.length)]
+    const height = openingHeight(op, w, levels), sill = openingSill(op)
+    const isWindow = op.kind === 'window', isDoorway = op.kind === 'doorway'
+    const operation = isDoorway ? undefined : op.operation ?? (isWindow ? 'fixed' : 'swing')
+    const keptOps = isWindow ? ['fixed', 'sideHung', 'sliding', 'verticalSliding'] : ['swing', 'sliding', 'verticalSliding']
+    if (operation && !keptOps.includes(operation)) lose(`opening operation "${operation}" (no sash; reads back as ${isWindow ? 'fixed' : 'swing'})`, op.id)
+    if (op.kind === 'gate') lose('opening kind "gate" (written as a door)', op.id)
+    if (op.anchor === 'end') lose('opening anchor "end" (position kept; reads back from the start)', op.id)
+    for (const k of ['glazed', 'inset', 'insetFace', 'revealFinish', 'leafConstruction', 'openFraction']) if (op[k] !== undefined) lose(`opening ${k}`, op.id)
+    if (op.finish?.material) lose('opening finish.material', op.id)
+    if (!SASH_OPS.has(operation) && operation && (op.hingeEnd || op.swingSide || op.leaves > 1)) lose('opening hingeEnd, swingSide and leaves of an operation with no sash', op.id)
+    // The name carries the kind and operation back: the reader works from it.
+    const name = isDoorway ? 'Door frame'
+      : isWindow ? { sliding: 'Slider window', verticalSliding: 'Double-hung window', sideHung: 'Window', fixed: 'Fixed window' }[operation] ?? 'Window'
+        : { sliding: 'Sliding door', verticalSliding: 'Hung garage door' }[operation] ?? (op.kind === 'gate' ? 'Gate' : 'Door')
+    let cutOutShape = 'M0,0 v1 h1 v-1 z'
+    if (op.shape === 'arched') {
+      // a half-ellipse head of rise b over a straight part a, in the unit square
+      const b = Math.min(1, (op.archRise ?? op.width / 2) / height), a = 1 - b
+      cutOutShape = a > 1e-9 ? `M0,1 v-${fine(a)} a0.5,${fine(b)} 0 1,1 1,0 v${fine(a)} z` : `M0,1 a0.5,${fine(b)} 0 1,1 1,0 z`
+      if (Math.abs((op.archRise ?? op.width / 2) - op.width / 2) > 1e-9) notes.push(`opening ${op.id}: arch written as a half ellipse (OFP's is a circular arc through the same three points)`)
+    }
+    const sashes = []
+    if (SASH_OPS.has(operation)) {
+      const n = Math.max(1, Math.round(op.leaves ?? 1))
+      const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
+      const front = (op.swingSide ?? 'left') === 'right'
+      const hingeAtStart = (op.hingeEnd ?? 'start') === 'start'
+      for (let k = 0; k < n; k++) {
+        // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs
+        const atStart = n === 2 ? (k === 0) === hingeAtStart : hingeAtStart
+        const xAxis = n === 2 ? (atStart ? 0 : 1) : atStart ? k / n : 1 - k / n
+        const startAngle = atStart ? 0 : Math.PI
+        const endAngle = atStart ? (front ? -open : open) : (front ? Math.PI + open : Math.PI - open)
+        sashes.push(el('sash', { xAxis: fine(xAxis), yAxis: front ? '1.0' : '0.0', width: fine(1 / n), startAngle: fine(startAngle), endAngle: fine(endAngle) }))
+      }
+    }
+    let angle = Math.atan2(-c.dir[1], c.dir[0])
+    if (angle < 0) angle += 2 * Math.PI
+    pieceEls.push(el('doorOrWindow', {
+      id: idFor(op.id), level: levelAttr(w), name,
+      x: X(centre), y: Y(centre), elevation: cm(sill), angle: fine(angle),
+      width: cm(op.width), depth: cm(Math.max(c.thickness, 0.01)), height: cm(height),
+      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : model('door.obj', models.door),
+      color: argb(op.finish?.color), wallThickness: '1.0', wallDistance: '0.0', cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
+    }, sashes))
+  }
+
+  // ---- stairs: one piece over the footprint, cutting the floor above ----
+  const linked = new Set()
+  for (const st of doc.stairs || []) {
+    const fp = stairFootprint(st)
+    if (!fp) { notes.push(`stair ${st.id}: no segments, not written`); continue }
+    const { rise, base, from } = stairRise(st, levels)
+    const height = rise ?? (from?.height ?? 2.4)
+    if (rise === null) notes.push(`stair ${st.id}: no rise given (no "to" level, no "rise"); written ${fmt(height * 100)} cm high`)
+    if (typeof st.from === 'object') notes.push(`stair ${st.id}: starts on a landing of another stair; written from its own level`)
+    lose('stair segments, risers and landings (comes back as an item and a floor opening)', st.id)
+    if (st.treadFinish) lose('stair treadFinish', st.id)
+    const risers = (st.segments || []).reduce((s, g) => s + (g.type === 'flight' || g.type === 'winder' ? g.risers ?? 0 : 0), 0)
+    const mdl = fp.straight && risers > 0 ? model(`stair-${risers}.obj`, () => models.stair(risers)) : box()
+    if (!fp.straight) notes.push(`stair ${st.id}: not one straight run; written as a box over its bounding box`)
+    const cx = fp.centre[0] * 100, cy = -fp.centre[1] * 100, a = fp.rotation * Math.PI / 180
+    const wcm = fp.width * 100, dcm = fp.depth * 100
+    // the floor opening's bounding box in the piece's unit square
+    let cut
+    const holes = (doc.floorOpenings || []).filter(f => f.stair === st.id)
+    if (holes.length > 1) notes.push(`stair ${st.id}: ${holes.length} floor openings; only ${holes[0].id} written as its cut-out`)
+    if (holes.length) {
+      linked.add(holes[0].id)
+      const uv = holes[0].polygon.outer.map(p => {
+        const dx = p[0] * 100 - cx, dy = -p[1] * 100 - cy
+        return [(dx * Math.cos(a) + dy * Math.sin(a)) / wcm + 0.5, (-dx * Math.sin(a) + dy * Math.cos(a)) / dcm + 0.5]
+      })
+      const us = uv.map(p => p[0]), vs = uv.map(p => p[1])
+      const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs)
+      if (u0 < -1e-6 || v0 < -1e-6 || u1 > 1 + 1e-6 || v1 > 1 + 1e-6) notes.push(`stair ${st.id}: floor opening ${holes[0].id} reaches beyond the stair's footprint`)
+      if (holes[0].polygon.outer.length !== 4 || holes[0].polygon.holes?.length) lose('floor opening outline (written as its bounding box in the stair\'s frame)', holes[0].id)
+      cut = `M${fine(u0)},${fine(v0)} L${fine(u1)},${fine(v0)} L${fine(u1)},${fine(v1)} L${fine(u0)},${fine(v1)} z`
+    } else notes.push(`stair ${st.id}: no floor opening names it; no cut-out written`)
+    pieceEls.push(el('pieceOfFurniture', {
+      id: idFor(st.id), level: from ? idFor(from.id) : levelAttr({}), name: st.name ?? 'Staircase',
+      x: fmt(cx), y: fmt(cy), elevation: cm(base), angle: fp.rotation ? fine(a) : undefined,
+      width: fmt(wcm), depth: fmt(dcm), height: cm(height), model: mdl, color: argb(st.finish?.color), staircaseCutOutShape: cut
+    }))
+  }
+  for (const f of doc.floorOpenings || []) {
+    if (linked.has(f.id)) continue
+    if (!(f.stair && (doc.stairs || []).some(s => s.id === f.stair))) lose('floor opening with no stair', f.id)
+  }
+
   // ---- rooms and areas ----
   const roomEls = []
   const ringPoints = ring => ring.map(p => el('point', { x: X(p), y: Y(p) }))
@@ -236,9 +340,6 @@ export function convert (doc, { roomOutline } = {}) {
 
   // ---- what has no place in Sweet Home 3D ----
   for (const list of ['views', 'images', 'scaleBars']) if (doc[list]?.length) lose(list, doc[list].map(e => e.id).join(', '))
-  if (doc.openings?.length) lose('openings (not yet written)', doc.openings.map(e => e.id).join(', '))
-  if (doc.stairs?.length) lose('stairs (not yet written)', doc.stairs.map(e => e.id).join(', '))
-  if (doc.floorOpenings?.length) lose('floorOpenings (not yet written)', doc.floorOpenings.map(e => e.id).join(', '))
   const tagged = [], styled = []
   for (const list of ['walls', 'openings', 'rooms', 'areas', 'items', 'worktops', 'shapes', 'labels', 'dimensions', 'stairs']) {
     for (const e of doc[list] || []) {

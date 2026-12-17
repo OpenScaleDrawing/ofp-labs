@@ -7,7 +7,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { convert, counts } from '../src/sh3d-to-ofp.mjs'
+import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
+import { normalise, compare } from '../src/normalise.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import * as models from '../src/models.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
@@ -228,6 +229,42 @@ for (const name of ofpFixtures()) {
 test('ofp -> sh3d: the required-attribute check catches a missing attribute and a stray element', () => {
   const problems = writtenHomeProblems("<?xml version='1.0'?>\n<home version='7400'><wall id='w' xStart='0' yStart='0' xEnd='1' yEnd='0'/><camera/></home>")
   assertEqual(problems, ['<wall> lacks thickness', 'unexpected element <camera>'], 'problems')
+})
+
+// ---- OFP -> Sweet Home 3D -> OFP: openings, stairs, floor openings ----
+
+const viaSh3d = doc => toOfp(toSh3d(doc).xml).ofp
+
+for (const file of ['sh3d/ofp-test-1.ofp.json', 'ofp/anchor-end.json']) {
+  test(`round trip: ${file} keeps every opening's world centre, size, sill, kind, leaves, hinge, swing and shape`, () => {
+    const a = JSON.parse(read(file))
+    const na = normalise(a), nb = normalise(viaSh3d(a))
+    assert(Object.keys(na.out.openings).length === a.openings.length && a.openings.length > 0, 'openings not all reduced')
+    assertEqual(Object.keys(nb.out.openings).sort(), Object.keys(na.out.openings).sort(), 'opening ids')
+    assertEqual(compare(na, nb).filter(d => d.startsWith('openings')), [], 'opening differences')
+  })
+}
+
+test('round trip: the comparison sees a swing side, a hinge and a 2 mm move', () => {
+  const a = JSON.parse(read('ofp/anchor-end.json'))
+  const nb = normalise(viaSh3d(a))
+  nb.out.openings['door-end'].swingSide = 'left'
+  nb.out.openings['door-pair'].hingeEnd = 'end'
+  nb.out.openings.arch.centre = [nb.out.openings.arch.centre[0] + 0.002, nb.out.openings.arch.centre[1]]
+  assertEqual(compare(normalise(a), nb).length, 3, 'differences found')
+})
+
+test('ofp -> sh3d: example 03\'s stair reaches the floor above and cuts the stairwell', () => {
+  const a = JSON.parse(read('ofp/03-two-level-house.json'))
+  const { xml } = toSh3d(a)
+  const stair = parseXml(xml).children[0].children.find(c => c.attrs.id === 'stair-1')
+  assertEqual(stair.attrs.height, '265.0', 'stair height (cm)')
+  const holes = toOfp(xml).ofp.floorOpenings
+  assertEqual(holes.length, 1, 'floor openings read back')
+  assertEqual(holes[0].level, 'first', 'floor opening level')
+  const want = normalise(a).out.floorOpenings[0].ring, got = normalise({ openfloorplan: '0.0.1', levels: a.levels, floorOpenings: holes }).out.floorOpenings[0].ring
+  assertEqual(got.length, want.length, 'corner count')
+  got.forEach((p, i) => assert(Math.hypot(p[0] - want[i][0], p[1] - want[i][1]) <= 0.001, `corner ${i}: ${p} vs ${want[i]}`))
 })
 
 // ---- run ----

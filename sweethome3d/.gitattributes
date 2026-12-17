@@ -1,0 +1,4 @@
+# Files are compared byte for byte (zip fixtures, committed demo output), so
+# keep LF in the working tree whatever core.autocrlf says.
+* text=auto eol=lf
+*.sh3d binary

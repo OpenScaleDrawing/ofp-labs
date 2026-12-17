@@ -79,17 +79,28 @@ test('zip: reads the PowerShell-made .sh3d fixture', () => {
   assert(entries.get('Home.xml').equals(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.xml'))), 'Home.xml differs from ofp-test-1.xml')
 })
 
-test('zip: a byte flipped inside Home.xml\'s compressed data is caught', () => {
-  const bytes = Buffer.from(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d')))
+test('zip: every bit flip inside Home.xml\'s compressed data that changes it is caught', () => {
+  const original = readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d'))
+  const xml = readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.xml'))
   let at = 0
-  while (!(bytes.readUInt32LE(at) === 0x04034b50 && bytes.subarray(at + 30, at + 30 + bytes.readUInt16LE(at + 26)).toString() === 'Home.xml')) at++
-  const dataAt = at + 30 + bytes.readUInt16LE(at + 26) + bytes.readUInt16LE(at + 28)
-  const packedSize = bytes.readUInt32LE(at + 18) || 0
+  while (!(original.readUInt32LE(at) === 0x04034b50 && original.subarray(at + 30, at + 30 + original.readUInt16LE(at + 26)).toString() === 'Home.xml')) at++
+  const dataAt = at + 30 + original.readUInt16LE(at + 26) + original.readUInt16LE(at + 28)
+  const packedSize = original.readUInt32LE(at + 18)
   assert(packedSize > 20, 'Home.xml has no compressed size in its local header')
-  bytes[dataAt + Math.floor(packedSize / 2)] ^= 0x55
-  let message = ''
-  try { readZip(bytes) } catch (e) { message = e.message }
-  assert(/damaged zip: Home\.xml/.test(message), `expected Home.xml to be reported damaged, got "${message}"`)
+  let byCrc = 0
+  for (let i = 0; i < packedSize; i++) {
+    const bytes = Buffer.from(original)
+    bytes[dataAt + i] ^= 0x10
+    let message = ''
+    try {
+      // a flip in the stream's unused padding bits changes nothing
+      assert(readZip(bytes).get('Home.xml').equals(xml), `flip at ${i} changed Home.xml and was not caught`)
+      continue
+    } catch (e) { message = e.message }
+    assert(/damaged zip: Home\.xml/.test(message), `flip at ${i}: expected Home.xml to be reported damaged, got "${message}"`)
+    if (/CRC/.test(message)) byCrc++
+  }
+  assert(byCrc > 0, 'no flip reached the CRC check')
 })
 
 test('zip: writing the same entries twice gives the same bytes, and reads back', () => {

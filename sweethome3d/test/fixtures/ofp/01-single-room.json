@@ -1,0 +1,48 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "Single bedroom",
+    "description": "One rectangular room, 4.0 m by 3.0 m inside, with a door and a window. Walls are traced along their interior faces, anticlockwise, so the room is on each wall's left. A renovation: the walls and door exist, and the window is new. Openings inherit their wall's status:existing tag; the window's own status:new replaces it. The Existing view hides what is new; the Proposed view hides what is to be demolished and locks what exists.",
+    "author": "A. Example",
+    "revision": "A",
+    "created": "2026-12-11T10:00:00Z",
+    "generator": { "tool": "hand-written example" }
+  },
+  "displayUnits": "m",
+  "views": [
+    { "id": "view-existing", "name": "Existing",
+      "rules": [{ "tag": "status:new", "visible": false }] },
+    { "id": "view-proposed", "name": "Proposed",
+      "rules": [{ "tag": "status:demolish", "visible": false },
+                { "tag": "status:existing", "lock": "all" }] }
+  ],
+  "defaultView": "view-proposed",
+  "walls": [
+    { "id": "w-south", "start": [0, 0], "end": [4, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "tags": ["status:existing"], "rightFinish": { "material": "brick" },
+      "connections": [{ "at": "end", "to": "w-east", "toEnd": "start" }] },
+    { "id": "w-east", "start": [4, 0], "end": [4, 3], "leftWidth": 0, "rightWidth": 0.3,
+      "tags": ["status:existing"], "rightFinish": { "material": "brick" },
+      "connections": [{ "at": "end", "to": "w-north", "toEnd": "start" }] },
+    { "id": "w-north", "start": [4, 3], "end": [0, 3], "leftWidth": 0, "rightWidth": 0.3,
+      "tags": ["status:existing"], "rightFinish": { "material": "brick" },
+      "connections": [{ "at": "end", "to": "w-west", "toEnd": "start" }] },
+    { "id": "w-west", "start": [0, 3], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "tags": ["status:existing"], "rightFinish": { "material": "brick" },
+      "connections": [{ "at": "end", "to": "w-south", "toEnd": "start" }] }
+  ],
+  "openings": [
+    { "id": "door-1", "wall": "w-south", "kind": "door", "anchor": "start", "position": 0.6,
+      "width": 0.9, "height": 2.0, "operation": "swing",
+      "hingeEnd": "start", "swingSide": "left", "openAngle": 90 },
+    { "id": "window-1", "wall": "w-north", "kind": "window", "anchor": "start", "position": 2.0,
+      "width": 1.2, "height": 1.2, "sillHeight": 0.9, "operation": "sideHung", "leaves": 2,
+      "inset": 0.1, "insetFace": "right", "tags": ["status:new"],
+      "revealFinish": { "material": "plaster", "color": "#f4f1ea" } }
+  ],
+  "rooms": [
+    { "id": "room-1", "name": "Bedroom", "use": "bedroom", "point": [2, 1.5],
+      "floorFinish": { "material": "carpet", "color": "#9a8f80" },
+      "derived": { "area": 12, "polygon": { "outer": [[0, 0], [4, 0], [4, 3], [0, 3]] } } }
+  ]
+}

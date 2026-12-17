@@ -4,12 +4,14 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, counts } from '../src/sh3d-to-ofp.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import * as models from '../src/models.mjs'
+import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
+import { parseXml } from '../src/xml.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(HERE, '..')
@@ -163,6 +165,69 @@ test('models: the stair climbs from front to back, its top step at y = 1', () =>
   assert(Math.abs(first[5] - 1) < 1e-9 && Math.abs(first[4] - 1 / 14) < 1e-6, 'lowest step is not at the front')
   assert(Math.abs(top[4] - 1) < 1e-9 && Math.abs(top[2]) < 1e-9, 'top step is not at the back at full height')
   for (let i = 1; i < steps.length; i++) assert(steps[i][4] > steps[i - 1][4] && steps[i][5] <= steps[i - 1][5] + 1e-9, `step ${i} does not rise towards the back`)
+})
+
+// ---- OFP -> Sweet Home 3D: what the writer writes ----
+
+// Required attributes of each element the writer may write: our own list,
+// read from Sweet Home 3D's published DTD. Nothing checks a file against the
+// DTD (it is documentation, and not a valid DTD), so this is the check that
+// the writer leaves nothing out that the format says is required.
+const REQUIRED = {
+  home: [],
+  property: ['name', 'value'],
+  compass: ['x', 'y', 'diameter'],
+  level: ['id', 'name', 'elevation', 'floorThickness', 'height'],
+  pieceOfFurniture: ['name', 'x', 'y', 'width', 'depth', 'height'],
+  doorOrWindow: ['name', 'x', 'y', 'width', 'depth', 'height'],
+  sash: ['xAxis', 'yAxis', 'width', 'startAngle', 'endAngle'],
+  wall: ['id', 'xStart', 'yStart', 'xEnd', 'yEnd', 'thickness'],
+  room: [],
+  point: ['x', 'y'],
+  polyline: [],
+  dimensionLine: ['xStart', 'yStart', 'xEnd', 'yEnd', 'offset'],
+  label: ['x', 'y'],
+  textStyle: ['fontSize'],
+  text: []
+}
+// Attributes whose value is a number, wherever they appear.
+const NUMERIC = /^(x|y|xStart|yStart|xEnd|yEnd|width|depth|height|thickness|elevation|angle|diameter|northDirection|offset|fontSize|floorThickness|elevationIndex|nameXOffset|nameYOffset|wallHeight|xAxis|yAxis|startAngle|endAngle|wallThickness|wallDistance)$/
+
+export function writtenHomeProblems (xml) {
+  const problems = []
+  const root = parseXml(xml)
+  const homes = root.children.filter(c => c.name === 'home')
+  if (homes.length !== 1) return ['not exactly one <home> root']
+  if (homes[0].attrs.version !== FORMAT_VERSION) problems.push(`home version ${homes[0].attrs.version}`)
+  const ids = new Set()
+  ;(function walk (node) {
+    if (!(node.name in REQUIRED)) problems.push(`unexpected element <${node.name}>`)
+    for (const a of REQUIRED[node.name] || []) if (node.attrs[a] === undefined) problems.push(`<${node.name}> lacks ${a}`)
+    for (const [k, v] of Object.entries(node.attrs)) if (NUMERIC.test(k) && !/^-?\d+(\.\d+)?$/.test(v)) problems.push(`<${node.name} ${k}='${v}'> is not a plain number`)
+    if (node.attrs.id !== undefined) {
+      if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(node.attrs.id)) problems.push(`id '${node.attrs.id}' is not an XML name`)
+      if (ids.has(node.attrs.id)) problems.push(`duplicate id '${node.attrs.id}'`)
+      ids.add(node.attrs.id)
+    }
+    node.children.forEach(walk)
+  })(homes[0])
+  return problems
+}
+
+const ofpFixtures = () => readdirSync(join(FIXTURES, 'ofp')).filter(n => n.endsWith('.json')).sort()
+
+for (const name of ofpFixtures()) {
+  test(`ofp -> sh3d: ${name} writes every required attribute and no unknown element`, () => {
+    const { xml, entries } = toSh3d(JSON.parse(read(`ofp/${name}`)))
+    assertEqual(writtenHomeProblems(xml), [], 'problems')
+    assertEqual(entries[0].name, 'Home.xml', 'first entry')
+    for (const m of xml.matchAll(/ model='([^']*)'/g)) assert(entries.some(e => e.name === m[1]), `model ${m[1]} has no entry`)
+  })
+}
+
+test('ofp -> sh3d: the required-attribute check catches a missing attribute and a stray element', () => {
+  const problems = writtenHomeProblems("<?xml version='1.0'?>\n<home version='7400'><wall id='w' xStart='0' yStart='0' xEnd='1' yEnd='0'/><camera/></home>")
+  assertEqual(problems, ['<wall> lacks thickness', 'unexpected element <camera>'], 'problems')
 })
 
 // ---- run ----

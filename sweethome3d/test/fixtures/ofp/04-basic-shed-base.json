@@ -1,0 +1,52 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "Garden shed base",
+    "description": "A scale drawing that uses only the drawing layer: a concrete base, a path, a tree, a gate swing drawn as an arc of an ellipse, dimensions, labels, a compass rose and a scale bar. The first label shows how a tool keeps a live-text template in its own extension.",
+    "generator": { "tool": "hand-written example" },
+    "northAngle": 20
+  },
+  "displayUnits": "m",
+  "shapes": [
+    { "id": "base", "name": "Concrete base", "kind": "polygon",
+      "outer": [[0, 0], [3, 0], [3, 2.4], [0, 2.4]],
+      "style": { "stroke": "#4d4d4d", "fill": "#c9c5bd" } },
+    { "id": "path", "name": "Path", "kind": "polyline",
+      "points": [[1.5, 0], [1.5, -1.2], [2.6, -2.4], [5.0, -2.4]],
+      "style": { "stroke": "#7f7f7f", "dash": "dashed" } },
+    { "id": "tree", "name": "Apple tree canopy", "kind": "ellipse",
+      "center": [5.2, 1.6], "radiusX": 1.1, "radiusY": 1.1,
+      "style": { "stroke": "#4f7942", "fill": "#a9c79a" }, "confidence": 0.2 },
+    { "id": "lawn-edge", "name": "Lawn edge", "kind": "curve", "closed": false,
+      "points": [
+        { "at": [-1, -3], "out": [0.8, 0.4] },
+        { "at": [1, -2.6], "in": [-0.6, 0], "out": [0.6, 0] },
+        { "at": [3, -3.2], "in": [-0.8, 0.2] }
+      ],
+      "style": { "stroke": "#4f7942" } },
+    { "id": "gate-swing", "name": "Gate swing", "kind": "ellipse",
+      "center": [6.5, -2.4], "radiusX": 0.9, "radiusY": 0.9, "startAngle": 270, "sweep": 90,
+      "style": { "stroke": "#7f7f7f", "dash": "dotted" } }
+  ],
+  "dimensions": [
+    { "id": "dim-width", "from": [0, 2.4], "to": [3, 2.4], "offset": 0.5 },
+    { "id": "dim-depth", "from": [3, 0], "to": [3, 2.4], "offset": -0.5 },
+    { "id": "dim-to-tree", "from": [3, 1.6], "to": [4.1, 1.6], "offset": 0, "confidence": 0.2 }
+  ],
+  "labels": [
+    { "id": "label-base", "text": "Concrete base 3.00 m × 2.40 m, 100 mm deep", "size": 0.1,
+      "position": [1.5, 1.2],
+      "extensions": { "simpledraw": { "template": "Concrete base {w} × {l}, 100 mm deep", "reference": "base" } } },
+    { "id": "label-tree", "text": "Apple tree (approx.)", "size": 0.12,
+      "attachment": { "element": "tree", "offset": [0, -1.4] },
+      "derived": { "position": [5.2, 0.2] },
+      "style": { "fill": "#4f7942" } },
+    { "id": "label-path", "text": "Gravel path", "size": 0.12, "position": [3.8, -2.1], "rotation": 0 }
+  ],
+  "compasses": [
+    { "id": "compass-1", "position": [7.5, 2.5], "size": 0.8 }
+  ],
+  "scaleBars": [
+    { "id": "scale-1", "position": [1.5, -4.0], "length": 2, "divisions": 4 }
+  ]
+}

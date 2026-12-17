@@ -11,7 +11,7 @@
 // extensions.sweethome3d.
 
 import { parseXml, children as kids } from './xml.mjs'
-import { r3, r4, ringArea, insideRing, parseStraightPath } from './geometry.mjs'
+import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
 
@@ -324,6 +324,9 @@ export function convert (xmlText) {
     if (ring.length < 3 || Math.abs(ringArea(ring)) < 1e-6) { notes.push(`room ${a.id || a.name}: degenerate polygon, dropped`); continue }
     const roomExt = ext({ id: a.id, floorVisible: a.floorVisible, ceilingVisible: a.ceilingVisible, ceilingColor: a.ceilingColor, ceilingFlat: a.ceilingFlat, areaVisible: a.areaVisible, nameXOffset: a.nameXOffset, nameYOffset: a.nameYOffset })
     const floorFinish = color(a.floorColor) ? { color: color(a.floorColor) } : undefined
+    // Sweet Home 3D allows a room outline that touches itself; OFP does not
+    const touches = ringTouchesItself(ring)
+    if (touches && !a.name) { notes.push(`area ${a.id || ''}: its outline crosses or touches itself, which an OFP ring may not; dropped`); continue }
     if (a.name) {
       const use = USE.find(([re]) => re.test(a.name))?.[1]
       // the name is drawn at the centre of the polygon's bounding box plus
@@ -332,7 +335,9 @@ export function convert (xmlText) {
       const xs = cm.map(p => p[0]), ys = cm.map(p => p[1])
       const namePt = P((Math.min(...xs) + Math.max(...xs)) / 2 + f(a.nameXOffset, 0), (Math.min(...ys) + Math.max(...ys)) / 2 + f(a.nameYOffset, -40))
       const pt = insideRing(namePt, ring) ? namePt : interiorPoint(ring)
-      ofp.rooms.push({ id: uid(a.id || `room-${ofp.rooms.length}`), name: a.name, use, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
+      const id = uid(a.id || `room-${ofp.rooms.length}`)
+      if (touches) notes.push(`room ${id}: its outline crosses or touches itself, which an OFP ring may not; written without derived.polygon (its outline is found from the walls)`)
+      ofp.rooms.push({ id, name: a.name, use, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
     } else {
       ofp.areas.push({ id: uid(a.id || `area-${ofp.areas.length}`), level: lvl(a.level), polygon: { outer: ring }, floorFinish, extensions: roomExt })
     }

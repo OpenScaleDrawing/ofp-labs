@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
-import { ringArea } from '../src/geometry.mjs'
+import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import * as models from '../src/models.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
@@ -70,6 +70,17 @@ test('sh3d -> ofp: the stair cuts the upper floor where its footprint is', () =>
 test('sh3d -> ofp: a group becomes a tag on each of its pieces', () => {
   const { ofp } = convert(read('sh3d/group.xml'))
   assertEqual(ofp.items.map(i => i.tags ?? null), [['Dining set'], ['Dining set'], null], 'tags')
+})
+
+test('sh3d -> ofp: a room outline that touches itself is not written as one', () => {
+  assert(!ringTouchesItself([[0, 0], [4, 0], [4, 3], [0, 3]]), 'a rectangle')
+  assert(ringTouchesItself([[0, 0], [4, 0], [4, 3], [2, 0], [0, 3]]), 'a vertex on another edge')
+  assert(ringTouchesItself([[0, 0], [4, 3], [4, 0], [0, 3]]), 'a bow tie')
+  assert(ringTouchesItself([[0, 0], [4, 0], [3, 0], [3, 3]]), 'an edge folding back')
+  const xml = "<home><room id='r' name='Spike'><point x='0' y='0'/><point x='400' y='0'/><point x='400' y='300'/><point x='200' y='0'/><point x='0' y='300'/></room></home>"
+  const { ofp, notes } = convert(xml)
+  assertEqual(ofp.rooms[0].derived, undefined, 'derived')
+  assert(notes.some(n => /room r: .*touches itself/.test(n)), 'no note')
 })
 
 test('sh3d -> ofp: a file with no <home> is refused', () => {

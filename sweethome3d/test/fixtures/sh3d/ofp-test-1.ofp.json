@@ -1,0 +1,412 @@
+{
+ "openfloorplan": "0.0.1",
+ "metadata": {
+  "name": "ofp-test-1",
+  "author": "ofp-labs test file, hand-written",
+  "generator": {
+   "tool": "ofp-labs sweethome3d proof of concept"
+  }
+ },
+ "walls": [
+  {
+   "id": "w1",
+   "start": [
+    0,
+    0
+   ],
+   "end": [
+    4,
+    0
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "leftFinish": {
+    "color": "#3060c0"
+   },
+   "rightFinish": {
+    "color": "#e0c080"
+   },
+   "extensions": {
+    "sweethome3d": {
+     "id": "w1"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w4",
+     "toEnd": "end"
+    },
+    {
+     "at": "end",
+     "to": "w2.0",
+     "toEnd": "start"
+    }
+   ]
+  },
+  {
+   "id": "w2.0",
+   "start": [
+    4,
+    0
+   ],
+   "end": [
+    4.1045,
+    -0.4942
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "id": "w2",
+     "arcExtent": 0.5
+    }
+   }
+  },
+  {
+   "id": "w2.1",
+   "start": [
+    4.1045,
+    -0.4942
+   ],
+   "end": [
+    4.1674,
+    -0.9953
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "partOf": "w2"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w2.0",
+     "toEnd": "end"
+    }
+   ]
+  },
+  {
+   "id": "w2.2",
+   "start": [
+    4.1674,
+    -0.9953
+   ],
+   "end": [
+    4.1885,
+    -1.5
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "partOf": "w2"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w2.1",
+     "toEnd": "end"
+    }
+   ]
+  },
+  {
+   "id": "w2.3",
+   "start": [
+    4.1885,
+    -1.5
+   ],
+   "end": [
+    4.1674,
+    -2.0047
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "partOf": "w2"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w2.2",
+     "toEnd": "end"
+    }
+   ]
+  },
+  {
+   "id": "w2.4",
+   "start": [
+    4.1674,
+    -2.0047
+   ],
+   "end": [
+    4.1045,
+    -2.5058
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "partOf": "w2"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w2.3",
+     "toEnd": "end"
+    }
+   ]
+  },
+  {
+   "id": "w2.5",
+   "start": [
+    4.1045,
+    -2.5058
+   ],
+   "end": [
+    4,
+    -3
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "partOf": "w2"
+    }
+   },
+   "connections": [
+    {
+     "at": "start",
+     "to": "w2.4",
+     "toEnd": "end"
+    },
+    {
+     "at": "end",
+     "to": "w3",
+     "toEnd": "start"
+    }
+   ]
+  },
+  {
+   "id": "w3",
+   "start": [
+    4,
+    -3
+   ],
+   "end": [
+    0,
+    -3
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "id": "w3",
+     "heightAtStart": 250,
+     "heightAtEnd": 150
+    }
+   },
+   "connections": [
+    {
+     "at": "end",
+     "to": "w4",
+     "toEnd": "start"
+    }
+   ]
+  },
+  {
+   "id": "w4",
+   "start": [
+    0,
+    -3
+   ],
+   "end": [
+    0,
+    0
+   ],
+   "leftWidth": 0.1,
+   "rightWidth": 0.1,
+   "height": 2.5,
+   "extensions": {
+    "sweethome3d": {
+     "id": "w4"
+    }
+   }
+  }
+ ],
+ "openings": [
+  {
+   "id": "door1",
+   "wall": "w3",
+   "kind": "door",
+   "position": 3,
+   "width": 0.9,
+   "height": 2.1,
+   "swingSide": "right",
+   "hingeEnd": "start",
+   "operation": "swing",
+   "extensions": {
+    "sweethome3d": {
+     "name": "Test door",
+     "angle": 3.1415927,
+     "depth": 20,
+     "wallThickness": "1.0",
+     "wallDistance": "0.0",
+     "cutOutShape": "M0,0 v1 h1 v-1 z",
+     "sashes": 1
+    }
+   }
+  },
+  {
+   "id": "window1",
+   "wall": "w1",
+   "kind": "window",
+   "position": 2.5,
+   "width": 1.2,
+   "height": 1.2,
+   "sillHeight": 0.9,
+   "shape": "arched",
+   "archRise": 0.24,
+   "swingSide": "right",
+   "hingeEnd": "start",
+   "operation": "sideHung",
+   "leaves": 2,
+   "extensions": {
+    "sweethome3d": {
+     "name": "Test window",
+     "depth": 20,
+     "wallThickness": "1.0",
+     "wallDistance": "0.0",
+     "cutOutShape": "M0,1 v-0.8 a0.5,0.2 0 1,1 1,0 v0.8 z",
+     "sashes": 2
+    }
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "box1",
+   "name": "Box, no icon",
+   "type": "other",
+   "vendor": "sweethome3d",
+   "position": [
+    2,
+    -1.5
+   ],
+   "width": 0.8,
+   "depth": 0.6,
+   "height": 0.75,
+   "finish": {
+    "color": "#808080"
+   },
+   "extensions": {
+    "sweethome3d": {
+     "model": "box.obj"
+    }
+   }
+  },
+  {
+   "id": "box2",
+   "name": "Box turned 30 deg",
+   "type": "other",
+   "vendor": "sweethome3d",
+   "position": [
+    3,
+    -2.2
+   ],
+   "width": 0.5,
+   "depth": 0.4,
+   "height": 1,
+   "rotation": 30,
+   "extensions": {
+    "sweethome3d": {
+     "model": "box.obj"
+    }
+   }
+  }
+ ],
+ "rooms": [
+  {
+   "id": "r1",
+   "name": "Test room",
+   "point": [
+    2,
+    -1.1
+   ],
+   "derived": {
+    "polygon": {
+     "outer": [
+      [
+       0.1,
+       -0.1
+      ],
+      [
+       3.9,
+       -0.1
+      ],
+      [
+       3.9,
+       -2.9
+      ],
+      [
+       0.1,
+       -2.9
+      ]
+     ]
+    },
+    "area": 10.64
+   },
+   "extensions": {
+    "sweethome3d": {
+     "id": "r1",
+     "areaVisible": "true"
+    }
+   }
+  }
+ ],
+ "dimensions": [
+  {
+   "id": "dim1",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    4,
+    0
+   ],
+   "offset": -0.4
+  }
+ ],
+ "labels": [
+  {
+   "id": "label1",
+   "text": "Baseline here",
+   "size": 0.24,
+   "position": [
+    2,
+    -2.428
+   ],
+   "extensions": {
+    "sweethome3d": {
+     "x": 200,
+     "y": 250
+    }
+   }
+  }
+ ]
+}

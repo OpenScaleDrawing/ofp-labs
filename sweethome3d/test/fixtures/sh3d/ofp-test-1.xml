@@ -1,0 +1,28 @@
+<?xml version='1.0'?>
+<home version='7400' name='ofp-test-1.sh3d' wallHeight='250.0'>
+  <property name='Author' value='ofp-labs test file, hand-written'/>
+  <wall id='w1' wallAtStart='w4' wallAtEnd='w2' xStart='0.0' yStart='0.0' xEnd='400.0' yEnd='0.0' height='250.0' thickness='20.0' leftSideColor='FF3060C0' rightSideColor='FFE0C080'/>
+  <wall id='w2' wallAtStart='w1' wallAtEnd='w3' xStart='400.0' yStart='0.0' xEnd='400.0' yEnd='300.0' height='250.0' thickness='20.0' arcExtent='0.5'/>
+  <wall id='w3' wallAtStart='w2' wallAtEnd='w4' xStart='400.0' yStart='300.0' xEnd='0.0' yEnd='300.0' height='250.0' heightAtEnd='150.0' thickness='20.0'/>
+  <wall id='w4' wallAtStart='w3' wallAtEnd='w1' xStart='0.0' yStart='300.0' xEnd='0.0' yEnd='0.0' height='250.0' thickness='20.0'/>
+  <room id='r1' name='Test room' areaVisible='true'>
+    <point x='10.0' y='10.0'/>
+    <point x='390.0' y='10.0'/>
+    <point x='390.0' y='290.0'/>
+    <point x='10.0' y='290.0'/>
+  </room>
+  <doorOrWindow id='door1' name='Test door' x='100.0' y='300.0' angle='3.1415927' width='90.0' depth='20.0' height='210.0' model='box.obj' wallThickness='1.0' wallDistance='0.0' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true'>
+    <sash xAxis='0.0' yAxis='1.0' width='1.0' startAngle='0.0' endAngle='-1.5707964'/>
+  </doorOrWindow>
+  <doorOrWindow id='window1' name='Test window' x='250.0' y='0.0' elevation='90.0' width='120.0' depth='20.0' height='120.0' model='box.obj' wallThickness='1.0' wallDistance='0.0' cutOutShape='M0,1 v-0.8 a0.5,0.2 0 1,1 1,0 v0.8 z' wallCutOutOnBothSides='true'>
+    <sash xAxis='0.0' yAxis='1.0' width='0.5' startAngle='0.0' endAngle='-1.5707964'/>
+    <sash xAxis='1.0' yAxis='1.0' width='0.5' startAngle='3.1415927' endAngle='4.712389'/>
+  </doorOrWindow>
+  <pieceOfFurniture id='box1' name='Box, no icon' x='200.0' y='150.0' width='80.0' depth='60.0' height='75.0' model='box.obj' color='FF808080'/>
+  <pieceOfFurniture id='box2' name='Box turned 30 deg' x='300.0' y='220.0' angle='0.5235988' width='50.0' depth='40.0' height='100.0' model='box.obj'/>
+  <dimensionLine id='dim1' xStart='0.0' yStart='0.0' xEnd='400.0' yEnd='0.0' offset='40.0'/>
+  <label id='label1' x='200.0' y='250.0'>
+    <textStyle fontSize='24.0'/>
+    <text>Baseline here</text>
+  </label>
+</home>

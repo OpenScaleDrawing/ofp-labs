@@ -1,0 +1,9 @@
+<?xml version='1.0'?>
+<home version='7400' name='group.sh3d' wallHeight='250.0'>
+  <property name='Author' value='ofp-labs test file, hand-written'/>
+  <furnitureGroup id='g1' name='Dining set' x='220.0' y='150.0' width='160.0' depth='80.0' height='90.0'>
+    <pieceOfFurniture id='table1' name='Table' catalogId='test#table' x='200.0' y='150.0' width='120.0' depth='80.0' height='75.0' model='box.obj' color='FFB08A5E'/>
+    <pieceOfFurniture id='chair1' name='Chair' catalogId='test#chair' x='280.0' y='150.0' angle='4.712389' width='40.0' depth='40.0' height='90.0' model='box.obj' modelMirrored='true'/>
+  </furnitureGroup>
+  <pieceOfFurniture id='sofa1' name='Sofa' x='100.0' y='300.0' width='200.0' depth='90.0' height='85.0' elevation='5.0' model='box.obj'/>
+</home>

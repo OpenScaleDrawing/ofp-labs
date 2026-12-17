@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, counts } from '../src/sh3d-to-ofp.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
+import * as models from '../src/models.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(HERE, '..')
@@ -110,6 +111,58 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
   const back = readZip(a)
   for (const e of entries) assertEqual(back.get(e.name).toString('utf8'), e.data, `${e.name} round trip`)
   assert(isZip(a) && !isZip(Buffer.from('<?xml')), 'zip sniffing')
+})
+
+// ---- models ----
+
+function parseObj (text) {
+  const v = [], faces = [], objects = []
+  for (const line of text.split('\n')) {
+    const [k, ...rest] = line.trim().split(/\s+/)
+    if (k === 'v') {
+      const p = rest.map(Number)
+      assert(p.length === 3 && p.every(Number.isFinite), `bad vertex "${line}"`)
+      v.push(p)
+    } else if (k === 'f') faces.push(rest.map(s => parseInt(s, 10)))
+    else if (k === 'o') objects.push(rest.join(' '))
+    else assert(k === '' || k === '#', `unexpected OBJ line "${line}"`)
+  }
+  return { v, faces, objects }
+}
+
+// The cuboid each group of 8 vertices describes, as [min, max].
+const parts = obj => Array.from({ length: obj.v.length / 8 }, (_, b) => {
+  const pts = obj.v.slice(b * 8, b * 8 + 8)
+  return [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))).concat([0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))))
+})
+
+for (const [name, text] of Object.entries({ box: models.box(), door: models.door(), doorway: models.door({ leaf: false }), window: models.window(), stair: models.stair(14) })) {
+  test(`models: ${name} parses, its faces are in range, it fills the unit cube`, () => {
+    const obj = parseObj(text)
+    assert(obj.v.length > 0 && obj.faces.length > 0, 'no geometry')
+    for (const f of obj.faces) assert(f.length >= 3 && f.every(i => Number.isInteger(i) && i >= 1 && i <= obj.v.length), `face out of range: ${f}`)
+    for (let k = 0; k < 3; k++) {
+      const lo = Math.min(...obj.v.map(p => p[k])), hi = Math.max(...obj.v.map(p => p[k]))
+      assert(Math.abs(lo) < 1e-9 && Math.abs(hi - 1) < 1e-9, `axis ${'xyz'[k]} spans ${lo}..${hi}, not 0..1`)
+    }
+  })
+}
+
+test('models: the door\'s leaf is at the front (+z) and the doorway has none', () => {
+  const door = parts(parseObj(models.door())), doorway = parts(parseObj(models.door({ leaf: false })))
+  assertEqual(door.length, doorway.length + 1, 'part counts')
+  const leaf = door.at(-1)
+  assert(leaf[2] > 0.5 && leaf[5] < 1, `leaf spans z ${leaf[2]}..${leaf[5]}, not in the front half`)
+  assert(leaf[3] - leaf[0] > 0.8 && leaf[4] - leaf[1] > 0.8, 'leaf does not fill the opening')
+})
+
+test('models: the stair climbs from front to back, its top step at y = 1', () => {
+  const steps = parts(parseObj(models.stair(14)))
+  assertEqual(steps.length, 14, 'step count')
+  const first = steps[0], top = steps.at(-1)
+  assert(Math.abs(first[5] - 1) < 1e-9 && Math.abs(first[4] - 1 / 14) < 1e-6, 'lowest step is not at the front')
+  assert(Math.abs(top[4] - 1) < 1e-9 && Math.abs(top[2]) < 1e-9, 'top step is not at the back at full height')
+  for (let i = 1; i < steps.length; i++) assert(steps[i][4] > steps[i - 1][4] && steps[i][5] <= steps[i - 1][5] + 1e-9, `step ${i} does not rise towards the back`)
 })
 
 // ---- run ----

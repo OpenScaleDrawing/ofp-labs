@@ -142,7 +142,9 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined,
       x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
       width: cm(it.width), depth: cm(it.depth), height: cm(itemHeight(it)),
-      model: box(), modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color)
+      model: box(), modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color),
+      // a stair read from Sweet Home 3D keeps its cut-out in its extension
+      staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
     }))
   }
   for (const wt of doc.worktops || []) {
@@ -192,7 +194,9 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (SASH_OPS.has(operation)) {
       const n = Math.max(1, Math.round(op.leaves ?? 1))
       const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
-      const front = (op.swingSide ?? 'left') === 'right'
+      // OFP_SH3D_TEST_FLIP_SASH=1 writes every leaf on the wrong side: a fault
+      // injected on purpose, so the test can show the consistency check fails
+      const front = ((op.swingSide ?? 'left') === 'right') !== (process.env.OFP_SH3D_TEST_FLIP_SASH === '1')
       const hingeAtStart = (op.hingeEnd ?? 'start') === 'start'
       for (let k = 0; k < n; k++) {
         // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs
@@ -254,7 +258,9 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   }
   for (const f of doc.floorOpenings || []) {
     if (linked.has(f.id)) continue
-    if (!(f.stair && (doc.stairs || []).some(s => s.id === f.stair))) lose('floor opening with no stair', f.id)
+    if (f.stair && (doc.stairs || []).some(s => s.id === f.stair)) continue
+    if ((doc.items || []).some(i => i.extensions?.sweethome3d?.staircaseCutOutShape)) notes.push(`floor opening ${f.id}: no stair; not written itself (an item's Sweet Home 3D cut-out may recreate it)`)
+    else lose('floor opening with no stair', f.id)
   }
 
   // ---- rooms and areas ----

@@ -5,6 +5,7 @@
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
 import { readFileSync, readdirSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
@@ -308,6 +309,32 @@ test('room outline: a diagonal separator gives two rooms, not one', () => {
     const area = Math.abs(ringArea(r.children.filter(c => c.name === 'point').map(p => [+p.attrs.x, +p.attrs.y]))) / 10000
     within1pct(area, 8, r.attrs.name)
   }
+})
+
+// ---- consistency: writer and reader agree over every committed fixture ----
+
+const consistency = (args, env = {}) => {
+  const { OFP_SH3D_TEST_FLIP_SASH, ...clean } = process.env
+  return spawnSync(process.execPath, [join(ROOT, 'scripts/consistency.mjs'), ...args], { env: { ...clean, ...env }, encoding: 'utf8' })
+}
+
+test('consistency: every fixture agrees with itself after a trip through Sweet Home 3D', () => {
+  const r = consistency([])
+  assertEqual(r.status, 0, `exit status\n${r.stdout}${r.stderr}`)
+  const agree = r.stdout.match(/^(\d+) agree, 0 differ$/m)
+  const expected = ofpFixtures().length + readdirSync(join(FIXTURES, 'sh3d')).filter(n => /\.(xml|sh3d)$/.test(n)).length
+  assert(agree && +agree[1] === expected, `expected ${expected} pairs to agree:\n${r.stdout}`)
+})
+
+test('consistency: a writer that puts every leaf on the wrong side fails it', () => {
+  const r = consistency([], { OFP_SH3D_TEST_FLIP_SASH: '1' })
+  assertEqual(r.status, 1, `exit status\n${r.stdout}${r.stderr}`)
+  assert(/swingSide/.test(r.stdout), 'no swingSide difference reported')
+})
+
+test('consistency: a missing or empty input folder did not run', () => {
+  assertEqual(consistency(['--ofp', join(FIXTURES, 'no-such-folder')]).status, 2, 'missing folder')
+  assertEqual(consistency(['--sh3d', join(FIXTURES, 'invalid')]).status, 2, 'folder with no SH3D inputs')
 })
 
 // ---- run ----

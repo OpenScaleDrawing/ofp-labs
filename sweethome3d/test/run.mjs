@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
+import { roomOutline } from '../src/room-outline.mjs'
+import { ringArea } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import * as models from '../src/models.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
@@ -265,6 +267,47 @@ test('ofp -> sh3d: example 03\'s stair reaches the floor above and cuts the stai
   const want = normalise(a).out.floorOpenings[0].ring, got = normalise({ openfloorplan: '0.0.1', levels: a.levels, floorOpenings: holes }).out.floorOpenings[0].ring
   assertEqual(got.length, want.length, 'corner count')
   got.forEach((p, i) => assert(Math.hypot(p[0] - want[i][0], p[1] - want[i][1]) <= 0.001, `corner ${i}: ${p} vs ${want[i]}`))
+})
+
+// ---- room outlines ----
+
+const outlineArea = (file, roomId) => {
+  const doc = JSON.parse(read(`ofp/${file}`))
+  const found = roomOutline(doc.rooms.find(r => r.id === roomId), doc)
+  assert(found.ring, `${roomId}: no outline (${found.reason})`)
+  return Math.abs(ringArea(found.ring))
+}
+const within1pct = (got, want, what) => assert(Math.abs(got - want) <= 0.01 * want, `${what}: ${got.toFixed(4)} m², expected ${want} within 1%`)
+
+test('room outline: example 02\'s kitchen and living room come out at 10.4 and 13.6 m²', () => {
+  within1pct(outlineArea('02-open-plan-flat.json', 'room-kitchen'), 10.4, 'kitchen')
+  within1pct(outlineArea('02-open-plan-flat.json', 'room-living'), 13.6, 'living room')
+})
+
+test('room outline: example 01\'s matches its derived polygon', () => {
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  within1pct(outlineArea('01-single-room.json', 'room-1'), Math.abs(ringArea(doc.rooms[0].derived.polygon.outer)), 'bedroom')
+})
+
+test('room outline: a room whose walls leave a gap is not written, and is noted', () => {
+  const { xml, notes } = toSh3d(JSON.parse(read('ofp/wall-gap.json')))
+  assert(!/<room/.test(xml), 'a room was written')
+  assert(notes.some(n => /room room-open: .*not enclosed.*not written/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
+test('room outline: a point inside a wall finds no outline', () => {
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  assertEqual(roomOutline({ id: 'r', point: [2, -0.15] }, doc), { reason: 'its point is inside a wall' }, 'result')
+})
+
+test('room outline: a diagonal separator gives two rooms, not one', () => {
+  const doc = JSON.parse(read('ofp/diagonal-separator.json'))
+  const rooms = parseXml(toSh3d(doc).xml).children[0].children.filter(c => c.name === 'room')
+  assertEqual(rooms.map(r => r.attrs.name), ['East', 'West'], 'rooms written')
+  for (const r of rooms) {
+    const area = Math.abs(ringArea(r.children.filter(c => c.name === 'point').map(p => [+p.attrs.x, +p.attrs.y]))) / 10000
+    within1pct(area, 8, r.attrs.name)
+  }
 })
 
 // ---- run ----

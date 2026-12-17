@@ -15,6 +15,7 @@ import {
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
 } from './ofp.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
+import { roomOutline as findOutline } from './room-outline.mjs'
 
 export const FORMAT_VERSION = '7400'
 
@@ -39,7 +40,7 @@ const argb = c => {
 }
 const DASH = { solid: 'SOLID', dotted: 'DOT', dashed: 'DASH', dashDot: 'DASH_DOT', dashDotDot: 'DASH_DOT_DOT' }
 
-export function convert (doc, { roomOutline } = {}) {
+export function convert (doc, { roomOutline = findOutline } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
   const notes = []
   const lost = new Map() // "what" -> [ids]

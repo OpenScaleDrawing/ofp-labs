@@ -13,6 +13,7 @@ import {
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
 } from './ofp.mjs'
 import { ringArea } from './geometry.mjs'
+import { roomOutline as findOutline } from './room-outline.mjs'
 
 const SASH_OPS = new Set(['swing', 'sideHung'])
 const KEPT_OPS = { window: ['fixed', 'sideHung', 'sliding', 'verticalSliding'], door: ['swing', 'sliding', 'verticalSliding'] }
@@ -42,7 +43,7 @@ const canonRing = ring => {
   return [...r.slice(k), ...r.slice(0, k)]
 }
 
-export function normalise (doc, { roomOutline } = {}) {
+export function normalise (doc, { roomOutline = findOutline } = {}) {
   const levels = levelIndex(doc)
   const lvl = id => (levels.levels.length ? levels.of(id).index : null)
   const walls = wallById(doc)

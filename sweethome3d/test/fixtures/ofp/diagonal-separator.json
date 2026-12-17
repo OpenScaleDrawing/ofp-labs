@@ -1,0 +1,25 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "A room split by a diagonal separator",
+    "description": "A 4.0 m square room divided corner to corner by an invisible separator into two rooms, neither of which stores its outline.",
+    "generator": { "tool": "ofp-labs test file, hand-written" }
+  },
+  "walls": [
+    { "id": "w1", "start": [0, 0], "end": [4, 0], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w2", "toEnd": "start" }] },
+    { "id": "w2", "start": [4, 0], "end": [4, 4], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w3", "toEnd": "start" }] },
+    { "id": "w3", "start": [4, 4], "end": [0, 4], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w4", "toEnd": "start" }] },
+    { "id": "w4", "start": [0, 4], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w1", "toEnd": "start" }] }
+  ],
+  "separators": [
+    { "id": "sep", "start": [0, 0], "end": [4, 4] }
+  ],
+  "rooms": [
+    { "id": "room-east", "name": "East", "point": [3, 1] },
+    { "id": "room-west", "name": "West", "point": [1, 3] }
+  ]
+}

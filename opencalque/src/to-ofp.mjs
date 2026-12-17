@@ -6,8 +6,8 @@
 // first.
 
 import { DOOR_OPERATIONS, KINDS, NAMED_MATERIALS, ONE_WAY_DOORS, PATTERN_MATERIALS, WINDOW_OPERATIONS, itemTypeOf } from './tables.mjs'
-import { course, hostOf, leavesOf, migrationNeeded, openingSpan, resolveProps, rootOf, sizeOf, wallSides, childrenOf } from './adapter.mjs'
-import { angle, cross, hexColour, isOfpId, mmToM, place, rotate, roundTo, textCentreOffset, toOfpPoint, unit, sub, length } from './frame.mjs'
+import { childrenOf, course, hostOf, leavesOf, migrationNeeded, openingSpan, resolveProps, sizeOf, wallSides } from './adapter.mjs'
+import { BASELINE_DROP, angle, cross, hexColour, isOfpId, mmToM, place, rotate, roundTo, textCentreOffset, toOfpPoint, unit, sub } from './frame.mjs'
 
 export class Refused extends Error {}
 
@@ -25,7 +25,7 @@ class Converter {
   constructor(doc) {
     this.doc = doc
     this.losses = []
-    this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
+    this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], floorOpenings: [], worktops: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
     this.metadata = {}
   }
 
@@ -99,13 +99,16 @@ class Converter {
       case 'divider': return this.divider(node, plan)
       case 'room': return this.room(node, plan)
       case 'parametric': return this.parametric(node, plan)
-      default: return this.other(node, plan)
+      case 'instance': return this.instance(node, plan)
+      case 'line': return this.shape(node, plan, { kind: 'polyline', points: [toOfpPoint(node.a), toOfpPoint(node.b)] })
+      case 'polyline': return this.polyline(node, plan)
+      case 'rect': return this.shape(node, plan, { kind: 'polygon', outer: rectCorners(node).map(toOfpPoint) })
+      case 'ellipse': return this.ellipse(node, plan)
+      case 'text': return this.text(node, plan)
+      case 'dimension': return this.dimension(node, plan)
+      case 'annotation': return this.annotation(node, plan)
+      default: return this.lose(node.id, `${UNMAPPED[node.type] ?? `a ${node.type}`}: OFP has no equivalent, left out`)
     }
-  }
-
-  // Filled in by the drawing layer; until then everything else is reported.
-  other(node) {
-    this.lose(node.id, `${node.type}: not converted`)
   }
 
   wall(node, plan) {
@@ -179,7 +182,193 @@ class Converter {
     const role = KINDS[node.kind]?.role
     if (role === 'opening') return this.opening(node, plan)
     if (role === 'stair') return this.stair(node, plan)
-    this.lose(node.id, `${node.kind}: not converted`)
+    if (role === 'compass') return this.compass(node, plan)
+    if (role === 'scaleBar') return this.scaleBar(node, plan)
+    if (role === 'levelMark') return this.levelMark(node, plan)
+    if (role === 'worktop' || role === 'floorOpening') return this.outlined(node, plan, role)
+    return this.item(node, plan)
+  }
+
+  item(node, plan) {
+    const row = KINDS[node.kind]
+    const el = this.common(node, plan)
+    const size = sizeOf(node.kind, node.props)
+    if (!row || !size) {
+      el.type = 'other'
+      el.name ??= node.kind
+      el.position = toOfpPoint(node)
+      el.width = 0.5
+      el.depth = 0.5
+      this.lose(node.id, `${node.kind}: a kind this converter does not know; written as an "other" item, 0.5 × 0.5 m, at its insertion point`)
+    } else {
+      const props = resolveProps(node.kind, node.props)
+      el.type = itemTypeOf(node.kind, props)
+      if (row.name && !el.name) el.name = row.name
+      el.position = toOfpPoint(place(size.centre, node))
+      el.width = m(size.w)
+      el.depth = m(size.d)
+      if (row.height) el.height = m(props[row.height])
+      const parts = node.kind === 'arch.baseunit' ? baseUnitParts(props) : []
+      if (parts.length) this.lose(node.id, `a base unit with its ${parts.join(' and ')}: written as a kitchen cabinet only`)
+    }
+    this.placement(el, node)
+    el.vendor = 'opencalque'
+    el.catalogId = node.kind
+    el.extensions = { opencalque: { props: node.props ?? {} } }
+    this.lists.items.push(el)
+  }
+
+  placement(el, node) {
+    if (node.rotation) el.rotation = angle(node.rotation)
+    if (node.flipX) el.mirror = true
+    if (typeof node.z === 'number' && node.z !== 0) el.elevation = m(node.z)
+  }
+
+  // A worktop or a ceiling or floor opening: its box as an outline.
+  outlined(node, plan, role) {
+    const size = sizeOf(node.kind, node.props)
+    const [x0, y0] = [size.centre.x - size.w / 2, size.centre.y - size.d / 2]
+    const corners = [[x0, y0], [x0 + size.w, y0], [x0 + size.w, y0 + size.d], [x0, y0 + size.d]].map(([x, y]) => toOfpPoint(place({ x, y }, node)))
+    const el = { ...this.common(node, plan, { style: false }), polygon: { outer: corners } }
+    const props = resolveProps(node.kind, node.props)
+    if (role === 'worktop') {
+      el.elevation = m(props.height)
+      el.thickness = m(props.thickness)
+      this.lists.worktops.push(el)
+    } else {
+      if (props.type !== 'Floor opening') this.lose(node.id, `a "${props.type}": written as a floor opening in this plan's floor`)
+      this.lists.floorOpenings.push(el)
+    }
+    el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
+  }
+
+  compass(node, plan) {
+    const props = resolveProps(node.kind, node.props)
+    const el = { ...this.common(node, plan), position: toOfpPoint(node), size: m(props.size) }
+    const r = angle(node.rotation ?? 0)
+    if (this.metadata.northAngle === undefined && r !== 0) this.metadata.northAngle = r
+    else if ((this.metadata.northAngle ?? 0) !== r) this.lose(node.id, "a north arrow turned otherwise than the page's north: OFP compasses point to the file's north")
+    el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
+    this.lists.compasses.push(el)
+  }
+
+  scaleBar(node, plan) {
+    const props = resolveProps(node.kind, node.props)
+    const length = Math.max(1, props.length)
+    const el = { ...this.common(node, plan), position: toOfpPoint(place({ x: length / 2, y: -50 }, node)), length: m(length), divisions: Math.max(1, Math.round(props.divisions)) }
+    if (node.rotation) this.lose(node.id, 'a turned scale bar: OFP scale bars are horizontal')
+    el.extensions = { opencalque: { props: node.props ?? {} } }
+    this.lists.scaleBars.push(el)
+  }
+
+  // A level mark on the plan: its text as a label. The symbol is lost.
+  levelMark(node, plan) {
+    const props = resolveProps(node.kind, node.props)
+    const size = Math.max(1, props.size)
+    const textSize = size * 0.55
+    const offset = textCentreOffset(props.level, textSize)
+    const centre = place({ x: size * 0.75 + offset.x, y: size * 0.2 + offset.y }, node)
+    const el = { ...this.common(node, plan, { style: false }), text: props.level, size: m(textSize), position: toOfpPoint(centre) }
+    if (node.rotation) el.rotation = angle(node.rotation)
+    el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
+    this.lists.labels.push(el)
+    this.lose(node.id, 'a level mark: its text kept as a label, its symbol left out')
+  }
+
+  // A placed component: an "other" item of the component's name, the size of
+  // what the component draws. Its drawing is not carried.
+  instance(node, plan) {
+    const component = this.doc.nodes[node.component]
+    if (component?.type !== 'component') return this.lose(node.id, 'a placement of a missing component: left out')
+    if (node.of !== undefined) return this.lose(node.id, 'a door or window tag: left out')
+    const box = componentBounds(this.doc, component.id)
+    if (!box) return this.lose(node.id, `a placement of "${component.name ?? component.id}", which draws nothing: left out`)
+    const k = node.scale ?? 1
+    const [sx, sy] = [k * (node.scaleX ?? 1), k * (node.scaleY ?? 1)]
+    const centre = { x: ((box.x0 + box.x1) / 2) * sx, y: ((box.y0 + box.y1) / 2) * sy }
+    const el = { ...this.common(node, plan), type: 'other', name: component.name ?? component.id }
+    el.position = toOfpPoint(place(centre, node))
+    el.width = m(Math.max(1, (box.x1 - box.x0) * Math.abs(sx)))
+    el.depth = m(Math.max(1, (box.y1 - box.y0) * Math.abs(sy)))
+    if (typeof component.height === 'number') el.height = m(component.height)
+    this.placement(el, node)
+    el.extensions = { opencalque: { component: component.id } }
+    this.lists.items.push(el)
+    this.lose(node.id, `a placement of the component "${component.name ?? component.id}": written as an "other" item of its size; its drawing is left out`)
+  }
+
+  shape(node, plan, geometry) {
+    this.lists.shapes.push({ ...this.common(node, plan), ...geometry })
+  }
+
+  polyline(node, plan) {
+    let points = node.points
+    if (node.smooth) {
+      if (node.smooth === true) points = catmullRom(points, !!node.closed)
+      this.lose(node.id, node.smooth === true ? 'a smooth curve: flattened into straight segments' : 'a spline: drawn through its control points')
+    }
+    const pts = points.map(toOfpPoint).filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
+    if (node.closed && pts.length >= 3) {
+      if (pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop()
+      return this.shape(node, plan, { kind: 'polygon', outer: pts })
+    }
+    if (pts.length < 2) return this.lose(node.id, 'a line of fewer than two distinct points: left out')
+    this.shape(node, plan, { kind: 'polyline', points: pts })
+  }
+
+  ellipse(node, plan) {
+    const geometry = { kind: 'ellipse', center: toOfpPoint({ x: node.cx, y: node.cy }), radiusX: m(node.rx), radiusY: m(node.ry) }
+    if (node.rotation) geometry.rotation = angle(node.rotation)
+    if (typeof node.from === 'number' && typeof node.to === 'number' && node.from !== node.to) {
+      // OpenCalque counts arcs from the x axis, OFP from 12 o'clock; both clockwise.
+      let sweep = node.to - node.from
+      if (sweep <= 0) sweep += 360
+      geometry.startAngle = angle(node.from + 90)
+      geometry.sweep = roundTo(sweep, 0.001)
+    }
+    this.shape(node, plan, geometry)
+  }
+
+  label(node, plan, text, size, anchor, rotation, align, colour) {
+    const centre = textCentreOffset(text, size, align)
+    const el = { ...this.common(node, plan, { style: false }), text, size: m(size), position: toOfpPoint(place(centre, { ...anchor, rotation })) }
+    if (rotation) el.rotation = angle(rotation)
+    if (colour) el.style = { fill: colour }
+    return el
+  }
+
+  text(node, plan) {
+    // OpenCalque draws text in its stroke colour.
+    const layer = node.layer !== undefined ? this.doc.layers[node.layer] : undefined
+    const colour = hexColour(node.style?.stroke) ?? hexColour(layer?.color)
+    const el = this.label(node, plan, node.text, node.size, node, node.rotation ?? 0, node.align, colour)
+    const ext = { anchor: 'baselineStart', at: toOfpPoint(node) }
+    for (const key of ['align', 'font', 'bold', 'spans']) if (node[key] !== undefined) ext[key] = node[key]
+    el.extensions = { opencalque: ext }
+    if (/\{(date|page|pages|document)\}/.test(node.text)) this.lose(node.id, 'a text with placeholders: written as it stands, not filled in')
+    this.lists.labels.push(el)
+  }
+
+  dimension(node, plan) {
+    // OpenCalque's offset is positive to the right of a→b, OFP's to the left.
+    const el = { ...this.common(node, plan), from: toOfpPoint(node.a), to: toOfpPoint(node.b), offset: m(-node.offset) }
+    const ext = {}
+    for (const key of ['text', 'dimensionStyle', 'size', 'unit', 'decimals', 'showUnit', 'decimal', 'textPosition']) if (node[key] !== undefined) ext[key] = node[key]
+    if (Object.keys(ext).length) el.extensions = { opencalque: ext }
+    if (node.text !== undefined) this.lose(node.id, 'a dimension with text of its own: OFP dimensions show the measured value')
+    this.lists.dimensions.push(el)
+  }
+
+  // A leader note: the leader as a line, and its text as a label at its tail.
+  annotation(node, plan) {
+    this.shape({ ...node, id: `${node.id}-leader` }, plan, { kind: 'polyline', points: [toOfpPoint(node.a), toOfpPoint(node.b)] })
+    const layer = node.layer !== undefined ? this.doc.layers[node.layer] : undefined
+    const colour = hexColour(node.style?.stroke) ?? hexColour(layer?.color)
+    const size = node.size ?? 250
+    const leftward = node.b.x < node.a.x
+    const anchor = { x: node.b.x + (leftward ? -1 : 1) * size * 0.3, y: node.b.y + BASELINE_DROP * size }
+    this.lists.labels.push(this.label(node, plan, node.text ?? '', size, anchor, 0, leftward ? 'right' : 'left', colour))
+    this.lose(node.id, 'a leader note: its leader drawn as a straight line with no arrow, its text as a label')
   }
 
   opening(node, plan) {
@@ -270,4 +459,83 @@ class Converter {
     el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
     this.lists.stairs.push(el)
   }
+}
+
+// What each node type with no OFP home is, for the loss report.
+const UNMAPPED = {
+  paper: 'a paper (a printed sheet with its title block)',
+  table: 'a schedule',
+  camera: 'a camera view',
+  sun: 'a sun study',
+  elevation: 'an elevation or section',
+  planview: 'a plan view',
+  mosaic: 'a mosaic of views',
+  autodimensions: 'automatic dimensions',
+  link: 'a link between two objects',
+  radialDimension: 'a radius dimension',
+  angleDimension: 'an angle dimension',
+  construction: 'a construction line',
+  gridline: 'a grid line',
+  image: 'an image',
+  slab: 'a slab',
+  viewline: 'a view line',
+}
+
+// What of a base unit is not its cabinet: what is set in its worktop, and an
+// appliance behind its front.
+function baseUnitParts(props) {
+  const top = props.worktop !== false && props.top !== 'Nothing' ? props.top.toLowerCase() : null
+  const front = props.fronts === 'Oven' || props.fronts === 'Dishwasher' ? props.fronts.toLowerCase() : null
+  return [top, front].filter(Boolean)
+}
+
+function rectCorners(node) {
+  return [{ x: 0, y: 0 }, { x: node.width, y: 0 }, { x: node.width, y: node.height }, { x: 0, y: node.height }].map((p) => place(p, { x: node.x, y: node.y, rotation: node.rotation ?? 0 }))
+}
+
+// A uniform Catmull-Rom curve through the points, its ends repeated (OpenCalque's
+// `smoothPoints`), as straight segments: 8 to each span.
+function catmullRom(points, closed) {
+  const n = points.length
+  if (n < 3) return points
+  const at = (i) => (closed ? points[(i + n) % n] : points[Math.max(0, Math.min(n - 1, i))])
+  const out = []
+  const spans = closed ? n : n - 1
+  for (let i = 0; i < spans; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8
+      const f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) })
+    }
+  }
+  if (!closed) out.push(points[n - 1])
+  return out
+}
+
+// The box, in the component's own frame, of what a component draws.
+function componentBounds(doc, componentId) {
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+  const take = (p) => {
+    box.x0 = Math.min(box.x0, p.x)
+    box.y0 = Math.min(box.y0, p.y)
+    box.x1 = Math.max(box.x1, p.x)
+    box.y1 = Math.max(box.y1, p.y)
+  }
+  for (const node of leavesOf(doc, componentId)) {
+    if (node.type === 'rect') rectCorners(node).forEach(take)
+    else if (node.type === 'ellipse') {
+      const r = ((node.rotation ?? 0) * Math.PI) / 180
+      const hx = Math.hypot(node.rx * Math.cos(r), node.ry * Math.sin(r))
+      const hy = Math.hypot(node.rx * Math.sin(r), node.ry * Math.cos(r))
+      take({ x: node.cx - hx, y: node.cy - hy })
+      take({ x: node.cx + hx, y: node.cy + hy })
+    } else if (node.type === 'line') [node.a, node.b].forEach(take)
+    else if (node.type === 'polyline') node.points.forEach(take)
+    else if (node.type === 'parametric') {
+      const size = sizeOf(node.kind, node.props)
+      if (size) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => take(place({ x: size.centre.x + (i * size.w) / 2, y: size.centre.y + (j * size.d) / 2 }, node)))
+    }
+  }
+  return box.x0 <= box.x1 && box.y0 <= box.y1 ? box : null
 }

@@ -21,12 +21,4 @@ renderer, drawing the example (02-open-plan-flat.svg):
   not drawn: item symbols are not drawn by this version: 8 item(s) drawn as labelled rectangles
 
 renderer, drawing the OFP read back from the .sh3d (02-open-plan-flat.from-sh3d.svg):
-  repaired: w1: wall w1: its start moved 0.088388 m to the point where its joined ends meet
-  repaired: w1: wall w1: its end moved 0.088388 m to the point where its joined ends meet
-  repaired: w2: wall w2: its start moved 0.088388 m to the point where its joined ends meet
-  repaired: w2: wall w2: its end moved 0.088388 m to the point where its joined ends meet
-  repaired: w3: wall w3: its start moved 0.088388 m to the point where its joined ends meet
-  repaired: w3: wall w3: its end moved 0.088388 m to the point where its joined ends meet
-  repaired: w4: wall w4: its start moved 0.088388 m to the point where its joined ends meet
-  repaired: w4: wall w4: its end moved 0.088388 m to the point where its joined ends meet
   not drawn: item symbols are not drawn by this version: 9 item(s) drawn as labelled rectangles

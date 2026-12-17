@@ -19,11 +19,4 @@ renderer, drawing the example (01-single-room.svg):
   nothing to report
 
 renderer, drawing the OFP read back from the .sh3d (01-single-room.from-sh3d.svg):
-  repaired: w-south: wall w-south: its start moved 0.106066 m to the point where its joined ends meet
-  repaired: w-south: wall w-south: its end moved 0.106066 m to the point where its joined ends meet
-  repaired: w-east: wall w-east: its start moved 0.106066 m to the point where its joined ends meet
-  repaired: w-east: wall w-east: its end moved 0.106066 m to the point where its joined ends meet
-  repaired: w-north: wall w-north: its start moved 0.106066 m to the point where its joined ends meet
-  repaired: w-north: wall w-north: its end moved 0.106066 m to the point where its joined ends meet
-  repaired: w-west: wall w-west: its start moved 0.106066 m to the point where its joined ends meet
-  repaired: w-west: wall w-west: its end moved 0.106066 m to the point where its joined ends meet
+  nothing to report

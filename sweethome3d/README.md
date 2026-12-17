@@ -87,11 +87,11 @@ Unverified until someone looks:
 - Which side doors open to. The reader and writer share one reading of
   Sweet Home 3D's sashes, so `consistency` passes even if that reading is
   reversed.
-- Corners. Walls whose OFP reference line is a face are written as centre
-  lines, and a joined pair's centre lines then stop short of each other at
-  the corner. The join is written on both walls; whether Sweet Home 3D
-  closes the corner is not known. The OFP renderer, drawing the files read
-  back, moves the ends to meet (see the notes).
+- Corners. Walls are written as centre lines, and the ends of each joined
+  pair are moved to where the two centre lines cross, so they meet as in
+  Sweet Home 3D's own files and the faces land on OFP's corners. The join is
+  written on both walls. That Sweet Home 3D then closes the corner is
+  expected, not yet seen.
 
 ## What is lost
 
@@ -102,7 +102,7 @@ Absent OFP values take the spec's defaults before anything is written.
 | OFP | Written as | Lost or approximated |
 |---|---|---|
 | levels | `level`; floor thickness = the gap to the level below's top (12 cm for the lowest) | `cutHeight`, `footprint`, `offset` (coordinates stay level-local) |
-| walls | the centre line, thickness, height, side colours; corner joins on both walls | which side the reference line was on (comes back centred); `material`, finish materials; `construction: "open"` (written solid); T-junctions; joins to separators; a third wall at one end |
+| walls | the centre line, its joined ends moved to where the centre lines cross; thickness, height, side colours; corner joins on both walls | which side the reference line was on (comes back centred); a nearly parallel corner (within about 2°), or one whose crossing is beyond 10 thicknesses, keeps its ends apart; `material`, finish materials; `construction: "open"` (written solid); T-junctions; joins to separators; a third wall at one end |
 | separators | nothing (they bound rooms) | the separator |
 | openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; a generated model; a name that gives the kind and operation back | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; `glazed`, `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction`, finish materials; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
 | rooms | a named room: the outline (`derived.polygon`, else found from the walls), name position, floor colour | `use`, floor material; a room whose outline cannot be found is not written |

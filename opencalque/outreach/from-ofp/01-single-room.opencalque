@@ -1,0 +1,157 @@
+{
+  "format": "opencalque",
+  "version": 18,
+  "id": "doc_df0198ef4e",
+  "name": "Single bedroom",
+  "unit": "mm",
+  "layers": {
+    "layer_1": {
+      "id": "layer_1",
+      "name": "Walls",
+      "order": "a0"
+    },
+    "layer_2": {
+      "id": "layer_2",
+      "name": "Rooms",
+      "order": "a1"
+    }
+  },
+  "materials": {
+    "material_1": {
+      "id": "material_1",
+      "name": "Carpet #9a8f80",
+      "fill": "#9a8f80",
+      "pattern": {
+        "kind": "Dots"
+      }
+    }
+  },
+  "nodes": {
+    "page_1": {
+      "id": "page_1",
+      "type": "page",
+      "parent": null,
+      "order": "a0",
+      "name": "Single bedroom",
+      "wallHeight": 2400
+    },
+    "w-south": {
+      "id": "w-south",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a0",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 4000,
+        "y": 0
+      }
+    },
+    "w-east": {
+      "id": "w-east",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a1",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 4000,
+        "y": 0
+      },
+      "b": {
+        "x": 4000,
+        "y": -3000
+      }
+    },
+    "w-north": {
+      "id": "w-north",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a2",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 4000,
+        "y": -3000
+      },
+      "b": {
+        "x": 0,
+        "y": -3000
+      }
+    },
+    "w-west": {
+      "id": "w-west",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a3",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": -3000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "room-1": {
+      "id": "room-1",
+      "type": "room",
+      "parent": "page_1",
+      "order": "a4",
+      "layer": "layer_2",
+      "name": "Bedroom",
+      "x": 2000,
+      "y": -1500,
+      "material": "material_1"
+    },
+    "door-1": {
+      "id": "door-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "a5",
+      "layer": "layer_1",
+      "kind": "arch.door",
+      "props": {
+        "width": 900,
+        "type": "Single",
+        "height": 2000,
+        "hinge": "Right",
+        "angle": 90
+      },
+      "x": 1050,
+      "y": 150,
+      "rotation": 180
+    },
+    "window-1": {
+      "id": "window-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "a6",
+      "layer": "layer_1",
+      "kind": "arch.window",
+      "props": {
+        "width": 1200,
+        "type": "Casement",
+        "panes": 2,
+        "angle": 90,
+        "height": 1200,
+        "sillHeight": 900
+      },
+      "x": 1400,
+      "y": -3150
+    }
+  },
+  "info": {
+    "author": "A. Example"
+  }
+}

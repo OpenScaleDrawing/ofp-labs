@@ -1,0 +1,9 @@
+metadata description: OpenCalque keeps only a name, author, client and project
+first: level offset [7, 0]: OpenCalque draws every level in place, one over the other
+f-balustrade: an open wall (a railing or balustrade): drawn as a solid wall
+g-hall: room use "hall": OpenCalque rooms have a name only
+f-landing: room use "landing": OpenCalque rooms have a name only
+g-front-door: finish, glazed: not converted
+g-arch: shape, archRise: not converted
+f-window: window operation "verticalSliding": drawn as a casement
+stair-1: stair finishes: not converted

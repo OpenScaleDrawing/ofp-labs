@@ -1,0 +1,2 @@
+ofp-render: not drawn: compass-1: compass roses are not drawn in this version
+ofp-render: not drawn: scale-1: scale bars are not drawn in this version

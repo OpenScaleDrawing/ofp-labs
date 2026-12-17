@@ -1,0 +1,1461 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "House",
+    "author": "OpenCalque",
+    "generator": {
+      "tool": "ofp-labs opencalque converter (proof of concept)"
+    }
+  },
+  "displayUnits": "mm",
+  "levels": [
+    {
+      "id": "page_1",
+      "name": "Ground floor",
+      "height": 2.5
+    }
+  ],
+  "walls": [
+    {
+      "id": "n_80x109ksn9",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        0,
+        0
+      ],
+      "end": [
+        12,
+        0
+      ],
+      "leftWidth": 0.15,
+      "rightWidth": 0.15
+    },
+    {
+      "id": "n_anwp26034j",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        12,
+        0
+      ],
+      "end": [
+        12,
+        -9
+      ],
+      "leftWidth": 0.15,
+      "rightWidth": 0.15
+    },
+    {
+      "id": "n_0qta55n0gy",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        12,
+        -9
+      ],
+      "end": [
+        0,
+        -9
+      ],
+      "leftWidth": 0.15,
+      "rightWidth": 0.15
+    },
+    {
+      "id": "n_wqd02ehqgh",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        0,
+        -9
+      ],
+      "end": [
+        0,
+        0
+      ],
+      "leftWidth": 0.15,
+      "rightWidth": 0.15
+    },
+    {
+      "id": "n_ggy506m96o",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        0,
+        -4
+      ],
+      "end": [
+        12,
+        -4
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    },
+    {
+      "id": "n_8hrdjj9kyx",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        3.8,
+        0
+      ],
+      "end": [
+        3.8,
+        -4
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    },
+    {
+      "id": "n_kvfnho5quv",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        6.4,
+        0
+      ],
+      "end": [
+        6.4,
+        -4
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    },
+    {
+      "id": "n_6qzytbgokx",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        9.2,
+        0
+      ],
+      "end": [
+        9.2,
+        -4
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    },
+    {
+      "id": "n_nvcefpzqot",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        3.8,
+        -5.2
+      ],
+      "end": [
+        12,
+        -5.2
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    },
+    {
+      "id": "n_3zgzk8ra64",
+      "tags": [
+        "layer:Walls"
+      ],
+      "start": [
+        8.4,
+        -5.2
+      ],
+      "end": [
+        8.4,
+        -9
+      ],
+      "leftWidth": 0.05,
+      "rightWidth": 0.05
+    }
+  ],
+  "separators": [
+    {
+      "id": "n_8r0vdq764u",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "start": [
+        3.8,
+        -4
+      ],
+      "end": [
+        3.8,
+        -5.2
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "id": "n_2qbtsyro2p",
+      "wall": "n_anwp26034j",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "right",
+      "height": 2.04,
+      "position": 4.625,
+      "width": 0.95,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 950
+          }
+        }
+      }
+    },
+    {
+      "id": "n_2k3m2as9jr",
+      "wall": "n_ggy506m96o",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "left",
+      "height": 2.04,
+      "position": 3.275,
+      "width": 0.85,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 850,
+            "flip": true
+          }
+        }
+      }
+    },
+    {
+      "id": "n_m3norayz1b",
+      "wall": "n_ggy506m96o",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "left",
+      "height": 2.04,
+      "position": 4.325,
+      "width": 0.75,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 750,
+            "flip": true
+          }
+        }
+      }
+    },
+    {
+      "id": "n_lhht5rgbja",
+      "wall": "n_ggy506m96o",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "left",
+      "height": 2.04,
+      "position": 6.975,
+      "width": 0.85,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 850,
+            "flip": true
+          }
+        }
+      }
+    },
+    {
+      "id": "n_eeh2802708",
+      "wall": "n_ggy506m96o",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "left",
+      "height": 2.04,
+      "position": 9.775,
+      "width": 0.85,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 850,
+            "flip": true
+          }
+        }
+      }
+    },
+    {
+      "id": "n_n8twazemhc",
+      "wall": "n_nvcefpzqot",
+      "kind": "door",
+      "operation": "swing",
+      "leaves": 1,
+      "hingeEnd": "start",
+      "swingSide": "right",
+      "height": 2.04,
+      "position": 5.625,
+      "width": 0.85,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.door",
+          "props": {
+            "width": 850
+          }
+        }
+      }
+    },
+    {
+      "id": "n_n7fylu449c",
+      "wall": "n_80x109ksn9",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "right",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 2,
+      "width": 1.4,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1400
+          }
+        }
+      }
+    },
+    {
+      "id": "n_xxi2xzyrt2",
+      "wall": "n_80x109ksn9",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 1,
+      "swingSide": "right",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 5.1,
+      "width": 0.8,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 800,
+            "panes": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "n_mjvi0z2rke",
+      "wall": "n_80x109ksn9",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "right",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 7.8,
+      "width": 1.2,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1200
+          }
+        }
+      }
+    },
+    {
+      "id": "n_x2nloxs5wh",
+      "wall": "n_80x109ksn9",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "right",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 10.6,
+      "width": 1.2,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1200
+          }
+        }
+      }
+    },
+    {
+      "id": "n_yph8s75jha",
+      "wall": "n_0qta55n0gy",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 3,
+      "swingSide": "left",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 10,
+      "width": 2.4,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 2400,
+            "panes": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "n_5rhq996zih",
+      "wall": "n_0qta55n0gy",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "left",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 6.8,
+      "width": 1.6,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1600
+          }
+        }
+      }
+    },
+    {
+      "id": "n_m2gr2vvck2",
+      "wall": "n_0qta55n0gy",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "left",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 1.8,
+      "width": 1.2,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1200
+          }
+        }
+      }
+    },
+    {
+      "id": "n_n0s08di2l6",
+      "wall": "n_wqd02ehqgh",
+      "kind": "window",
+      "operation": "sideHung",
+      "leaves": 2,
+      "swingSide": "left",
+      "openFraction": 0,
+      "height": 1.25,
+      "position": 2.7,
+      "width": 1.4,
+      "extensions": {
+        "opencalque": {
+          "kind": "arch.window",
+          "props": {
+            "width": 1400
+          }
+        }
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "n_f3vj7ycwhy",
+      "name": "Bedroom",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        1.9,
+        -2.4
+      ],
+      "floorFinish": {
+        "material": "wood",
+        "color": "#dcc095"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "oak-parquet"
+        }
+      }
+    },
+    {
+      "id": "n_5j3qp1wi1s",
+      "name": "Bathroom",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        5.1,
+        -2.4
+      ],
+      "floorFinish": {
+        "material": "tile",
+        "color": "#e6e9ec"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "hexagonal-tiles"
+        }
+      }
+    },
+    {
+      "id": "n_qtzc2gs9fm",
+      "name": "Bedroom",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        7.8,
+        -2.4
+      ],
+      "floorFinish": {
+        "material": "wood",
+        "color": "#dcc095"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "oak-parquet"
+        }
+      }
+    },
+    {
+      "id": "n_j6ppgw04ce",
+      "name": "Bedroom",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        10.6,
+        -2.4
+      ],
+      "floorFinish": {
+        "material": "wood",
+        "color": "#dcc095"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "oak-parquet"
+        }
+      }
+    },
+    {
+      "id": "n_c12a2lt7jl",
+      "name": "Corridor",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        8,
+        -4.6
+      ],
+      "extensions": {
+        "opencalque": {
+          "size": 220
+        }
+      }
+    },
+    {
+      "id": "n_b67svrv9xv",
+      "name": "Living room",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        2.2,
+        -7.7
+      ],
+      "floorFinish": {
+        "material": "tile",
+        "color": "#e8ebef"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "tiles"
+        }
+      }
+    },
+    {
+      "id": "n_rrdxg8r3ey",
+      "name": "Study",
+      "tags": [
+        "layer:Rooms"
+      ],
+      "point": [
+        10.2,
+        -7.6
+      ],
+      "floorFinish": {
+        "material": "wood",
+        "color": "#dcc095"
+      },
+      "extensions": {
+        "opencalque": {
+          "size": 220,
+          "material": "oak-parquet"
+        }
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "n_l30yjjupqs",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "doubleBed",
+      "position": [
+        1.9,
+        -1.15
+      ],
+      "width": 1.6,
+      "depth": 2,
+      "vendor": "opencalque",
+      "catalogId": "furn.bed",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1600,
+            "length": 2000
+          }
+        }
+      }
+    },
+    {
+      "id": "n_ecv4tkmuff",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "bedsideTable",
+      "position": [
+        0.825,
+        -0.35
+      ],
+      "width": 0.45,
+      "depth": 0.4,
+      "height": 0.55,
+      "vendor": "opencalque",
+      "catalogId": "arch.bedside",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    },
+    {
+      "id": "n_zllg1807ct",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "bedsideTable",
+      "position": [
+        2.975,
+        -0.35
+      ],
+      "width": 0.45,
+      "depth": 0.4,
+      "height": 0.55,
+      "vendor": "opencalque",
+      "catalogId": "arch.bedside",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    },
+    {
+      "id": "n_45gklybgiu",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "wardrobe",
+      "position": [
+        0.45,
+        -3.2
+      ],
+      "width": 1.5,
+      "depth": 0.6,
+      "height": 2.2,
+      "rotation": 270,
+      "vendor": "opencalque",
+      "catalogId": "arch.wardrobe",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1500,
+            "depth": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "n_31m1e7z17o",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "singleBed",
+      "position": [
+        7.85,
+        -1.1
+      ],
+      "width": 0.9,
+      "depth": 1.9,
+      "vendor": "opencalque",
+      "catalogId": "furn.bed.single",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 900,
+            "length": 1900
+          }
+        }
+      }
+    },
+    {
+      "id": "n_vopfhsbi92",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "desk",
+      "position": [
+        6.75,
+        -2.6
+      ],
+      "width": 1.2,
+      "depth": 0.6,
+      "rotation": 270,
+      "vendor": "opencalque",
+      "catalogId": "arch.desk",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1200,
+            "depth": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "n_k9hi8lvgly",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "doubleBed",
+      "position": [
+        10.6,
+        -1.15
+      ],
+      "width": 1.4,
+      "depth": 2,
+      "vendor": "opencalque",
+      "catalogId": "furn.bed",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1400,
+            "length": 2000
+          }
+        }
+      }
+    },
+    {
+      "id": "n_fmm5pvwvv9",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "wardrobe",
+      "position": [
+        11.55,
+        -3.3
+      ],
+      "width": 1.2,
+      "depth": 0.6,
+      "height": 2.2,
+      "rotation": 90,
+      "vendor": "opencalque",
+      "catalogId": "arch.wardrobe",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1200,
+            "depth": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "n_3g9oez80e5",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "bath",
+      "position": [
+        4.7,
+        -0.525
+      ],
+      "width": 1.7,
+      "depth": 0.75,
+      "vendor": "opencalque",
+      "catalogId": "arch.bathtub",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "length": 1700,
+            "width": 750
+          }
+        }
+      }
+    },
+    {
+      "id": "n_0jjwpm5a18",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "basin",
+      "position": [
+        5.9,
+        -0.375
+      ],
+      "width": 0.6,
+      "depth": 0.45,
+      "vendor": "opencalque",
+      "catalogId": "arch.washbasin",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 600,
+            "depth": 450,
+            "bowls": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "n_rung2tf9fa",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "toilet",
+      "position": [
+        6,
+        -3.29
+      ],
+      "width": 0.38,
+      "depth": 0.7,
+      "rotation": 90,
+      "vendor": "opencalque",
+      "catalogId": "arch.toilet",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    },
+    {
+      "id": "n_e0dnh8egsn",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "sofa",
+      "position": [
+        1.45,
+        -6.2
+      ],
+      "width": 2.6,
+      "depth": 1.8,
+      "vendor": "opencalque",
+      "catalogId": "arch.sofa.corner",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    },
+    {
+      "id": "n_sec17932m9",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "diningTable",
+      "position": [
+        5.3,
+        -6.75
+      ],
+      "width": 1.8,
+      "depth": 0.9,
+      "vendor": "opencalque",
+      "catalogId": "furn.table",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "length": 1800,
+            "width": 900,
+            "seats": 6
+          }
+        }
+      }
+    },
+    {
+      "id": "n_5bfppmnzxw",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "fridge",
+      "position": [
+        7.95,
+        -8.525
+      ],
+      "width": 0.6,
+      "depth": 0.65,
+      "rotation": 180,
+      "vendor": "opencalque",
+      "catalogId": "arch.fridge",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 600,
+            "depth": 650,
+            "doors": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "n_i59dfu3qat",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "kitchenCabinet",
+      "position": [
+        7.35,
+        -8.55
+      ],
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.9,
+      "rotation": 180,
+      "vendor": "opencalque",
+      "catalogId": "arch.baseunit",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 600,
+            "depth": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "n_l20p1ezhse",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "kitchenCabinet",
+      "position": [
+        6.75,
+        -8.55
+      ],
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.9,
+      "rotation": 180,
+      "vendor": "opencalque",
+      "catalogId": "arch.baseunit",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 600,
+            "depth": 600,
+            "top": "Hob",
+            "hobWidth": 550,
+            "fronts": "Oven"
+          }
+        }
+      }
+    },
+    {
+      "id": "n_k5n25e2v6y",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "kitchenCabinet",
+      "position": [
+        5.85,
+        -8.55
+      ],
+      "width": 1.2,
+      "depth": 0.6,
+      "height": 0.9,
+      "rotation": 180,
+      "vendor": "opencalque",
+      "catalogId": "arch.baseunit",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1200,
+            "depth": 600,
+            "top": "Sink",
+            "sinkWidth": 1200,
+            "bowls": 1,
+            "drainer": "Left",
+            "doors": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "n_9dv1j6a8ng",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "desk",
+      "position": [
+        11.05,
+        -8.5
+      ],
+      "width": 1.6,
+      "depth": 0.7,
+      "rotation": 180,
+      "vendor": "opencalque",
+      "catalogId": "arch.desk",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "width": 1600,
+            "depth": 700
+          }
+        }
+      }
+    },
+    {
+      "id": "n_k9ayu52s57",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "deskChair",
+      "position": [
+        11.38,
+        -7.82
+      ],
+      "width": 0.66,
+      "depth": 0.66,
+      "vendor": "opencalque",
+      "catalogId": "arch.officechair",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    },
+    {
+      "id": "n_klw1lue67h",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "shelves",
+      "position": [
+        10.95,
+        -5.425
+      ],
+      "width": 1.6,
+      "depth": 0.35,
+      "vendor": "opencalque",
+      "catalogId": "furn.shelf",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "length": 1600,
+            "depth": 350
+          }
+        }
+      }
+    },
+    {
+      "id": "n_0kano0sapz",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "tree",
+      "position": [
+        -2.6,
+        -11.9
+      ],
+      "width": 4,
+      "depth": 4,
+      "height": 8,
+      "vendor": "opencalque",
+      "catalogId": "out.tree",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "diameter": 4000,
+            "height": 8000
+          }
+        }
+      }
+    },
+    {
+      "id": "n_5l9pjae0ye",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "tree",
+      "position": [
+        3.5,
+        -12.3
+      ],
+      "width": 3.2,
+      "depth": 3.2,
+      "height": 6,
+      "vendor": "opencalque",
+      "catalogId": "out.tree",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "diameter": 3200
+          }
+        }
+      }
+    },
+    {
+      "id": "n_xhraog27rn",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "tree",
+      "position": [
+        8.8,
+        -11.8
+      ],
+      "width": 2.6,
+      "depth": 2.6,
+      "height": 5,
+      "vendor": "opencalque",
+      "catalogId": "out.tree",
+      "extensions": {
+        "opencalque": {
+          "props": {
+            "diameter": 2600,
+            "height": 5000
+          }
+        }
+      }
+    },
+    {
+      "id": "n_g4vgk70ix9",
+      "tags": [
+        "layer:Furniture"
+      ],
+      "style": {
+        "stroke": "#5b6472"
+      },
+      "type": "other",
+      "name": "Car",
+      "position": [
+        15.4,
+        -4.25
+      ],
+      "width": 4.5,
+      "depth": 1.8,
+      "rotation": 270,
+      "vendor": "opencalque",
+      "catalogId": "out.car",
+      "extensions": {
+        "opencalque": {
+          "props": {}
+        }
+      }
+    }
+  ],
+  "labels": [
+    {
+      "id": "n_i0n3dqpqss",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "text": "±0.00",
+      "size": 0.165,
+      "position": [
+        5.4519,
+        -4.6022
+      ],
+      "extensions": {
+        "opencalque": {
+          "kind": "note.level.plan",
+          "props": {
+            "level": "±0.00"
+          }
+        }
+      }
+    },
+    {
+      "id": "n_eqfr3w0g1j",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "text": "-0.15",
+      "size": 0.165,
+      "position": [
+        14.2519,
+        -2.5022
+      ],
+      "extensions": {
+        "opencalque": {
+          "kind": "note.level.plan",
+          "props": {
+            "level": "-0.15"
+          }
+        }
+      }
+    },
+    {
+      "id": "n_m60yj6zc03",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "text": "House, ground floor",
+      "size": 0.8,
+      "position": [
+        -1.32,
+        4.08
+      ],
+      "style": {
+        "fill": "#1d4ed8"
+      },
+      "extensions": {
+        "opencalque": {
+          "anchor": "baselineStart",
+          "at": [
+            -5.5,
+            3.8
+          ]
+        }
+      }
+    },
+    {
+      "id": "n_rgasbjprei",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "text": "108 m², three bedrooms. Scale 1:100",
+      "size": 0.4,
+      "position": [
+        -1.65,
+        3.04
+      ],
+      "style": {
+        "fill": "#1d4ed8"
+      },
+      "extensions": {
+        "opencalque": {
+          "anchor": "baselineStart",
+          "at": [
+            -5.5,
+            2.9
+          ]
+        }
+      }
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "n_ou31rw97l0",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "style": {
+        "stroke": "#1d4ed8"
+      },
+      "from": [
+        0,
+        0
+      ],
+      "to": [
+        12,
+        0
+      ],
+      "offset": 1.5,
+      "extensions": {
+        "opencalque": {
+          "size": 200,
+          "unit": "m",
+          "decimals": 2,
+          "showUnit": true
+        }
+      }
+    },
+    {
+      "id": "n_36z0s6yfp7",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "style": {
+        "stroke": "#1d4ed8"
+      },
+      "from": [
+        0,
+        -9
+      ],
+      "to": [
+        0,
+        0
+      ],
+      "offset": 1.5,
+      "extensions": {
+        "opencalque": {
+          "size": 200,
+          "unit": "m",
+          "decimals": 2,
+          "showUnit": true
+        }
+      }
+    }
+  ],
+  "compasses": [
+    {
+      "id": "n_he2tjjnx7h",
+      "tags": [
+        "layer:Dimensions and notes"
+      ],
+      "style": {
+        "stroke": "#1d4ed8"
+      },
+      "position": [
+        -4.2,
+        -4.5
+      ],
+      "size": 1.5,
+      "extensions": {
+        "opencalque": {
+          "kind": "note.north",
+          "props": {
+            "size": 1500
+          }
+        }
+      }
+    }
+  ],
+  "extensions": {
+    "opencalque": {
+      "documentId": "doc_cmpz1hph6w",
+      "formatVersion": 14,
+      "layers": [
+        {
+          "id": "layer_1",
+          "name": "Walls"
+        },
+        {
+          "id": "rooms",
+          "name": "Rooms"
+        },
+        {
+          "id": "furniture",
+          "name": "Furniture",
+          "color": "#5b6472"
+        },
+        {
+          "id": "notes",
+          "name": "Dimensions and notes",
+          "color": "#1d4ed8"
+        }
+      ]
+    }
+  }
+}

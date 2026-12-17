@@ -1,0 +1,383 @@
+{
+  "format": "opencalque",
+  "version": 18,
+  "id": "doc_81f3da2ba8",
+  "name": "Open-plan flat",
+  "unit": "mm",
+  "layers": {
+    "layer_1": {
+      "id": "layer_1",
+      "name": "Walls",
+      "order": "a0"
+    },
+    "layer_2": {
+      "id": "layer_2",
+      "name": "Rooms",
+      "order": "a1"
+    },
+    "layer_3": {
+      "id": "layer_3",
+      "name": "Furniture",
+      "order": "a2"
+    },
+    "layer_4": {
+      "id": "layer_4",
+      "name": "Notes",
+      "order": "a3"
+    }
+  },
+  "materials": {
+    "material_1": {
+      "id": "material_1",
+      "name": "Tile",
+      "pattern": {
+        "kind": "Tiles"
+      }
+    },
+    "material_2": {
+      "id": "material_2",
+      "name": "Wood #b08a5e",
+      "fill": "#b08a5e",
+      "pattern": {
+        "kind": "Planks"
+      }
+    }
+  },
+  "nodes": {
+    "page_1": {
+      "id": "page_1",
+      "type": "page",
+      "parent": null,
+      "order": "a0",
+      "name": "Open-plan flat",
+      "north": 15,
+      "wallHeight": 2400
+    },
+    "w1": {
+      "id": "w1",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a0",
+      "layer": "layer_1",
+      "thickness": 250,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 6000,
+        "y": 0
+      }
+    },
+    "w2": {
+      "id": "w2",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a1",
+      "layer": "layer_1",
+      "thickness": 250,
+      "justify": "left",
+      "a": {
+        "x": 6000,
+        "y": 0
+      },
+      "b": {
+        "x": 6000,
+        "y": -4000
+      }
+    },
+    "w3": {
+      "id": "w3",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a2",
+      "layer": "layer_1",
+      "thickness": 250,
+      "justify": "left",
+      "a": {
+        "x": 6000,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": -4000
+      }
+    },
+    "w4": {
+      "id": "w4",
+      "type": "wall",
+      "parent": "page_1",
+      "order": "a3",
+      "layer": "layer_1",
+      "thickness": 250,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "sep-1": {
+      "id": "sep-1",
+      "type": "divider",
+      "parent": "page_1",
+      "order": "a4",
+      "layer": "layer_1",
+      "a": {
+        "x": 2600,
+        "y": 0
+      },
+      "b": {
+        "x": 2600,
+        "y": -4000
+      }
+    },
+    "room-kitchen": {
+      "id": "room-kitchen",
+      "type": "room",
+      "parent": "page_1",
+      "order": "a5",
+      "layer": "layer_2",
+      "name": "Kitchen",
+      "x": 1600,
+      "y": -800,
+      "material": "material_1"
+    },
+    "room-living": {
+      "id": "room-living",
+      "type": "room",
+      "parent": "page_1",
+      "order": "a6",
+      "layer": "layer_2",
+      "name": "Living room",
+      "x": 3600,
+      "y": -800,
+      "material": "material_2"
+    },
+    "door-entry": {
+      "id": "door-entry",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "a7",
+      "layer": "layer_1",
+      "kind": "arch.door",
+      "props": {
+        "width": 900,
+        "type": "Single",
+        "height": 2000,
+        "hinge": "Left",
+        "angle": 90
+      },
+      "x": 5450,
+      "y": 125,
+      "rotation": 180
+    },
+    "window-living": {
+      "id": "window-living",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "a8",
+      "layer": "layer_1",
+      "kind": "arch.window",
+      "props": {
+        "width": 1800,
+        "type": "Fixed",
+        "panes": 1,
+        "height": 1500,
+        "sillHeight": 600
+      },
+      "x": 3500,
+      "y": -4125
+    },
+    "window-kitchen": {
+      "id": "window-kitchen",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "a9",
+      "layer": "layer_1",
+      "kind": "arch.window",
+      "props": {
+        "width": 1000,
+        "type": "Casement",
+        "panes": 1,
+        "angle": 90,
+        "height": 1200,
+        "sillHeight": 900
+      },
+      "x": -125,
+      "y": -1500,
+      "rotation": 270
+    },
+    "worktop-1": {
+      "id": "worktop-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aA",
+      "layer": "layer_3",
+      "kind": "arch.worktop",
+      "props": {
+        "width": 1200,
+        "depth": 600,
+        "thickness": 30,
+        "height": 900
+      },
+      "x": 0,
+      "y": -700,
+      "rotation": 270
+    },
+    "cab-1": {
+      "id": "cab-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aB",
+      "layer": "layer_3",
+      "kind": "arch.baseunit",
+      "props": {
+        "width": 600,
+        "depth": 600,
+        "height": 900
+      },
+      "x": 0,
+      "y": -700,
+      "rotation": 270
+    },
+    "sink-1": {
+      "id": "sink-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aC",
+      "layer": "layer_3",
+      "kind": "arch.baseunit",
+      "props": {
+        "top": "Sink",
+        "width": 600,
+        "depth": 600,
+        "height": 900
+      },
+      "x": 0,
+      "y": -1300,
+      "rotation": 270
+    },
+    "fridge-1": {
+      "id": "fridge-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aD",
+      "layer": "layer_3",
+      "kind": "arch.fridge.american",
+      "props": {
+        "width": 600,
+        "depth": 650
+      },
+      "x": 0,
+      "y": -2700,
+      "rotation": 270
+    },
+    "table-1": {
+      "id": "table-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aE",
+      "layer": "layer_3",
+      "name": "Dining table",
+      "kind": "furn.table",
+      "props": {
+        "length": 1200,
+        "width": 800
+      },
+      "x": 1000,
+      "y": -2600
+    },
+    "sofa-1": {
+      "id": "sofa-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aF",
+      "layer": "layer_3",
+      "kind": "arch.sofa",
+      "props": {
+        "seats": 3,
+        "width": 2000,
+        "depth": 900
+      },
+      "x": 3300,
+      "y": -3950
+    },
+    "rug-1": {
+      "id": "rug-1",
+      "type": "rect",
+      "parent": "page_1",
+      "order": "aG",
+      "layer": "layer_3",
+      "x": 3300,
+      "y": -2900,
+      "width": 2000,
+      "height": 1400
+    },
+    "rug-1-text": {
+      "id": "rug-1-text",
+      "type": "text",
+      "parent": "page_1",
+      "order": "aH",
+      "layer": "layer_3",
+      "x": 4135,
+      "y": -2130,
+      "text": "rug",
+      "size": 200
+    },
+    "ctable-1": {
+      "id": "ctable-1",
+      "type": "rect",
+      "parent": "page_1",
+      "order": "aI",
+      "layer": "layer_3",
+      "x": 3800,
+      "y": -2450,
+      "width": 1000,
+      "height": 500
+    },
+    "ctable-1-text": {
+      "id": "ctable-1-text",
+      "type": "text",
+      "parent": "page_1",
+      "order": "aJ",
+      "layer": "layer_3",
+      "x": 3921.9,
+      "y": -2156.2,
+      "text": "coffeeTable",
+      "size": 125
+    },
+    "radiator-1": {
+      "id": "radiator-1",
+      "type": "parametric",
+      "parent": "page_1",
+      "order": "aK",
+      "layer": "layer_3",
+      "kind": "arch.radiator",
+      "props": {
+        "width": 1000,
+        "depth": 100,
+        "height": 600
+      },
+      "x": 5950,
+      "y": -2500,
+      "rotation": 90,
+      "z": 150
+    },
+    "label-open-plan": {
+      "id": "label-open-plan",
+      "type": "text",
+      "parent": "page_1",
+      "order": "aL",
+      "layer": "layer_4",
+      "x": 2105,
+      "y": 670,
+      "text": "Open plan",
+      "size": 200
+    }
+  }
+}

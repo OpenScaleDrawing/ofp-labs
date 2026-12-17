@@ -1,0 +1,58 @@
+[
+  {
+    "svg": "from-opencalque/apartment.svg",
+    "drawn": "from-opencalque/apartment.ofp.json",
+    "sha256": "8e86ae810069ac066317735ed226e1bab6947477bd8d0e0e252a531b3b2c27b8",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  },
+  {
+    "svg": "from-opencalque/house.svg",
+    "drawn": "from-opencalque/house.ofp.json",
+    "sha256": "90bb58441691c30c4a6c6f9932e2683580bebc77bdab89a0f52afed5ba7038f3",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  },
+  {
+    "svg": "from-opencalque/office.svg",
+    "drawn": "from-opencalque/office.ofp.json",
+    "sha256": "d406515b98e3b9ebac8640ae0d1cecd5bfebfadb939dba8d13d8a06db0263e01",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  },
+  {
+    "svg": "from-opencalque/studio.svg",
+    "drawn": "from-opencalque/studio.ofp.json",
+    "sha256": "3242a4057b6961ae9d891342e9db63d24e4891b7c3fbae3c95b429c80edc3fe9",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  },
+  {
+    "svg": "from-ofp/01-single-room.ofp.svg",
+    "drawn": "OpenFloorPlan 6aa008d: examples/01-single-room.json",
+    "sha256": "123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": false
+  },
+  {
+    "svg": "from-ofp/02-open-plan-flat.ofp.svg",
+    "drawn": "OpenFloorPlan 6aa008d: examples/02-open-plan-flat.json",
+    "sha256": "a92b78465b25fe267b4a57d6d54efe1510146ffc8448a3b1fa475ac9a953a2be",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  },
+  {
+    "svg": "from-ofp/03-two-level-house.ofp.svg",
+    "drawn": "OpenFloorPlan 6aa008d: examples/03-two-level-house.json",
+    "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": false
+  },
+  {
+    "svg": "from-ofp/04-basic-shed-base.ofp.svg",
+    "drawn": "OpenFloorPlan 6aa008d: examples/04-basic-shed-base.json",
+    "sha256": "668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145",
+    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+    "reported": true
+  }
+]

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, counts } from '../src/sh3d-to-ofp.mjs'
+import { isZip, readZip, writeZip } from '../src/zip.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(HERE, '..')
@@ -68,6 +69,36 @@ test('sh3d -> ofp: a file with no <home> is refused', () => {
   let threw = false
   try { convert('<?xml version="1.0"?><nothome/>') } catch { threw = true }
   assert(threw, 'expected an error')
+})
+
+// ---- zip ----
+
+test('zip: reads the PowerShell-made .sh3d fixture', () => {
+  const entries = readZip(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d')))
+  assertEqual([...entries.keys()].sort(), ['Home.xml', 'box.obj'], 'entry names')
+  assert(entries.get('Home.xml').equals(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.xml'))), 'Home.xml differs from ofp-test-1.xml')
+})
+
+test('zip: a byte flipped inside Home.xml\'s compressed data is caught', () => {
+  const bytes = Buffer.from(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d')))
+  let at = 0
+  while (!(bytes.readUInt32LE(at) === 0x04034b50 && bytes.subarray(at + 30, at + 30 + bytes.readUInt16LE(at + 26)).toString() === 'Home.xml')) at++
+  const dataAt = at + 30 + bytes.readUInt16LE(at + 26) + bytes.readUInt16LE(at + 28)
+  const packedSize = bytes.readUInt32LE(at + 18) || 0
+  assert(packedSize > 20, 'Home.xml has no compressed size in its local header')
+  bytes[dataAt + Math.floor(packedSize / 2)] ^= 0x55
+  let message = ''
+  try { readZip(bytes) } catch (e) { message = e.message }
+  assert(/damaged zip: Home\.xml/.test(message), `expected Home.xml to be reported damaged, got "${message}"`)
+})
+
+test('zip: writing the same entries twice gives the same bytes, and reads back', () => {
+  const entries = [{ name: 'Home.xml', data: read('sh3d/ofp-test-1.xml') }, { name: 'box.obj', data: read('sh3d/box.obj') }]
+  const a = writeZip(entries), b = writeZip(entries)
+  assert(a.equals(b), 'two writes differ')
+  const back = readZip(a)
+  for (const e of entries) assertEqual(back.get(e.name).toString('utf8'), e.data, `${e.name} round trip`)
+  assert(isZip(a) && !isZip(Buffer.from('<?xml')), 'zip sniffing')
 })
 
 // ---- run ----

@@ -1,1 +1,156 @@
 # Sweet Home 3D and OFP: proof of concept
+
+Converters between [Sweet Home 3D](https://www.sweethome3d.com/) files and
+[Open Floor Plan](https://github.com/OpenScaleDrawing/OpenFloorPlan) (OFP)
+0.0.1, both ways. **A proof of concept, unsupported.** Plain Node.js modules,
+no build step, no dependencies.
+
+**Nothing written here has yet been opened in Sweet Home 3D** (table below).
+The writer is checked only against the reader (`consistency`), so the two
+could agree and both be wrong.
+
+## Commands
+
+Node 22.18 or later. Run from this folder.
+
+```
+node bin/sh3d-to-ofp.mjs <in.sh3d | Home.xml> [-o out.ofp.json]
+node bin/ofp-to-sh3d.mjs <in.ofp.json> [-o out.sh3d]
+npm test
+npm run validate -- <file or folder>...
+node scripts/consistency.mjs [--ofp <dir>]... [--sh3d <dir>]...
+npm run demo [-- --no-render]
+npm run local:demo-homes
+```
+
+Each converter writes its output and, beside it, `<name>.notes.txt`: what was
+approximated or left out. Each exits 0 when it wrote, 2 when it could not
+run.
+
+| Command | Needs | From a clean clone, nothing set |
+|---|---|---|
+| `npm test` | nothing | runs and must pass: converters, zip, models, room outlines, consistency over `test/fixtures/`, and the guards below. It does not validate against the OFP schema |
+| `npm run validate` | `OFP_SPEC_DIR`: an OpenFloorPlan checkout with its `node_modules` | exits 2, "did not run" |
+| `node scripts/consistency.mjs` | nothing | runs over `test/fixtures/`; exits 1 on any difference, 2 if an input folder is missing or empty |
+| `npm run demo` | `OFP_SPEC_DIR`, and `OFP_RENDERER` unless `--no-render` | exits 2 naming what is missing |
+| `npm run local:demo-homes` | `SH3D_SAMPLES_DIR` (a folder holding Sweet Home 3D's nine demo homes as `Home.xml` files), `OFP_SPEC_DIR`; `OFP_RENDERER` optional | exits 3, "SKIPPED", when the homes are not there; 0 only when all nine converted, validated and agreed |
+
+Every check here has three outcomes: pass (0), fail (1), and did not run (2,
+or 3 for the skipped demo homes). Anything but 0 is a failure.
+
+`OFP_RENDERER` is the command-line entry (`dist/cli/main.js`) of the OFP SVG
+renderer in `ofp-converters`, which is private for now: the committed SVGs
+can be regenerated only with access to it. `demo/manifest.json` records the
+renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
+
+## What is in this folder
+
+- `bin/`: the two converters.
+- `src/`: `sh3d-to-ofp.mjs` and `ofp-to-sh3d.mjs` (the conversions),
+  `ofp.mjs` (an OFP document read with the spec's defaults applied),
+  `room-outline.mjs`, `normalise.mjs` (world geometry, for comparisons),
+  `models.mjs`, `zip.mjs`, `xml.mjs`, `geometry.mjs`.
+- `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
+  `local-demo-homes.mjs`.
+- `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
+  OFP's four examples (see `NOTICE.md`) and small cases; `test/fixtures/sh3d/`
+  holds hand-written Sweet Home 3D files.
+- `demo/from-ofp/`: OFP's examples converted to `.sh3d`, with notes, drawn
+  before (`<example>.svg`) and after (`<example>.from-sh3d.svg`) a trip
+  through `.sh3d`.
+
+**Sweet Home 3D's demo homes are not in this repository**, and nor is
+anything converted from them. `npm run local:demo-homes` converts them on
+your machine into `local/demo-homes/`, which git ignores. `npm test` fails if
+a tracked file carries a marker of the demo homes, or if `local/` is not
+ignored.
+
+## Opened in Sweet Home 3D
+
+| File | Opened | Looks right |
+|---|---|---|
+| `test/fixtures/sh3d/ofp-test-1.sh3d` | not yet | not yet |
+| `demo/from-ofp/01-single-room.sh3d` | not yet | not yet |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | not yet | not yet |
+| `demo/from-ofp/03-two-level-house.sh3d` | not yet | not yet |
+| `demo/from-ofp/04-basic-shed-base.sh3d` | not yet | not yet |
+
+Unverified until someone looks:
+
+- Whether Sweet Home 3D opens a `.sh3d` holding only `Home.xml` and models:
+  no serialised `Home` entry, no `ContentDigests`, no icons.
+- **The generated models' orientation.** They are drawn x = width, y = up,
+  z = depth, front towards +z; whether Sweet Home 3D maps a model's axes that
+  way is an assumption. If it is wrong, doors, windows and stairs lie on
+  their sides in 3D. A door, a window and the stair in
+  `03-two-level-house.sh3d` show it.
+- Which side doors open to. The reader and writer share one reading of
+  Sweet Home 3D's sashes, so `consistency` passes even if that reading is
+  reversed.
+- Corners. Walls whose OFP reference line is a face are written as centre
+  lines, and a joined pair's centre lines then stop short of each other at
+  the corner. The join is written on both walls; whether Sweet Home 3D
+  closes the corner is not known. The OFP renderer, drawing the files read
+  back, moves the ends to meet (see the notes).
+
+## What is lost
+
+### OFP → Sweet Home 3D
+
+Absent OFP values take the spec's defaults before anything is written.
+
+| OFP | Written as | Lost or approximated |
+|---|---|---|
+| levels | `level`; floor thickness = the gap to the level below's top (12 cm for the lowest) | `cutHeight`, `footprint`, `offset` (coordinates stay level-local) |
+| walls | the centre line, thickness, height, side colours; corner joins on both walls | which side the reference line was on (comes back centred); `material`, finish materials; `construction: "open"` (written solid); T-junctions; joins to separators; a third wall at one end |
+| separators | nothing (they bound rooms) | the separator |
+| openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; a generated model; a name that gives the kind and operation back | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; `glazed`, `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction`, finish materials; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
+| rooms | a named room: the outline (`derived.polygon`, else found from the walls), name position, floor colour | `use`, floor material; a room whose outline cannot be found is not written |
+| areas | an unnamed room | `name`, holes, floor material |
+| items | a box piece: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed), `catalogId` of Sweet Home 3D's own catalogue | `type` (except through the name), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
+| worktops | a box piece over the outline's bounding box, its top at the worktop's elevation | the outline; it comes back as an item |
+| stairs | one piece over the footprint, as high as the rise to the `to` level, with a stepped model for one straight run (else a box) and the linked floor opening's bounding box as its cut-out | segments, risers, landings, `treadFinish`; it comes back as an item and a floor opening |
+| floor openings | the linked stair's cut-out | a floor opening with no stair; an outline other than its bounding box in the stair's frame |
+| shapes | `polyline` (ellipses and curves flattened, polygons closed), stroke, width, dash | fills, names, holes, curves, dash patterns Sweet Home 3D does not name |
+| labels | `label` at Sweet Home 3D's last-line baseline, estimated from nominal font metrics | `attachment` (the resolved position is written) |
+| dimensions | `dimensionLine`, offset negated | `of` (written free at its ends) |
+| compasses, `northAngle` | the compass (an invisible one when there is only `northAngle`) | compasses after the first, their level and symbol; an absent `northAngle` is written as 0 |
+| views, images, scale bars, tags, element styles, `displayUnits`, most metadata, `confidence`, other extensions | nothing | all |
+
+### Sweet Home 3D → OFP
+
+Whatever OFP has no place for is kept per element in
+`extensions.sweethome3d`, but these are approximated or dropped:
+
+- round walls become chains of straight walls (OFP 0.0.1 has no curved
+  walls); a door or window on one may overhang its chain segment;
+- a sloped wall is written at its higher height;
+- models, textures, icons, per-part materials, cameras, lights' sources, the
+  3D environment, print settings and background images are not read;
+- furniture groups are flattened, each piece tagged with the group's name;
+- a stair is an item (its form is only in its model) plus a floor opening on
+  the level directly above, for cut-outs made of straight lines;
+- a door with no sash and no telling name has no operation;
+- a named room becomes an OFP room with its outline as `derived.polygon`, an
+  unnamed one an area; a room outline that touches itself (which OFP does not
+  allow) is dropped, leaving the room to be outlined from its walls;
+- item types and room uses come from English keywords in names and catalogue
+  ids;
+- a label's centre is estimated from nominal font metrics;
+- arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
+  and longitude (which Sweet Home 3D fills from the time zone) are not
+  written.
+
+## Tests and checks
+
+`npm test` covers each converter on the fixtures, the zip reader and writer,
+the generated models, room outlines, the attributes the writer writes (our
+own list of the DTD's required attributes), `consistency` over every
+fixture, and two guards: no tracked file carries a marker of Sweet Home 3D's
+demo homes (inside `.sh3d` files too), and `local/` is ignored. A test also
+runs `consistency` with `OFP_SH3D_TEST_FLIP_SASH=1`, which makes the writer
+put every leaf on the wrong side, and requires it to fail.
+
+`consistency` reduces both files of each pair to world geometry with one
+normaliser (`src/normalise.mjs`) and compares them within 1 mm, 0.01° and 1%
+for areas. It leaves out only what the tables above say is lost.

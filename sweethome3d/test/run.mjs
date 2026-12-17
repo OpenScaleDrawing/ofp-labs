@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
+import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import * as models from '../src/models.mjs'
@@ -346,6 +347,58 @@ test('consistency: a writer that puts every leaf on the wrong side fails it', ()
 test('consistency: a missing or empty input folder did not run', () => {
   assertEqual(consistency(['--ofp', join(FIXTURES, 'no-such-folder')]).status, 2, 'missing folder')
   assertEqual(consistency(['--sh3d', join(FIXTURES, 'invalid')]).status, 2, 'folder with no SH3D inputs')
+})
+
+// ---- guards ----
+
+// The files this folder would publish: git's tracked files, or, outside a git
+// checkout, every file except local/.
+function publishedFiles () {
+  const r = spawnSync('git', ['ls-files', '-z', '--', '.'], { cwd: ROOT, encoding: 'utf8' })
+  if (r.status === 0) return { files: r.stdout.split('\0').filter(Boolean), how: 'git ls-files' }
+  const files = []
+  ;(function walk (dir) {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = dir ? `${dir}/${e.name}` : e.name
+      if (e.isDirectory()) { if (rel !== 'local' && e.name !== 'node_modules') walk(rel) } else files.push(rel)
+    }
+  })('')
+  return { files, how: 'a walk of the folder' }
+}
+
+test('guard: no published file carries a marker of Sweet Home 3D\'s demo homes', () => {
+  const { files } = publishedFiles()
+  assert(files.length > 20, `only ${files.length} files found to check`)
+  assert(files.some(f => f.endsWith('.sh3d')), 'no .sh3d among the files checked')
+  const found = files.flatMap(f => scan(f, readFileSync(join(ROOT, f))))
+  assertEqual(found, [], 'markers found')
+})
+
+test('guard: the marker scan finds a marker in text, in a file name and inside a zip', () => {
+  const marker = MARKERS[0]
+  assertEqual(scan('a.txt', Buffer.from(`by ${marker.toUpperCase()}`)).length, 1, 'in text')
+  assertEqual(scan(`${MARKERS[9]}.json`, Buffer.from('{}')).length, 1, 'in a name')
+  assertEqual(scan('x.sh3d', writeZip([{ name: 'Home.xml', data: `<property value='${MARKERS.at(-1)}'/>` }])).length, 1, 'inside a zip')
+  assertEqual(scan('clean.txt', Buffer.from('studios and apartments')).length, 0, 'whole words only')
+})
+
+test('guard: local/ is ignored', () => {
+  const r = spawnSync('git', ['check-ignore', '-q', 'local/anything'], { cwd: ROOT })
+  if (r.status === 0) return // ignored
+  assert(r.status !== 1, 'git does not ignore local/')
+  // not a git checkout, or no git: the folder's own .gitignore must say so
+  assert(/^local\/$/m.test(readFileSync(join(ROOT, '.gitignore'), 'utf8')), 'not a git checkout, and .gitignore has no "local/" line')
+})
+
+test('README: every demo output in the manifest has a row in the "Opened in Sweet Home 3D" table', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'demo/manifest.json'), 'utf8'))
+  assert(manifest.outputs.length === 4, `manifest lists ${manifest.outputs.length} outputs`)
+  for (const o of manifest.outputs) {
+    const row = readme.split('\n').find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
+    assert(row, `no README row for demo/${o.sh3d}`)
+    if (!o.openedInApp) assert(/\| not yet \|/.test(row), `README row for demo/${o.sh3d} does not say "not yet"`)
+  }
 })
 
 // ---- run ----

@@ -9,7 +9,7 @@
 // exclusions below.
 
 import {
-  levelIndex, wallById, wallCentre, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
+  levelIndex, wallById, joinedCentres, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
 } from './ofp.mjs'
 import { ringArea } from './geometry.mjs'
@@ -54,8 +54,9 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
   out.metadata.file = { name: doc.metadata?.name, author: doc.metadata?.author, northAngle: mod360(doc.metadata?.northAngle ?? 0) }
   for (const l of levels.levels) out.levels[l.index] = { name: l.name ?? l.id, elevation: l.elevation, height: l.height }
 
+  const { centres } = joinedCentres(doc)
   for (const w of doc.walls || []) {
-    const c = wallCentre(w)
+    const c = centres.get(w.id)
     out.walls[id(w.id)] = { level: lvl(w.level), start: c.start, end: c.end, thickness: c.thickness, height: wallHeight(w, levels), leftColor: w.leftFinish?.color, rightColor: w.rightFinish?.color }
     for (const j of w.connections || []) {
       if (!j.toEnd || !walls.has(j.to)) continue
@@ -141,7 +142,7 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
   for (const lb of doc.labels || []) {
     const position = labelPosition(doc, lb)
     if (!position) continue
-    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? undefined : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
+    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? elementLevel(doc, lb.attachment.element) : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
   }
   for (const d of doc.dimensions || []) {
     const ends = dimensionEnds(doc, d)

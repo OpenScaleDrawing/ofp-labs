@@ -240,3 +240,79 @@ export function xmlId (id) {
   if (!/^[A-Za-z_]/.test(s)) s = `id-${s}`
   return s
 }
+
+// Corner joins Sweet Home 3D can hold: two walls per wall end, each naming
+// the other. Returns the joins ("wallId:start|end" -> { wall, end }) and
+// counts of what cannot be held.
+export function cornerJoins (doc) {
+  const walls = wallById(doc)
+  const join = new Map()
+  let tJunctions = 0, otherJoins = 0, crowded = 0
+  for (const w of doc.walls || []) {
+    for (const c of w.connections || []) {
+      if (!walls.has(c.to)) { otherJoins++; continue }
+      if (!c.toEnd) { tJunctions++; continue }
+      const a = `${w.id}:${c.at}`, b = `${c.to}:${c.toEnd}`
+      const fromA = join.get(a), fromB = join.get(b)
+      if ((fromA && !(fromA.wall === c.to && fromA.end === c.toEnd)) || (fromB && !(fromB.wall === w.id && fromB.end === c.at))) { crowded++; continue }
+      join.set(a, { wall: c.to, end: c.toEnd })
+      join.set(b, { wall: w.id, end: c.at })
+    }
+  }
+  return { join, tJunctions, otherJoins, crowded }
+}
+
+const NEAR_PARALLEL = Math.sin(2 * Math.PI / 180) // directions within about 2 degrees
+const MITRE_LIMIT = 10 // spec section 14.5: a mitre may be bevelled beyond 10 thicknesses
+
+// Every wall's centre line, with the ends of each corner join moved to where
+// the two centre lines cross, so the ends meet as they do in Sweet Home 3D's
+// own files. The faces either side of those lines are the faces OFP mitres.
+// A pair that is nearly parallel, or whose crossing would reverse a wall or
+// lie beyond the mitre limit, is left as it is and listed in `unmoved`.
+export function joinedCentres (doc, join = cornerJoins(doc).join) {
+  const centres = new Map()
+  for (const w of doc.walls || []) {
+    const c = wallCentre(w)
+    centres.set(w.id, { start: c.start, end: c.end, dir: c.dir, thickness: c.thickness })
+  }
+  const unmoved = [], done = new Set()
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+  for (const [key, other] of join) {
+    const cut = key.lastIndexOf(':'), id = key.slice(0, cut), end = key.slice(cut + 1)
+    const pair = [key, `${other.wall}:${other.end}`].sort().join(' ')
+    if (done.has(pair)) continue
+    done.add(pair)
+    const a = centres.get(id), b = centres.get(other.wall)
+    if (!a || !b || dist(a[end], b[other.end]) < 1e-9) continue
+    const den = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0]
+    if (Math.abs(den) < NEAR_PARALLEL) { unmoved.push(pair); continue }
+    const t = ((b.start[0] - a.start[0]) * b.dir[1] - (b.start[1] - a.start[1]) * b.dir[0]) / den
+    const p = [a.start[0] + a.dir[0] * t, a.start[1] + a.dir[1] * t]
+    const keeps = (w, e) => {
+      const from = e === 'end' ? w.start : p, to = e === 'end' ? p : w.end
+      return (to[0] - from[0]) * w.dir[0] + (to[1] - from[1]) * w.dir[1] > 0.001
+    }
+    const limit = MITRE_LIMIT * Math.max(a.thickness, b.thickness, 0.01)
+    if (!keeps(a, end) || !keeps(b, other.end) || dist(p, a[end]) > limit || dist(p, b[other.end]) > limit) { unmoved.push(pair); continue }
+    a[end] = p
+    b[other.end] = p
+  }
+  return { centres, unmoved }
+}
+
+// The level id an element is on: an opening's, a hosted item's and an
+// attached dimension's come from their wall.
+export function elementLevel (doc, id) {
+  for (const list of ['walls', 'separators', 'openings', 'rooms', 'areas', 'items', 'worktops', 'stairs', 'floorOpenings', 'shapes', 'labels', 'dimensions', 'images', 'compasses', 'scaleBars']) {
+    const el = (doc[list] || []).find(e => e.id === id)
+    if (!el) continue
+    const wallOf = wid => (doc.walls || []).find(w => w.id === wid)?.level
+    if (list === 'openings') return wallOf(el.wall)
+    if (list === 'items' && el.host) return wallOf(el.host.wall)
+    if (list === 'dimensions' && el.of) return [...(doc.walls || []), ...(doc.separators || [])].find(w => w.id === el.of.element)?.level
+    if (list === 'stairs') return typeof el.from === 'string' ? el.from : undefined
+    return el.level
+  }
+  return undefined
+}

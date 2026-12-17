@@ -11,7 +11,7 @@
 import { el, xmlDocument } from './xml.mjs'
 import * as models from './models.mjs'
 import {
-  levelIndex, wallById, wallCentre, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
+  levelIndex, wallById, wallCentre, cornerJoins, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
 } from './ofp.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
@@ -93,25 +93,16 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   // ---- walls ----
   // Corner joins: each corner connection becomes wallAtStart / wallAtEnd on
   // both walls (Sweet Home 3D joins two walls only when each names the other).
-  const join = new Map() // "wallId:start|end" -> { wall, end }
-  let tJunctions = 0, otherJoins = 0, crowded = 0
-  for (const w of doc.walls || []) {
-    for (const c of w.connections || []) {
-      if (!walls.has(c.to)) { otherJoins++; continue }
-      if (!c.toEnd) { tJunctions++; continue }
-      const a = `${w.id}:${c.at}`, b = `${c.to}:${c.toEnd}`
-      const fromA = join.get(a), fromB = join.get(b)
-      if ((fromA && !(fromA.wall === c.to && fromA.end === c.toEnd)) || (fromB && !(fromB.wall === w.id && fromB.end === c.at))) { crowded++; continue }
-      join.set(a, { wall: c.to, end: c.toEnd })
-      join.set(b, { wall: w.id, end: c.at })
-    }
-  }
+  // Ends of joined walls are moved to where their centre lines cross.
+  const { join, tJunctions, otherJoins, crowded } = cornerJoins(doc)
+  const { centres, unmoved } = joinedCentres(doc, join)
+  if (unmoved.length) lose('corner ends left apart (walls nearly parallel, or their centre lines cross too far away)', unmoved.join(', '))
   if (tJunctions) lose('T-junction connections (coordinates kept)', `${tJunctions}`)
   if (otherJoins) lose('connections to separators', `${otherJoins}`)
   if (crowded) notes.push(`${crowded} corner connections not written: Sweet Home 3D joins only two walls at an end`)
 
   const wallEls = (doc.walls || []).map(w => {
-    const c = wallCentre(w)
+    const c = centres.get(w.id)
     if (w.construction === 'open') lose('wall construction "open" (written solid)', w.id)
     if (w.material) lose('wall material', w.id)
     for (const side of ['leftFinish', 'rightFinish']) if (w[side]?.material) lose(`wall ${side}.material`, w.id)
@@ -133,12 +124,13 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   for (const it of doc.items || []) {
     const place = itemPlacement(it, walls)
     if (!place) { notes.push(`item ${it.id}: hosted on a missing wall, not written`); continue }
+    if (it.host && !walls.has(it.host.wall)) notes.push(`item ${it.id}: its host wall ${it.host.wall} is missing; written at its derived position on the lowest level`)
     if (it.host) lose('item host (resolved position written)', it.id)
     if (itemHeightDefaulted(it)) notes.push(`item ${it.id}: no height, written ${fmt(itemHeight(it) * 100)} cm`)
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('item vendor and catalogId of other vendors', it.id)
     if (it.finish?.material) lose('item finish.material', it.id)
     pieceEls.push(el('pieceOfFurniture', {
-      id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) : it), name: it.name ?? it.type ?? 'Item',
+      id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
       catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined,
       x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
       width: cm(it.width), depth: cm(it.depth), height: cm(itemHeight(it)),
@@ -213,7 +205,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       id: idFor(op.id), level: levelAttr(w), name,
       x: X(centre), y: Y(centre), elevation: cm(sill), angle: fine(angle),
       width: cm(op.width), depth: cm(Math.max(c.thickness, 0.01)), height: cm(height),
-      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : model('door.obj', models.door),
+      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : sashes.length && sashes[0].attrs.yAxis === '0.0' ? model('door-back.obj', () => models.door({ back: true })) : model('door.obj', models.door),
       color: argb(op.finish?.color), wallThickness: '1.0', wallDistance: '0.0', cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
     }, sashes))
   }
@@ -328,7 +320,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     const size = lb.size * 100, up = labelRaise(lb.text, size), a = (lb.rotation ?? 0) * Math.PI / 180
     const x = pos[0] * 100 - up * Math.sin(a), y = -pos[1] * 100 + up * Math.cos(a)
     labelEls.push(el('label', {
-      id: idFor(lb.id), level: levelAttr(lb.attachment ? {} : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
+      id: idFor(lb.id), level: levelAttr(lb.attachment ? { level: elementLevel(doc, lb.attachment.element) } : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
     }, [el('textStyle', { fontSize: fmt(size) }), el('text', {}, lb.text)]))
   }
 

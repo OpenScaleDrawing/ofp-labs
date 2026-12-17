@@ -4,7 +4,7 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -351,10 +351,10 @@ test('consistency: a missing or empty input folder did not run', () => {
 
 // ---- guards ----
 
-// The files this folder would publish: git's tracked files, or, outside a git
-// checkout, every file except local/.
+// The files this folder would publish: git's tracked files and any new file
+// git does not ignore, or, outside a git checkout, every file except local/.
 function publishedFiles () {
-  const r = spawnSync('git', ['ls-files', '-z', '--', '.'], { cwd: ROOT, encoding: 'utf8' })
+  const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'], { cwd: ROOT, encoding: 'utf8' })
   if (r.status === 0) return { files: r.stdout.split('\0').filter(Boolean), how: 'git ls-files' }
   const files = []
   ;(function walk (dir) {
@@ -365,6 +365,7 @@ function publishedFiles () {
   })('')
   return { files, how: 'a walk of the folder' }
 }
+export { publishedFiles }
 
 test('guard: no published file carries a marker of Sweet Home 3D\'s demo homes', () => {
   const { files } = publishedFiles()
@@ -398,6 +399,109 @@ test('README: every demo output in the manifest has a row in the "Opened in Swee
     const row = readme.split('\n').find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
     assert(row, `no README row for demo/${o.sh3d}`)
     if (!o.openedInApp) assert(/\| not yet \|/.test(row), `README row for demo/${o.sh3d} does not say "not yet"`)
+  }
+})
+
+// ---- corners, attached labels, and other fixes ----
+
+const homeOf = xml => parseXml(xml).children.find(c => c.name === 'home')
+
+for (const name of ofpFixtures()) {
+  test(`corners: ${name}: the ends of every pair of joined walls meet`, () => {
+    const walls = new Map(homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'wall').map(w => [w.attrs.id, w.attrs]))
+    for (const [id, w] of walls) {
+      for (const at of ['Start', 'End']) {
+        const other = walls.get(w[`wallAt${at}`])
+        if (!other) continue
+        const theirs = other.wallAtStart === id ? 'Start' : 'End'
+        const d = Math.hypot(+w[`x${at}`] - +other[`x${theirs}`], +w[`y${at}`] - +other[`y${theirs}`])
+        assert(d < 1e-3, `${id} ${at.toLowerCase()} and ${other.id} ${theirs.toLowerCase()} are ${d.toFixed(2)} cm apart`)
+      }
+    }
+  })
+}
+
+test('corners: example 01\'s walls keep their faces on OFP\'s corners', () => {
+  const walls = homeOf(toSh3d(JSON.parse(read('ofp/01-single-room.json'))).xml).children.filter(c => c.name === 'wall')
+  const east = walls.find(w => w.attrs.id === 'w-east').attrs
+  // centre line x 415, 30 thick: inner face at 400 cm; it runs between the
+  // centre lines of the south and north walls (y 15 and -315 on screen)
+  assertEqual([east.xStart, east.yStart, east.xEnd, east.yEnd, east.thickness], ['415.0', '15.0', '415.0', '-315.0', '30.0'], 'w-east')
+})
+
+test('corners: a nearly parallel join is left as it is, and noted', () => {
+  const doc = { openfloorplan: '0.0.1', metadata: { name: 'Nearly parallel' }, walls: [
+    { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
+    { id: 'b', start: [4, 0], end: [8, 0.05], leftWidth: 0.1, rightWidth: 0.1 }
+  ] }
+  const { xml, notes } = toSh3d(doc)
+  const [a, b] = homeOf(xml).children.filter(c => c.name === 'wall').map(w => w.attrs)
+  assertEqual([a.xEnd, a.yEnd, b.xStart, b.yStart], ['400.0', '10.0', '400.0', '0.0'], 'ends unmoved')
+  assert(notes.some(n => /corner ends left apart.*a:end b:start/.test(n)), `no note: ${notes.join(' | ')}`)
+  assertEqual(compare(normalise(doc), normalise(viaSh3d(doc))), [], 'round trip')
+})
+
+test('corners: the published drawing read back from example 01 has w-east\'s inner face at 4.0 m', () => {
+  const svg = readFileSync(join(ROOT, 'demo/from-ofp/01-single-room.from-sh3d.svg'), 'utf8')
+  const g = svg.slice(svg.indexOf('data-ofp-id="w-east"'))
+  const d = /\sd="([^"]+)"/.exec(g)[1]
+  const xs = [...d.matchAll(/[ML](-?[\d.]+)[ ,]/g)].map(m => +m[1])
+  assert(xs.length >= 4, `no outline in ${d}`)
+  assert(Math.abs(Math.min(...xs) - 4.0) < 1e-6 && Math.abs(Math.max(...xs) - 4.3) < 1e-6, `w-east spans x ${Math.min(...xs)}..${Math.max(...xs)}, not 4.0..4.3`)
+  for (const n of ['01-single-room', '02-open-plan-flat', '03-two-level-house']) {
+    assert(!/repaired: .*joined ends meet/.test(readFileSync(join(ROOT, `demo/from-ofp/${n}.notes.txt`), 'utf8')), `${n}: the renderer still moves wall ends`)
+  }
+})
+
+const twoLevels = () => ({ openfloorplan: '0.0.1', metadata: { name: 'Two levels' },
+  levels: [{ id: 'g', elevation: 0 }, { id: 'f', elevation: 2.7 }],
+  walls: [{ id: 'w', level: 'f', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1 }],
+  areas: [{ id: 'r1', level: 'f', polygon: { outer: [[0, 0], [4, 0], [4, 3], [0, 3]] } }],
+  labels: [{ id: 'lb', text: 'Upstairs', size: 0.2, attachment: { element: 'r1', offset: [0, 0.5] } }] })
+
+test('labels: an attached label goes on its element\'s level, in the writer and the normaliser', () => {
+  const doc = twoLevels()
+  const label = homeOf(toSh3d(doc).xml).children.find(c => c.name === 'label')
+  assertEqual(label.attrs.level, 'f', 'written level')
+  assertEqual(normalise(doc).out.labels.lb.level, 1, 'normalised level index')
+  assertEqual(compare(normalise(doc), normalise(viaSh3d(doc))), [], 'round trip')
+})
+
+test('items: a hosted item whose wall is missing does not crash the writer', () => {
+  const doc = twoLevels()
+  doc.items = [{ id: 'rad', type: 'radiator', width: 1, depth: 0.1, host: { wall: 'gone', position: 1, face: 'left' }, derived: { position: [1, 0.2], rotation: 0 } }]
+  const { xml, notes } = toSh3d(doc)
+  assert(/<pieceOfFurniture id='rad' level='g'/.test(xml), 'item not written on the lowest level')
+  assert(notes.some(n => /item rad: its host wall gone is missing/.test(n)), 'no note')
+})
+
+test('models: a door hinged on the back face has its leaf at the back', () => {
+  const leaf = parts(parseObj(models.door({ back: true }))).at(-1)
+  assert(leaf[5] < 0.5, `leaf spans z ${leaf[2]}..${leaf[5]}`)
+  const { xml, entries } = toSh3d(JSON.parse(read('ofp/01-single-room.json'))) // door-1 swings to the left: the back
+  assert(/<doorOrWindow id='door-1'[^>]* model='door-back\.obj'/.test(xml), 'door-1 does not use the back-leaf model')
+  assert(entries.some(e => e.name === 'door-back.obj'), 'no door-back.obj entry')
+})
+
+// the order of <home>'s children in the DTD
+const HOME_ORDER = ['property', 'furnitureVisibleProperty', 'environment', 'backgroundImage', 'print', 'compass', 'camera|observerCamera', 'level', 'pieceOfFurniture|doorOrWindow|furnitureGroup|light|shelfUnit', 'wall', 'room', 'polyline', 'dimensionLine', 'label']
+const rank = name => HOME_ORDER.findIndex(g => g.split('|').includes(name))
+const inDtdOrder = xml => homeOf(xml).children.map(c => c.name).every((n, i, all) => i === 0 || rank(all[i - 1]) <= rank(n))
+
+test('fixtures: every hand-written Sweet Home 3D file, and every file written, lists elements in the DTD\'s order', () => {
+  for (const n of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) assert(inDtdOrder(read(`sh3d/${n}`)), `${n} is out of order`)
+  assert(inDtdOrder(readZip(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d'))).get('Home.xml').toString('utf8')), 'ofp-test-1.sh3d is out of order')
+  for (const n of ofpFixtures()) assert(inDtdOrder(toSh3d(JSON.parse(read(`ofp/${n}`))).xml), `written ${n} is out of order`)
+  assert(!inDtdOrder("<home><wall id='w'/><pieceOfFurniture name='x'/></home>"), 'the order check passes a bad order')
+})
+
+test('guard: a new file git does not yet track is checked too', () => {
+  const name = 'guard-probe-untracked.txt'
+  writeFileSync(join(ROOT, name), 'probe')
+  try {
+    assert(publishedFiles().files.includes(name), 'an untracked file is not listed')
+  } finally {
+    rmSync(join(ROOT, name))
   }
 })
 

@@ -30,15 +30,16 @@ const JAMB = 0.06 // frame width as a fraction of the piece's width or height
 export const box = () => cuboids('box', [[[0, 0, 0], [1, 1, 1]]])
 
 // A frame of two jambs and a head, through the wall's whole depth, and,
-// unless leaf is false, a closed leaf near the front.
-export function door ({ leaf = true } = {}) {
+// unless leaf is false, a closed leaf near the front, or near the back when
+// the leaf is hinged on the back face (it opens backwards).
+export function door ({ leaf = true, back = false } = {}) {
   const parts = [
     [[0, 0, 0], [JAMB, 1, 1]],
     [[1 - JAMB, 0, 0], [1, 1, 1]],
     [[JAMB, 1 - JAMB, 0], [1 - JAMB, 1, 1]]
   ]
-  if (leaf) parts.push([[JAMB, 0, 0.8], [1 - JAMB, 1 - JAMB, 0.9]])
-  return cuboids(leaf ? 'door' : 'doorway', parts)
+  if (leaf) parts.push([[JAMB, 0, back ? 0.1 : 0.8], [1 - JAMB, 1 - JAMB, back ? 0.2 : 0.9]])
+  return cuboids(leaf ? (back ? 'door-back' : 'door') : 'doorway', parts)
 }
 
 // A frame of four bars and a thin pane in the middle of the depth.

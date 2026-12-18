@@ -1,6 +1,0 @@
-metadata description: OpenCalque keeps only a name, author, client and project
-tree: measurement confidence: not converted
-lawn-edge: a curve: drawn as straight segments
-dim-to-tree: measurement confidence: not converted
-label-base: extension data of simpledraw: not converted
-label-tree: a label attached to an element: placed where it is, not attached

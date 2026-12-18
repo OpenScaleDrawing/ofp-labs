@@ -54,13 +54,5 @@
     "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": false
-  },
-  {
-    "svg": "from-ofp/04-basic-shed-base.ofp.svg",
-    "svgSha256": "fd572c38365ff6571175ebc089feec0e26f3dc2be9a4609b1a226cf0903892d3",
-    "drawn": "OpenFloorPlan 6aa008d: examples/04-basic-shed-base.json",
-    "sha256": "668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145",
-    "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
-    "reported": true
   }
 ]

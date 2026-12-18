@@ -6,8 +6,15 @@ drawings (`.opencalque`, format 18, release 2.23.0) and Open Floor Plan
 
 **Status: proof of concept.** It converts OpenCalque's four example drawings
 and OFP's four examples, and checks what it writes. It is not a supported
-converter. **Nothing it wrote has been opened in OpenCalque yet** (see
-"Outreach files").
+converter.
+
+**What has been checked in OpenCalque itself.** Two drawings made and saved in
+OpenCalque by a maintainer were used as inputs, to settle how OpenCalque
+stores levels, curved walls, walls drawn by a face, a wall's own height, doors
+set to open on the other side, lined walls, U stairs, and doors and windows in
+no wall. They are kept outside this repository; the tests that read them skip
+without them. **None of the converter's outputs has been opened in OpenCalque
+yet**: the "Outreach files" table says so file by file.
 
 ## Running it
 
@@ -128,8 +135,10 @@ outlines out.
 
 In `outreach/`. `from-opencalque/` holds OpenCalque's four examples converted
 to OFP, and an SVG of each drawn by OFP's renderer. `from-ofp/` holds OFP's
-four examples converted to OpenCalque, with an SVG of each OFP source to
-compare against. `renders.json` records, for each SVG, the SHA-256 of the OFP
+examples 01 to 03 converted to OpenCalque, with an SVG of each OFP source to
+compare against. Example 04 is converted by the tests only: it holds only the
+drawing layer (shapes, labels, a compass, a scale bar), so it shows nothing of
+floor plans in OpenCalque. `renders.json` records, for each SVG, the SHA-256 of the OFP
 file it draws, the renderer's commit, and whether the renderer reported
 anything. `opened.json` records which `from-ofp` files have been opened in
 OpenCalque, by whom and when.
@@ -164,10 +173,6 @@ OpenCalque, by whom and when.
 | `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
 | `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/04-basic-shed-base.opencalque` | OFP example 04, as OpenCalque | not yet |
-| `from-ofp/04-basic-shed-base.losses.txt` | what that conversion lost | — |
-| `from-ofp/04-basic-shed-base.ofp.svg` | the OFP example, drawn | — |
-| `from-ofp/04-basic-shed-base.ofp.render.txt` | what the renderer reported | — |
 | `renders.json` | each SVG's source, its hash and the renderer's commit | — |
 | `opened.json` | which files have been opened in OpenCalque | — |
 
@@ -177,8 +182,6 @@ OpenCalque, by whom and when.
   items are drawn as labelled rectangles, not as their symbols; `house.svg`:
   its north arrow is not drawn.
 - `from-ofp/02-open-plan-flat.ofp.svg`: items drawn as labelled rectangles.
-- `from-ofp/04-basic-shed-base.ofp.svg`: the compass rose and the scale bar are
-  not drawn.
 
 **Example 03 is drawn two ways.** Its upper level has an `offset`, so the SVG
 draws the two levels side by side. OpenCalque draws every level in place, so

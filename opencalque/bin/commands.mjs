@@ -14,6 +14,9 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SAMPLES = join(ROOT, 'samples', 'opencalque')
 const OUTREACH = join(ROOT, 'outreach')
 const EXPECTED_INPUTS = 4
+// OFP examples converted by the tests but not shown: 04 holds only the
+// drawing layer, so it says nothing about floor plans in OpenCalque.
+const TEST_ONLY_EXAMPLES = ['04-basic-shed-base']
 
 class DidNotRun extends Error {}
 
@@ -94,9 +97,11 @@ function outreachInputs(spec) {
   if (samples.length !== EXPECTED_INPUTS || examples.length !== EXPECTED_INPUTS) {
     throw new DidNotRun(`expected ${EXPECTED_INPUTS} OpenCalque samples and ${EXPECTED_INPUTS} OFP examples, found ${samples.length} and ${examples.length}`)
   }
+  const shown = examples.filter((f) => !TEST_ONLY_EXAMPLES.includes(f.replace(/\.json$/, '')))
+  if (shown.length !== EXPECTED_INPUTS - TEST_ONLY_EXAMPLES.length) throw new DidNotRun(`the test-only examples (${TEST_ONLY_EXAMPLES.join(', ')}) are not all among OFP's examples`)
   return {
     samples: samples.map((f) => ({ name: f.replace(/\.opencalque$/, ''), path: join(SAMPLES, f) })),
-    examples: examples.map((f) => ({ name: f.replace(/\.json$/, ''), path: join(spec.examples, f) })),
+    examples: shown.map((f) => ({ name: f.replace(/\.json$/, ''), path: join(spec.examples, f) })),
   }
 }
 

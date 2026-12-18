@@ -44,7 +44,7 @@ export default [
       equal(Object.keys(entries).sort(), converted, 'opened.json has an entry for each converted file, and no other')
       for (const [file, cell] of rows) equal(cell, entries[file] ? openedCell(entries[file]) : '—', `${file}: opened column`)
       const none = Object.values(entries).every((e) => !e.opened)
-      equal(readme().includes('Nothing it wrote has been opened in OpenCalque yet'), none, 'the status line says whether anything has been opened')
+      equal(readme().includes("None of the converter's outputs has been opened in OpenCalque"), none, 'the status line says whether anything has been opened')
     },
   },
   {

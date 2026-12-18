@@ -44,7 +44,7 @@
     {
       "example": "03-two-level-house",
       "sh3d": "from-ofp/03-two-level-house.sh3d",
-      "sh3dSha256": "8cdab038879b61943b8cbe96baf15636cea730b1e3a548e2b5072b168a597b59",
+      "sh3dSha256": "106b70af67b1135d742758626c7b5bffff6a806b073e6e30bb1961a9d17370ef",
       "svg": "from-ofp/03-two-level-house.svg",
       "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
       "readBackValidated": true,

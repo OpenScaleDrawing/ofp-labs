@@ -1,7 +1,6 @@
 03-two-level-house.json
 not written: level offset (sheet placement; coordinates stay level-local): first
 not written: wall reference line side (written centred): g-w1, g-w2, g-w3, g-w4, f-w1, f-w2, f-w3, f-w4
-not written: wall construction "open" (written solid): f-balustrade
 not written: wall material: f-balustrade
 not written: opening glazed: g-front-door
 not written: opening finish.material: g-front-door

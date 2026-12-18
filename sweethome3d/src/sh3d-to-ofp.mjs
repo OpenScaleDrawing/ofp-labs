@@ -296,6 +296,18 @@ export function convert (xmlText) {
         continue
       }
     }
+    // A railing piece is an open wall (a balustrade) along its length.
+    if (el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(`${a.name || ''} ${readableId(a.catalogId)}`)) {
+      const ux = Math.cos(angle) * w / 2, uy = Math.sin(angle) * w / 2
+      const wall = {
+        id: uid(a.id || `railing-${ofp.walls.length}`), name: a.name, level: lvl(level), start: P(x - ux, y - uy), end: P(x + ux, y + uy),
+        leftWidth: r4(d / 200), rightWidth: r4(d / 200), height: r4(h / 100), construction: 'open',
+        extensions: ext({ catalogId: a.catalogId, model: a.model, elevation: f(a.elevation) || undefined })
+      }
+      if (group) wall.tags = group
+      ofp.walls.push(wall)
+      continue
+    }
     const item = {
       id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType(a.name, { catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
       level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) / 100)

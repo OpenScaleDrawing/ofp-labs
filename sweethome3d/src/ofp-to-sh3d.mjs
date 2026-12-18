@@ -12,7 +12,7 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { BOX, STAIRCASE, forType, forOpening } from './catalogue.mjs'
+import { BOX, STAIRCASE, RAILING, forType, forOpening } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
@@ -104,25 +104,46 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   if (otherJoins) lose('connections to separators', `${otherJoins}`)
   if (crowded) notes.push(`${crowded} corner connections not written: Sweet Home 3D joins only two walls at an end`)
 
+  // An open wall (a balustrade or railing) is the catalogue's railing piece
+  // along its centre line, not a wall: Sweet Home 3D's walls are solid.
+  const isOpen = id => (doc.walls || []).some(o => o.id === id && o.construction === 'open')
+  const joinTo = (w, end) => {
+    const j = join.get(`${w.id}:${end}`)
+    return j && !isOpen(j.wall) ? idFor(j.wall) : undefined
+  }
+  const railingEls = []
   const wallEls = (doc.walls || []).map(w => {
     const c = centres.get(w.id)
-    if (w.construction === 'open') lose('wall construction "open" (written solid)', w.id)
+    if (w.construction === 'open') {
+      const mid = [(c.start[0] + c.end[0]) / 2, (c.start[1] + c.end[1]) / 2]
+      const length = Math.hypot(c.end[0] - c.start[0], c.end[1] - c.start[1])
+      let angle = Math.atan2(-(c.end[1] - c.start[1]), c.end[0] - c.start[0])
+      if (angle < 0) angle += 2 * Math.PI
+      if (w.material) lose('wall material', w.id)
+      for (const side of ['leftFinish', 'rightFinish']) if (w[side]) lose(`open wall ${side}`, w.id)
+      if (w.connections?.length) lose('open wall connections (a railing piece joins nothing)', w.id)
+      railingEls.push(el('pieceOfFurniture', {
+        id: idFor(w.id), level: levelAttr(w), name: w.name ?? 'Balustrade', ...ref(RAILING),
+        x: X(mid), y: Y(mid), elevation: '0.0', angle: angle ? fine(angle) : undefined,
+        width: cm(length), depth: cm(Math.max(c.thickness, 0.01)), height: cm(wallHeight(w, levels))
+      }))
+      return undefined
+    }
     if (w.material) lose('wall material', w.id)
     for (const side of ['leftFinish', 'rightFinish']) if (w[side]?.material) lose(`wall ${side}.material`, w.id)
     if ((w.leftWidth ?? 0) !== (w.rightWidth ?? 0)) lose('wall reference line side (written centred)', w.id)
     return el('wall', {
       id: idFor(w.id), level: levelAttr(w),
-      wallAtStart: join.has(`${w.id}:start`) ? idFor(join.get(`${w.id}:start`).wall) : undefined,
-      wallAtEnd: join.has(`${w.id}:end`) ? idFor(join.get(`${w.id}:end`).wall) : undefined,
+      wallAtStart: joinTo(w, 'start'), wallAtEnd: joinTo(w, 'end'),
       xStart: X(c.start), yStart: Y(c.start), xEnd: X(c.end), yEnd: Y(c.end),
       height: cm(wallHeight(w, levels)), thickness: cm(c.thickness),
       leftSideColor: argb(w.leftFinish?.color), rightSideColor: argb(w.rightFinish?.color)
     })
-  })
+  }).filter(Boolean)
   if (doc.separators?.length) lose('separators (they bound rooms only)', doc.separators.map(s => s.id).join(', '))
 
   // ---- pieces: items and worktops ----
-  const pieceEls = []
+  const pieceEls = [...railingEls]
   for (const it of doc.items || []) {
     const place = itemPlacement(it, walls)
     if (!place) { notes.push(`item ${it.id}: hosted on a missing wall, not written`); continue }

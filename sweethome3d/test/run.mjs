@@ -553,6 +553,22 @@ test('commands: both converters run from the command line and exit 0', () => {
   }
 })
 
+test('walls: an open wall is the catalogue\'s railing along it, and reads back as an open wall', () => {
+  const doc = JSON.parse(read('ofp/03-two-level-house.json'))
+  const { xml } = toSh3d(doc)
+  const home = homeOf(xml)
+  assert(!home.children.some(c => c.name === 'wall' && c.attrs.id === 'f-balustrade'), 'the balustrade is still a wall')
+  const r = home.children.find(c => c.name === 'pieceOfFurniture' && c.attrs.id === 'f-balustrade')
+  assert(r, 'no railing piece')
+  assertEqual([r.attrs.catalogId, r.attrs.width, r.attrs.depth, r.attrs.height, r.attrs.elevation], ['eTeks#railing', '245.0', '5.0', '90.0', '0.0'], 'railing')
+  for (const c of home.children.filter(c => c.name === 'wall')) for (const k of ['wallAtStart', 'wallAtEnd']) assert(c.attrs[k] !== 'f-balustrade', `${c.attrs.id} joins the railing`)
+  const back = toOfp(xml).ofp.walls.find(w => w.id === 'f-balustrade')
+  assert(back && back.construction === 'open', 'not read back as an open wall')
+  const orig = doc.walls.find(w => w.id === 'f-balustrade')
+  for (const k of ['start', 'end']) for (let i = 0; i < 2; i++) assert(Math.abs(back[k][i] - orig[k][i]) < 0.001, `${k} moved: ${back[k]} vs ${orig[k]}`)
+  assertEqual([back.leftWidth, back.rightWidth, back.height], [0.025, 0.025, 0.9], 'size')
+})
+
 // ---- run ----
 
 let failed = 0

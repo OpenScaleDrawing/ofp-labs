@@ -20,7 +20,7 @@ export const PIECES = Object.fromEntries([
   piece('tvUnit'), piece('piano'), piece('plant'), piece('frame', 'frame/frame.obj'), piece('lamp'),
   piece('texturableBox', 'texturableBox/texturableBox.obj', 'box.png'),
   piece('door'), piece('doorFrame'), piece('garageDoor'), piece('window85x123'), piece('doubleWindow126x123'),
-  piece('fixedWindow85x123'), piece('sliderWindow126x200'), piece('doubleHungWindow80x122'), piece('staircase')
+  piece('fixedWindow85x123'), piece('sliderWindow126x200'), piece('doubleHungWindow80x122'), piece('staircase'), piece('railing')
 ].map(p => [p.catalogId, p]))
 
 // OFP item type -> catalogue id. A type not listed is written as the
@@ -52,3 +52,4 @@ export function forOpening (kind, operation, leaves = 1) {
 }
 
 export const STAIRCASE = PIECES['eTeks#staircase']
+export const RAILING = PIECES['eTeks#railing']

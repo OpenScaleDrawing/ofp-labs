@@ -316,3 +316,27 @@ export function elementLevel (doc, id) {
   }
   return undefined
 }
+
+// An item's height, cut down to the underside of a worktop that lies over it
+// on the same level: OFP's kitchen units are the units only, and a unit as
+// tall as the worktop's top would share its top face with the worktop.
+// Returns { height, under } where under is the worktop's id, if any.
+export function itemHeightUnderWorktops (item, doc, place) {
+  let height = itemHeight(item)
+  let under
+  const level = it => (it.host ? (doc.walls || []).find(w => w.id === it.host.wall)?.level : it.level)
+  const base = item.elevation ?? 0
+  const [ix0, iy0, ix1, iy1] = (() => {
+    const r = rectangle(place.position, item.width, item.depth, place.rotation)
+    return [Math.min(...r.map(p => p[0])), Math.min(...r.map(p => p[1])), Math.max(...r.map(p => p[0])), Math.max(...r.map(p => p[1]))]
+  })()
+  for (const wt of doc.worktops || []) {
+    if ((wt.level ?? null) !== (level(item) ?? null)) continue
+    const xs = wt.polygon.outer.map(p => p[0]), ys = wt.polygon.outer.map(p => p[1])
+    const ox = Math.min(ix1, Math.max(...xs)) - Math.max(ix0, Math.min(...xs)), oy = Math.min(iy1, Math.max(...ys)) - Math.max(iy0, Math.min(...ys))
+    if (ox <= 1e-6 || oy <= 1e-6) continue
+    const underside = (wt.elevation ?? 0.9) - (wt.thickness ?? 0.03)
+    if (base < underside - 1e-9 && base + height > underside + 1e-9) { height = underside - base; under = wt.id }
+  }
+  return { height, under }
+}

@@ -11,13 +11,14 @@
 import { el, xmlDocument } from './xml.mjs'
 import * as models from './models.mjs'
 import {
-  levelIndex, wallById, wallCentre, cornerJoins, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
+  levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
 } from './ofp.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 
 export const FORMAT_VERSION = '7400'
+const FRAME = 0.01 // how far a door or window frame reaches past its hole, m
 
 const fmt = v => {
   const r = Math.round(v * 10000) / 10000 + 0
@@ -71,7 +72,11 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   // ---- models: generated once per kind used ----
   const modelEntries = new Map()
   const model = (name, make) => {
-    if (!modelEntries.has(name)) modelEntries.set(name, make())
+    if (!modelEntries.has(name)) {
+      const obj = make()
+      modelEntries.set(name, obj)
+      if (obj.includes(`mtllib ${models.MATERIALS_ENTRY}`) && !modelEntries.has(models.MATERIALS_ENTRY)) modelEntries.set(models.MATERIALS_ENTRY, models.materials())
+    }
     return name
   }
 
@@ -87,7 +92,9 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (l.cutHeight !== undefined) lose('level cutHeight', l.id)
     if (l.footprint) lose('level footprint', l.id)
     if (l.offset && (l.offset[0] || l.offset[1])) lose('level offset (sheet placement; coordinates stay level-local)', l.id)
-    return el('level', { id: idFor(l.id), name: l.name ?? l.id, elevation: cm(l.elevation), floorThickness: cm(floorThickness), height: cm(l.height), elevationIndex: String(i) })
+    // as Sweet Home 3D writes it: the order among levels at the same elevation
+    const elevationIndex = levels.levels.slice(0, i).filter(o => o.elevation === l.elevation).length
+    return el('level', { id: idFor(l.id), name: l.name ?? l.id, elevation: cm(l.elevation), floorThickness: cm(floorThickness), height: cm(l.height), elevationIndex: String(elevationIndex) })
   })
 
   // ---- walls ----
@@ -127,13 +134,15 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (it.host && !walls.has(it.host.wall)) notes.push(`item ${it.id}: its host wall ${it.host.wall} is missing; written at its derived position on the lowest level`)
     if (it.host) lose('item host (resolved position written)', it.id)
     if (itemHeightDefaulted(it)) notes.push(`item ${it.id}: no height, written ${fmt(itemHeight(it) * 100)} cm`)
+    const { height: itHeight, under } = itemHeightUnderWorktops(it, doc, place)
+    if (under) lose('item height above a worktop\'s underside (trimmed to it)', `${it.id} (under ${under})`)
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('item vendor and catalogId of other vendors', it.id)
     if (it.finish?.material) lose('item finish.material', it.id)
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
       catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined,
       x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
-      width: cm(it.width), depth: cm(it.depth), height: cm(itemHeight(it)),
+      width: cm(it.width), depth: cm(it.depth), height: cm(itHeight),
       model: box(), modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
@@ -182,6 +191,14 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       cutOutShape = a > 1e-9 ? `M0,1 v-${fine(a)} a0.5,${fine(b)} 0 1,1 1,0 v${fine(a)} z` : `M0,1 a0.5,${fine(b)} 0 1,1 1,0 z`
       if (Math.abs((op.archRise ?? op.width / 2) - op.width / 2) > 1e-9) notes.push(`opening ${op.id}: arch written as a half ellipse (OFP's is a circular arc through the same three points)`)
     }
+    // The piece is the hole plus FRAME on each side, above, below a window,
+    // and in front of and behind the wall: the frame's outer faces then lie
+    // inside the wall or clear of it, never in the plane of a reveal or a
+    // wall face. wallLeft, wallWidth, wallTop, wallHeight, wallDistance and
+    // wallThickness say where the hole is within it.
+    const thickness = Math.max(c.thickness, 0.01)
+    const below = sill >= FRAME ? FRAME : 0
+    const pw = op.width + 2 * FRAME, ph = height + FRAME + below, pd = thickness + 2 * FRAME
     const sashes = []
     if (SASH_OPS.has(operation)) {
       const n = Math.max(1, Math.round(op.leaves ?? 1))
@@ -193,20 +210,23 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       for (let k = 0; k < n; k++) {
         // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs
         const atStart = n === 2 ? (k === 0) === hingeAtStart : hingeAtStart
-        const xAxis = n === 2 ? (atStart ? 0 : 1) : atStart ? k / n : 1 - k / n
+        // hinges at the hole's jambs, not the frame's outer edge
+        const along = n === 2 ? (atStart ? 0 : op.width) : atStart ? k * op.width / n : op.width - k * op.width / n
+        const xAxis = (FRAME + along) / pw
         const startAngle = atStart ? 0 : Math.PI
         const endAngle = atStart ? (front ? -open : open) : (front ? Math.PI + open : Math.PI - open)
-        sashes.push(el('sash', { xAxis: fine(xAxis), yAxis: front ? '1.0' : '0.0', width: fine(1 / n), startAngle: fine(startAngle), endAngle: fine(endAngle) }))
+        sashes.push(el('sash', { xAxis: fine(xAxis), yAxis: fine(front ? (FRAME + thickness) / pd : FRAME / pd), width: fine(op.width / n / pw), startAngle: fine(startAngle), endAngle: fine(endAngle) }))
       }
     }
     let angle = Math.atan2(-c.dir[1], c.dir[0])
     if (angle < 0) angle += 2 * Math.PI
     pieceEls.push(el('doorOrWindow', {
       id: idFor(op.id), level: levelAttr(w), name,
-      x: X(centre), y: Y(centre), elevation: cm(sill), angle: fine(angle),
-      width: cm(op.width), depth: cm(Math.max(c.thickness, 0.01)), height: cm(height),
-      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : sashes.length && sashes[0].attrs.yAxis === '0.0' ? model('door-back.obj', () => models.door({ back: true })) : model('door.obj', models.door),
-      color: argb(op.finish?.color), wallThickness: '1.0', wallDistance: '0.0', cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
+      x: X(centre), y: Y(centre), elevation: cm(sill - below), angle: fine(angle),
+      width: cm(pw), depth: cm(pd), height: cm(ph),
+      wallWidth: fine(op.width / pw), wallLeft: fine(FRAME / pw), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
+      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : sashes.length && !(((op.swingSide ?? 'left') === 'right') !== (process.env.OFP_SH3D_TEST_FLIP_SASH === '1')) ? model('door-back.obj', () => models.door({ back: true })) : model('door.obj', models.door),
+      color: argb(op.finish?.color), wallThickness: fine(thickness / pd), wallDistance: fine(FRAME / pd), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
     }, sashes))
   }
 
@@ -355,7 +375,10 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
 
   const firstLevel = levels.levels[0]
   const home = el('home', {
-    version: FORMAT_VERSION, name: `${doc.metadata?.name ?? 'Untitled'}.sh3d`, wallHeight: cm(firstLevel?.height ?? 2.4)
+    version: FORMAT_VERSION, name: `${doc.metadata?.name ?? 'Untitled'}.sh3d`,
+    // with levels and no selected level, Sweet Home 3D's plan shows nothing
+    selectedLevel: firstLevel ? idFor(firstLevel.id) : undefined,
+    wallHeight: cm(firstLevel?.height ?? 2.4)
   }, [
     ...(doc.metadata?.author ? [el('property', { name: 'Author', value: doc.metadata.author })] : []),
     ...compassEls, ...levelEls, ...pieceEls, ...wallEls, ...roomEls, ...polylineEls, ...dimensionEls, ...labelEls

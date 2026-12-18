@@ -9,7 +9,7 @@
 // exclusions below.
 
 import {
-  levelIndex, wallById, joinedCentres, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
+  levelIndex, wallById, joinedCentres, itemHeightUnderWorktops, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
 } from './ofp.mjs'
 import { ringArea } from './geometry.mjs'
@@ -107,7 +107,7 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
       continue
     }
     out.items[id(it.id)] = {
-      level, centre: place.position, width: it.width, depth: it.depth, height: itemHeight(it), elevation: it.elevation ?? 0,
+      level, centre: place.position, width: it.width, depth: it.depth, height: itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
       rotation: place.rotation, mirror: !!it.mirror, color: it.finish?.color, name: it.name ?? it.type,
       catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined
     }

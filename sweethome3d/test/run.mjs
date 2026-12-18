@@ -143,6 +143,7 @@ function parseObj (text) {
       v.push(p)
     } else if (k === 'f') faces.push(rest.map(s => parseInt(s, 10)))
     else if (k === 'o') objects.push(rest.join(' '))
+    else if (k === 'mtllib' || k === 'usemtl' || k === 'g') objects.push(`${k} ${rest.join(' ')}`)
     else assert(k === '' || k === '#', `unexpected OBJ line "${line}"`)
   }
   return { v, faces, objects }
@@ -503,6 +504,54 @@ test('guard: a new file git does not yet track is checked too', () => {
   } finally {
     rmSync(join(ROOT, name))
   }
+})
+
+// ---- what the app showed: levels, frames, glazing, worktops ----
+
+test('levels: a file with levels names its lowest level as the one selected', () => {
+  for (const name of ofpFixtures()) {
+    const doc = JSON.parse(read(`ofp/${name}`))
+    const home = homeOf(toSh3d(doc).xml)
+    const levelEls = home.children.filter(c => c.name === 'level')
+    if (!levelEls.length) { assertEqual(home.attrs.selectedLevel, undefined, `${name}: selectedLevel with no levels`); continue }
+    assertEqual(home.attrs.selectedLevel, levelEls[0].attrs.id, `${name}: selectedLevel`)
+    for (const c of home.children) if (['wall', 'room', 'pieceOfFurniture', 'doorOrWindow', 'polyline', 'dimensionLine', 'label'].includes(c.name)) assert(c.attrs.level, `${name}: <${c.name} id='${c.attrs.id}'> has no level`)
+  }
+})
+
+test('levels: elevationIndex orders only the levels that share an elevation', () => {
+  const doc = { openfloorplan: '0.0.1', metadata: { name: 'Levels' }, levels: [{ id: 'a', elevation: 0 }, { id: 'b', elevation: 2.6 }, { id: 'c', elevation: 5.2 }, { id: 'd', elevation: 5.2 }] }
+  assertEqual(homeOf(toSh3d(doc).xml).children.filter(c => c.name === 'level').map(l => l.attrs.elevationIndex), ['0', '0', '0', '1'], 'elevationIndex')
+})
+
+test('openings: every door and window frame reaches past its hole, so no frame face lies in a reveal or a wall face', () => {
+  for (const name of ofpFixtures()) {
+    for (const p of homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'doorOrWindow')) {
+      const a = Object.fromEntries(Object.entries(p.attrs).map(([k, v]) => [k, +v]))
+      assert(a.wallLeft > 0 && a.wallLeft + a.wallWidth < 1, `${name} ${p.attrs.id}: frame does not reach past the jambs`)
+      assert(a.wallTop > 0 && a.wallTop + a.wallHeight <= 1, `${name} ${p.attrs.id}: frame does not reach above the head`)
+      assert(a.wallDistance > 0 && a.wallDistance + a.wallThickness < 1, `${name} ${p.attrs.id}: frame does not stand proud of both wall faces`)
+    }
+  }
+})
+
+test('models: the window pane is glass Sweet Home 3D draws transparent, by name and by material', () => {
+  const obj = models.window()
+  assert(new RegExp(`^g ${models.WINDOW_PANE}`, 'm').test(obj), 'no pane group named for Sweet Home 3D')
+  assert(/^mtllib ofp-labs\.mtl$/m.test(obj) && /^usemtl glass$/m.test(obj), 'pane has no glass material')
+  const glass = models.materials().split('newmtl ').find(b => b.startsWith('glass'))
+  const d = +/^d ([\d.]+)$/m.exec(glass)[1]
+  assert(d > 0 && d < 1, `glass dissolve ${d}`)
+  const { entries } = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  assert(entries.some(e => e.name === 'ofp-labs.mtl'), 'no material library in the .sh3d')
+  const leaf = parts(parseObj(models.door())).at(-1), frame = parts(parseObj(models.door()))[0]
+  assert(leaf[0] > frame[3], 'the leaf touches the jamb')
+})
+
+test('worktops: a unit under a worktop stops at its underside', () => {
+  const home = homeOf(toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json'))).xml)
+  const h = id => home.children.find(c => c.attrs.id === id).attrs.height
+  assertEqual([h('cab-1'), h('sink-1'), h('fridge-1'), h('worktop-1')], ['87.0', '87.0', '180.0', '3.0'], 'heights')
 })
 
 // ---- run ----

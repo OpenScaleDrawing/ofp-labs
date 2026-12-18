@@ -10,16 +10,16 @@ pieces each name a piece of Sweet Home 3D's default furniture catalogue, by
 catalogue id and by the path of its model inside the app. Finding no zip,
 Sweet Home 3D takes every model from its catalogue, as it does for its own
 demo homes, so the file carries no model and shows the catalogue's furniture,
-doors and windows. Diarmid saw this work in the app on 2026-12-18, with two
-test files written from Gridsnap templates, not with the demo files (below).
+doors and windows. Diarmid saw this work in the app on 2026-12-18, in the
+three demo files and in files written from Gridsnap templates (below).
 
-**Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). Earlier
-versions of all three demo files opened with no warnings. Of the problems
-found then, the empty plan and the grey windows were seen fixed; the others
-are fixed but not yet seen. **The demo files as they are now, which
-use catalogue pieces, have not been opened.** Re-open `01`, `02` and `03`
-before relying on them. Apart from that, the writer is checked only against
-the reader (`consistency`), so the two could agree and both be wrong.
+**Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). All
+three demo files, written with catalogue pieces, opened and looked good, with
+two remarks: example 03's balustrade was a solid wall (now the catalogue's
+railing, not yet seen), and doors show closed in 3D (the catalogue's door is
+closed, and the app has no setting to open doors; left as it is). Apart from
+that, the writer is checked only against the reader (`consistency`), so the
+two could agree and both be wrong.
 
 ## Commands
 
@@ -94,29 +94,18 @@ changed since he looked.
 | File | Opened, on which version | Result | As it is now |
 |---|---|---|---|
 | `test/fixtures/sh3d/ofp-test-1.sh3d` (hand-written zip, input to the reader) | this version | opens with no warnings; its door and window are the fixture's own box model, so they draw as blocks | opened (unchanged since) |
-| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting) | opens; the four corners close | not opened |
-| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, then `cdc0863` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now". The worktop fix was not commented on | not opened |
-| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, then `cdc0863` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time" (his re-saved copy agrees with ours: selected level, levels on every element) | not opened |
+| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting), then `f3f5e8d` (catalogue pieces) | opens; the four corners close; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`) |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now"; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`: OpenFloorPlan `3926ec8` changed the example's notes only) |
+| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D. Changed since: the balustrade is now the catalogue's railing (`4ffb740`), and OpenFloorPlan `3926ec8` added a second length of it across the stairwell's low end | not opened |
 
-Since `cdc0863` the three demo files were regenerated twice:
+Since `cdc0863`, `2b9ec17` changed our generated windows to built-in glass
+materials (never opened), and `f3f5e8d` superseded it: the writer names Sweet
+Home 3D's own catalogue pieces (doors, windows, stair, furniture) in a `.sh3d`
+that is a bare `Home.xml`, and writes no models. Diarmid opened the three demo
+files at `f3f5e8d`.
 
-- `2b9ec17` changed our generated windows to the built-in glass materials
-  Sweet Home 3D's own windows use. This was never opened.
-- `f3f5e8d` superseded it: the writer now names Sweet Home 3D's own catalogue
-  pieces (doors, windows, stair, furniture) in a `.sh3d` that is a bare
-  `Home.xml`, and writes no models.
-
-So none of the following has been seen in these files:
-
-- the catalogue's doors and windows, including their glazing;
-- the catalogue's stair;
-- the bare-`Home.xml` form;
-- the worktop fix;
-- the door-frame flicker fix.
-
-Catalogue pieces by reference have been seen elsewhere. On 2026-12-18 Diarmid
-opened two test files written that way from Gridsnap templates, outside this
-repository. Both opened with the catalogue's furniture, doors and windows in
+Catalogue pieces by reference were also seen in two test files written from
+Gridsnap templates, outside this repository. Both opened with the catalogue's furniture, doors and windows in
 3D. A cooker then stood on the floor at hob height; that is since fixed (a
 cooker is a `rangeCooker`).
 

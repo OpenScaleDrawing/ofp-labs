@@ -29,6 +29,14 @@ import { convertFile as sh3dToOfp } from '../bin/sh3d-to-ofp.mjs'
 import { loadChecks, checkFiles, DidNotRun } from './validate.mjs'
 import { run as consistency } from './consistency.mjs'
 
+// Demo files Diarmid has opened in Sweet Home 3D, by the SHA-256 of the bytes
+// he opened (README, "Opened in Sweet Home 3D"). A file regenerated with other
+// bytes no longer counts as opened.
+const OPENED_IN_APP = {
+  '01-single-room': 'e68e66ed8e7c4a1df4644acdecd50da746b1d3c868fde824d04ee866bd960c9a', // at f3f5e8d, 2026-12-18
+  '02-open-plan-flat': '47b2d2790c04c585f1edc8f8151e178eb36a37d35ceec7c58f9696ee348e750a' // at f3f5e8d, 2026-12-18
+}
+
 const DEMO = /^0[1-3]-/
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(ROOT, 'demo', 'from-ofp')
@@ -98,7 +106,7 @@ async function main (args) {
       sh3d: `from-ofp/${base}.sh3d`, sh3dSha256: sha256(readFileSync(sh3d)),
       svg: `from-ofp/${base}.svg`, fromSh3dSvg: `from-ofp/${base}.from-sh3d.svg`,
       readBackValidated: result.problems.length === 0,
-      openedInApp: false
+      openedInApp: OPENED_IN_APP[base] === sha256(readFileSync(sh3d))
     })
   }
 

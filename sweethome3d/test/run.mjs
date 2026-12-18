@@ -364,6 +364,7 @@ test('README: every demo output in the manifest has a row in the "Opened in Swee
     const row = readme.split('\n').find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
     assert(row, `no README row for demo/${o.sh3d}`)
     if (!o.openedInApp) assert(/\| not opened \|$/.test(row), `README row for demo/${o.sh3d} does not say "not opened" for the file as it is now`)
+    else assert(!/not opened/.test(row), `README row for demo/${o.sh3d} says "not opened", but the manifest records these bytes as opened`)
   }
 })
 

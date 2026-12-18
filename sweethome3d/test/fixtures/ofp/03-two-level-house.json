@@ -37,7 +37,12 @@
       "derived": { "levels": ["first"] } },
     { "id": "f-balustrade", "level": "first", "start": [0.925, 1.0], "end": [0.925, 3.45],
       "leftWidth": 0.025, "rightWidth": 0.025, "height": 0.9, "construction": "open",
-      "material": { "material": "wood" }, "derived": { "levels": ["first"] } }
+      "material": { "material": "wood" }, "derived": { "levels": ["first"] } },
+    { "id": "f-balustrade-end", "level": "first", "start": [0.0, 1.0], "end": [0.925, 1.0],
+      "leftWidth": 0.025, "rightWidth": 0.025, "height": 0.9, "construction": "open",
+      "material": { "material": "wood" },
+      "connections": [{ "at": "end", "to": "f-balustrade", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } }
   ],
   "openings": [
     { "id": "g-front-door", "wall": "g-w1", "kind": "door", "anchor": "start", "position": 2.5,

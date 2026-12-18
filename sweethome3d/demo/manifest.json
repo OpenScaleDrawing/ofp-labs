@@ -7,14 +7,14 @@
     },
     {
       "file": "examples/02-open-plan-flat.json",
-      "sha256": "a92b78465b25fe267b4a57d6d54efe1510146ffc8448a3b1fa475ac9a953a2be"
+      "sha256": "8435ca2f7bbcfa16b40351ecfc138fa6ed1fe4a5950a4b69422b95ddb8688b50"
     },
     {
       "file": "examples/03-two-level-house.json",
-      "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe"
+      "sha256": "57850398384c6449a9307ee187cb34c1d23557a12d012881cf11a7ace52d3aea"
     }
   ],
-  "openFloorPlanCommit": "6aa008d401b65e46f095a3ac4199ffdceef32211",
+  "openFloorPlanCommit": "3926ec80d669bcca6c58cf85aa697c2566f03022",
   "rendererCommit": "195b11a12bb744055806a8e9fb75ac5ad849a475",
   "node": "v22.22.2",
   "ajv": {
@@ -30,7 +30,7 @@
       "svg": "from-ofp/01-single-room.svg",
       "fromSh3dSvg": "from-ofp/01-single-room.from-sh3d.svg",
       "readBackValidated": true,
-      "openedInApp": false
+      "openedInApp": true
     },
     {
       "example": "02-open-plan-flat",
@@ -39,12 +39,12 @@
       "svg": "from-ofp/02-open-plan-flat.svg",
       "fromSh3dSvg": "from-ofp/02-open-plan-flat.from-sh3d.svg",
       "readBackValidated": true,
-      "openedInApp": false
+      "openedInApp": true
     },
     {
       "example": "03-two-level-house",
       "sh3d": "from-ofp/03-two-level-house.sh3d",
-      "sh3dSha256": "106b70af67b1135d742758626c7b5bffff6a806b073e6e30bb1961a9d17370ef",
+      "sh3dSha256": "b4356c641be8766610d41f2444531af9200933dfdbe75a377692af398e81ff09",
       "svg": "from-ofp/03-two-level-house.svg",
       "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
       "readBackValidated": true,

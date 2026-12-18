@@ -6,7 +6,7 @@
 `03-two-level-house.json` and `04-basic-shed-base.json` are copies, unchanged,
 of the examples of the OpenFloorPlan specification
 (<https://github.com/OpenScaleDrawing/OpenFloorPlan>, `examples/`, commit
-`6aa008d`). Copyright 2026 Lexi Creative Ltd. Licensed under
+`3926ec8`). Copyright 2026 Lexi Creative Ltd. Licensed under
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
 (CC BY 4.0).
 

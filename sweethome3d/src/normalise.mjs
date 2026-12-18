@@ -64,6 +64,8 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     out.walls[id(w.id)] = { level: lvl(w.level), start: c.start, end: c.end, thickness: c.thickness, height: wallHeight(w, levels), leftColor: w.leftFinish?.color, rightColor: w.rightFinish?.color }
     for (const j of w.connections || []) {
       if (!j.toEnd || !walls.has(j.to)) continue
+      // an open wall is written as a railing piece, which joins nothing
+      if (w.construction === 'open' || walls.get(j.to).construction === 'open') continue
       const pair = [`${id(w.id)}:${j.at}`, `${id(j.to)}:${j.toEnd}`].sort().join(' ')
       out.corners[pair] = { joined: true }
     }

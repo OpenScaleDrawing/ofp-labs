@@ -15,7 +15,7 @@ set to open on the other side, lined walls, U stairs, and doors and windows in
 no wall. They are kept outside this repository; the tests that read them skip
 without them. The three `from-ofp` files were then opened in OpenCalque
 (2026-12-18), made from OpenFloorPlan's examples at `6aa008d`. Examples 02 and
-03 have changed since, so only 01 is checked as it stands: the "Outreach files"
+03 have changed since; 03 has been opened again as it stands, 02 not yet: the "Outreach files"
 table and the results below it say what was seen.
 
 ## Running it
@@ -171,7 +171,7 @@ OpenCalque, by whom and when.
 | `from-ofp/02-open-plan-flat.losses.txt` | what that conversion lost | — |
 | `from-ofp/02-open-plan-flat.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/02-open-plan-flat.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | not yet |
+| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | yes, Diarmid, 2026-12-18 |
 | `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
 | `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
@@ -179,8 +179,8 @@ OpenCalque, by whom and when.
 | `opened.json` | which files have been opened in OpenCalque | — |
 
 **Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`. 02 and
-03 were opened as made from OpenFloorPlan `6aa008d`, and need opening again:
-at `3926ec8` example 02's kitchen units are 0.87 m high, not 0.9, and example 03
+03 were first opened as made from OpenFloorPlan `6aa008d`; 03 has been opened
+again as it stands, and looks right; 02 needs opening again: at `3926ec8` example 02's kitchen units are 0.87 m high, not 0.9, and example 03
 guards the stairwell's low end with a second balustrade.
 
 - 01: as the SVG: walls, door, window, and the door opening to the same side.

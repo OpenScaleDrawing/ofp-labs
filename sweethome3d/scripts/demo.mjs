@@ -34,7 +34,8 @@ import { run as consistency } from './consistency.mjs'
 // bytes no longer counts as opened.
 const OPENED_IN_APP = {
   '01-single-room': 'e68e66ed8e7c4a1df4644acdecd50da746b1d3c868fde824d04ee866bd960c9a', // at f3f5e8d, 2026-12-18
-  '02-open-plan-flat': '47b2d2790c04c585f1edc8f8151e178eb36a37d35ceec7c58f9696ee348e750a' // at f3f5e8d, 2026-12-18
+  '02-open-plan-flat': '47b2d2790c04c585f1edc8f8151e178eb36a37d35ceec7c58f9696ee348e750a', // at f3f5e8d, 2026-12-18
+  '03-two-level-house': 'b4356c641be8766610d41f2444531af9200933dfdbe75a377692af398e81ff09' // at cb251cb, 2026-12-18
 }
 
 const DEMO = /^0[1-3]-/

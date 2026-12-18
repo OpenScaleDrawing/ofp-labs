@@ -3,6 +3,7 @@ item rug-1: no height, written 1.0 cm
 not written: wall reference line side (written centred): w1, w2, w3, w4
 not written: wall leftFinish.material: w4
 not written: separators (they bound rooms only): sep-1
+not written: item height above a worktop's underside (trimmed to it): cab-1 (under worktop-1), sink-1 (under worktop-1)
 not written: item vendor and catalogId of other vendors: fridge-1
 not written: item host (resolved position written): radiator-1
 not written: worktop outline (written as its bounding box; comes back as an item): worktop-1

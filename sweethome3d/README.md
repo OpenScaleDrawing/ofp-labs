@@ -67,31 +67,43 @@ ignored.
 
 ## Opened in Sweet Home 3D
 
-| File | Opened | Looks right |
+Diarmid opened the files in the Sweet Home 3D desktop app on 2026-12-18.
+The demo files have changed since, so "Looks right" is not yet confirmed for
+the files as they are now.
+
+| File | Opened (earlier version, 2026-12-18) | Looks right |
 |---|---|---|
-| `test/fixtures/sh3d/ofp-test-1.sh3d` | not yet | not yet |
-| `demo/from-ofp/01-single-room.sh3d` | not yet | not yet |
-| `demo/from-ofp/02-open-plan-flat.sh3d` | not yet | not yet |
-| `demo/from-ofp/03-two-level-house.sh3d` | not yet | not yet |
-| `demo/from-ofp/04-basic-shed-base.sh3d` | not yet | not yet |
+| `test/fixtures/sh3d/ofp-test-1.sh3d` | no warnings; its door and window are the fixture's own box model, so they are blocks | not yet |
+| `demo/from-ofp/01-single-room.sh3d` | corners close | not yet |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | good; the worktop's top flickered, and windows were grey (both changed since) | not yet |
+| `demo/from-ofp/03-two-level-house.sh3d` | 3D and stair good; the plan was empty, and the door's head flickered (both changed since) | not yet |
+| `demo/from-ofp/04-basic-shed-base.sh3d` | 2D drawing good; nothing in 3D, as expected, since it has only drawing elements | not yet |
 
-Unverified until someone looks:
+Seen in the app:
 
-- Whether Sweet Home 3D opens a `.sh3d` holding only `Home.xml` and models:
-  no serialised `Home` entry, no `ContentDigests`, no icons.
-- **The generated models' orientation.** They are drawn x = width, y = up,
-  z = depth, front towards +z; whether Sweet Home 3D maps a model's axes that
-  way is an assumption. If it is wrong, doors, windows and stairs lie on
-  their sides in 3D. A door, a window and the stair in
-  `03-two-level-house.sh3d` show it.
-- Which side doors open to. The reader and writer share one reading of
-  Sweet Home 3D's sashes, so `consistency` passes even if that reading is
-  reversed.
-- Corners. Walls are written as centre lines, and the ends of each joined
-  pair are moved to where the two centre lines cross, so they meet as in
-  Sweet Home 3D's own files and the faces land on OFP's corners. The join is
-  written on both walls. That Sweet Home 3D then closes the corner is
-  expected, not yet seen.
+- A `.sh3d` holding only `Home.xml` and models opens with no warnings.
+- Corners close.
+- The stair looks right in 3D, and doors and windows stand upright, so the
+  models' axes hold (x width, y up, z depth, front towards +z).
+- Which side doors open to: the reader's reading of Sweet Home 3D's sashes
+  matches the app's own plan of one of its demo homes for both of its
+  swinging doors. The writer uses the same reading.
+
+Changed since, and not yet seen:
+
+- A file with levels now names its lowest level as the selected one. With
+  none selected, Sweet Home 3D's plan shows nothing (every one of its own
+  demo homes with levels names one).
+- Door and window frames reach 1 cm past their hole on each side and stand
+  1 cm proud of each wall face, so no frame face shares a plane with a reveal
+  or a wall face.
+- Window panes are glass: the pane's group is named
+  `sweethome3d_window_pane`, which Sweet Home 3D draws half transparent, and
+  its material in `ofp-labs.mtl` has a dissolve below 1. Whether the
+  material library, a separate entry beside the model, is kept when Sweet
+  Home 3D saves the file again is not known; the pane's name does not depend
+  on it.
+- A unit under a worktop stops at the worktop's underside.
 
 ## What is lost
 
@@ -107,7 +119,7 @@ Absent OFP values take the spec's defaults before anything is written.
 | openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; a generated model; a name that gives the kind and operation back | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; `glazed`, `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction`, finish materials; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
 | rooms | a named room: the outline (`derived.polygon`, else found from the walls), name position, floor colour | `use`, floor material; a room whose outline cannot be found is not written |
 | areas | an unnamed room | `name`, holes, floor material |
-| items | a box piece: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed), `catalogId` of Sweet Home 3D's own catalogue | `type` (except through the name), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
+| items | a box piece: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed), `catalogId` of Sweet Home 3D's own catalogue | the part of an item above a worktop's underside, where the worktop lies over it; `type` (except through the name), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
 | worktops | a box piece over the outline's bounding box, its top at the worktop's elevation | the outline; it comes back as an item |
 | stairs | one piece over the footprint, as high as the rise to the `to` level, with a stepped model for one straight run (else a box) and the linked floor opening's bounding box as its cut-out | segments, risers, landings, `treadFinish`; it comes back as an item and a floor opening |
 | floor openings | the linked stair's cut-out | a floor opening with no stair; an outline other than its bounding box in the stair's frame |

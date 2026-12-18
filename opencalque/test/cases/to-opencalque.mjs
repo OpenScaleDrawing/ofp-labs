@@ -164,4 +164,16 @@ export default [
       ok(lists.losses.some((x) => /^s: a staircase of flight, landing, flight, landing, flight: drawn as 3 straight flight/.test(x)), lists.losses.join('\n'))
     },
   },
+  {
+    // Example 03's stairwell is guarded on two sides by open walls that meet at a
+    // corner. OpenCalque has no open wall: each becomes a solid one, reported, and
+    // the corner comes back as a connection.
+    name: "example 03: both balustrades become walls, each reported, and come back joined",
+    async run() {
+      const { lists, back } = await convert('03-two-level-house')
+      for (const id of ['f-balustrade', 'f-balustrade-end']) ok(lists.losses.some((l) => l.startsWith(`${id}: an open wall`)), `${id} reported\n${lists.losses.join('\n')}`)
+      const joins = back.walls.flatMap((w) => (w.connections ?? []).map((c) => [w.id, c.at, c.to, c.toEnd ?? 'T']))
+      ok(joins.some(([a, , b, end]) => end !== 'T' && [a, b].sort().join() === 'f-balustrade,f-balustrade-end'), `a corner between the two: ${JSON.stringify(joins)}`)
+    },
+  },
 ]

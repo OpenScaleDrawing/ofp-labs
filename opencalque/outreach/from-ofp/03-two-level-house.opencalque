@@ -264,11 +264,29 @@
       "height": 900,
       "material": "material_1"
     },
+    "f-balustrade-end": {
+      "id": "f-balustrade-end",
+      "type": "wall",
+      "parent": "first",
+      "order": "a5",
+      "layer": "layer_1",
+      "thickness": 50,
+      "a": {
+        "x": 0,
+        "y": -1000
+      },
+      "b": {
+        "x": 925,
+        "y": -1000
+      },
+      "height": 900,
+      "material": "material_1"
+    },
     "f-landing": {
       "id": "f-landing",
       "type": "room",
       "parent": "first",
-      "order": "a5",
+      "order": "a6",
       "layer": "layer_2",
       "name": "Landing",
       "x": 3000,
@@ -278,7 +296,7 @@
       "id": "f-window",
       "type": "parametric",
       "parent": "first",
-      "order": "a6",
+      "order": "a7",
       "layer": "layer_1",
       "kind": "arch.window",
       "props": {
@@ -295,7 +313,7 @@
       "id": "f-stairwell",
       "type": "parametric",
       "parent": "first",
-      "order": "a7",
+      "order": "a8",
       "layer": "layer_1",
       "kind": "arch.slabopening",
       "props": {

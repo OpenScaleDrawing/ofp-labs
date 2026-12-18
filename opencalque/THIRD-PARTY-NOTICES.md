@@ -179,7 +179,7 @@ express Statement of Purpose.
 ## Open Floor Plan examples (CC BY 4.0)
 
 The files in `outreach/from-ofp/` are converted from, or drawn from, the
-examples in github.com/OpenScaleDrawing/OpenFloorPlan at commit `6aa008d`
+examples in github.com/OpenScaleDrawing/OpenFloorPlan at commit `3926ec8`
 (`examples/01-single-room.json` to `examples/04-basic-shed-base.json`).
 Those examples are copyright 2026 Lexi Creative Ltd and licensed under
 Creative Commons Attribution 4.0 International

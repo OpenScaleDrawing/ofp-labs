@@ -8,13 +8,21 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-// The spec is pinned to OpenFloorPlan commit 6aa008d, the one the SVG renderer
-// uses. A checkout is recognised by its schema's SHA-256, taken with line
-// endings made LF, so a Windows checkout or a copy that is not a git checkout
-// is recognised too.
-export const SPEC_COMMIT = '6aa008d'
+// The spec is pinned to OpenFloorPlan commit 3926ec8. Its schema and checks are
+// byte for byte those of 6aa008d, the commit the SVG renderer pins; only two
+// examples differ. A checkout is recognised by the SHA-256 of its schema and of
+// each example, taken with line endings made LF, so a Windows checkout or a copy
+// that is not a git checkout is recognised too. The examples are pinned because
+// the outreach files are made from them.
+export const SPEC_COMMIT = '3926ec8'
 export const SPEC_SCHEMA = 'schema/openfloorplan-0.0.1.schema.json'
 export const SPEC_SCHEMA_SHA256 = '21ce409336909c65821feef2dc6aff56253a263ee2565986d45129ed43d3d682'
+export const SPEC_EXAMPLES_SHA256 = {
+  '01-single-room.json': '123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553',
+  '02-open-plan-flat.json': '8435ca2f7bbcfa16b40351ecfc138fa6ed1fe4a5950a4b69422b95ddb8688b50',
+  '03-two-level-house.json': '57850398384c6449a9307ee187cb34c1d23557a12d012881cf11a7ace52d3aea',
+  '04-basic-shed-base.json': '668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145',
+}
 
 export class SpecError extends Error {}
 
@@ -32,6 +40,16 @@ export async function openSpec(dir) {
   }
   const hash = sha256(lfBytes(schemaBytes))
   if (hash !== SPEC_SCHEMA_SHA256) throw new SpecError(`${root} is not OpenFloorPlan at ${SPEC_COMMIT}: its schema's SHA-256 is ${hash}, expected ${SPEC_SCHEMA_SHA256}`)
+  for (const [name, expected] of Object.entries(SPEC_EXAMPLES_SHA256)) {
+    let bytes
+    try {
+      bytes = readFileSync(join(root, 'examples', name))
+    } catch (e) {
+      throw new SpecError(`${root} is not OpenFloorPlan at ${SPEC_COMMIT}: cannot read examples/${name} (${e.code ?? e.message})`)
+    }
+    const got = sha256(lfBytes(bytes))
+    if (got !== expected) throw new SpecError(`${root} is not OpenFloorPlan at ${SPEC_COMMIT}: examples/${name} has SHA-256 ${got}, expected ${expected}`)
+  }
   let checks, Ajv2020
   try {
     checks = await import(pathToFileURL(join(root, 'scripts', 'checks.mjs')).href)

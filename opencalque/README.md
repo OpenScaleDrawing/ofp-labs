@@ -14,8 +14,9 @@ stores levels, curved walls, walls drawn by a face, a wall's own height, doors
 set to open on the other side, lined walls, U stairs, and doors and windows in
 no wall. They are kept outside this repository; the tests that read them skip
 without them. The three `from-ofp` files were then opened in OpenCalque
-(2026-12-18): the "Outreach files" table and the results below it say what was
-seen.
+(2026-12-18), made from OpenFloorPlan's examples at `6aa008d`. Examples 02 and
+03 have changed since, so only 01 is checked as it stands: the "Outreach files"
+table and the results below it say what was seen.
 
 ## Running it
 
@@ -23,17 +24,17 @@ Plain Node.js ES modules, no build step and no dependencies of their own.
 You need:
 
 - Node.js 22.18 or later.
-- **An OpenFloorPlan checkout at commit `6aa008d`**, with its dependencies
+- **An OpenFloorPlan checkout at commit `3926ec8`**, with its dependencies
   installed. The converter runs OFP's own checks from it, and borrows its Ajv
   to check OpenCalque output against OpenCalque's schema:
 
   ```
   git clone https://github.com/OpenScaleDrawing/OpenFloorPlan
-  cd OpenFloorPlan && git checkout 6aa008d && npm ci
+  cd OpenFloorPlan && git checkout 3926ec8 && npm ci
   ```
 
   Pass its folder as `--spec <dir>`, or set `OFP_SPEC`. The checkout is
-  recognised by the SHA-256 of its schema; any other version is refused.
+  recognised by the SHA-256 of its schema and examples; any other version is refused.
 - **For the SVGs only:** OFP's SVG renderer (`--renderer <main.js>`, or
   `OFP_RENDERER`). It is not public yet, so without it the SVGs cannot be
   regenerated; `outreach --check` still checks them against what they draw.
@@ -166,18 +167,21 @@ OpenCalque, by whom and when.
 | `from-ofp/01-single-room.losses.txt` | what that conversion lost | — |
 | `from-ofp/01-single-room.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/01-single-room.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | not yet |
 | `from-ofp/02-open-plan-flat.losses.txt` | what that conversion lost | — |
 | `from-ofp/02-open-plan-flat.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/02-open-plan-flat.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | not yet |
 | `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
 | `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
 | `renders.json` | each SVG's source, its hash and the renderer's commit | — |
 | `opened.json` | which files have been opened in OpenCalque | — |
 
-**Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`:
+**Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`. 02 and
+03 were opened as made from OpenFloorPlan `6aa008d`, and need opening again:
+at `3926ec8` example 02's kitchen units are 0.87 m high, not 0.9, and example 03
+guards the stairwell's low end with a second balustrade.
 
 - 01: as the SVG: walls, door, window, and the door opening to the same side.
 - 02: as the SVG, but the names of the rug and the coffee table are written over
@@ -186,7 +190,9 @@ OpenCalque, by whom and when.
   conversion.
 - 03: as the SVG, except the balustrade beside the stairwell on the first floor
   is drawn as a thin solid wall. OpenCalque has no railing or open wall, so it
-  is written as a wall, and its `.losses.txt` says so.
+  is written as a wall, and its `.losses.txt` says so. Example 03 now has a
+  second balustrade, across the stairwell's low end and joined to the first;
+  it converts the same way, also reported.
 
 OpenCalque's own examples, compared with the SVGs drawn from our OFP files:
 wall corners were drawn square, because the converter wrote no wall

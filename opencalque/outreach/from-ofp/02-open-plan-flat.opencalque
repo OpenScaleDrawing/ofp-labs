@@ -238,7 +238,7 @@
       "props": {
         "width": 600,
         "depth": 600,
-        "height": 900
+        "height": 870
       },
       "x": 0,
       "y": -700,
@@ -255,7 +255,7 @@
         "top": "Sink",
         "width": 600,
         "depth": 600,
-        "height": 900
+        "height": 870
       },
       "x": 0,
       "y": -1300,

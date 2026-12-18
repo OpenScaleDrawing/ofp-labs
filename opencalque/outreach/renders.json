@@ -34,7 +34,7 @@
   {
     "svg": "from-ofp/01-single-room.ofp.svg",
     "svgSha256": "0364974be0a89b1f9e47f81a5fb1d2c0cc134e873034e01c3c7a5b90e02fa4bf",
-    "drawn": "OpenFloorPlan 6aa008d: examples/01-single-room.json",
+    "drawn": "OpenFloorPlan 3926ec8: examples/01-single-room.json",
     "sha256": "123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": false
@@ -42,16 +42,16 @@
   {
     "svg": "from-ofp/02-open-plan-flat.ofp.svg",
     "svgSha256": "052852352b390773fe0b2fc422cabfe4c8f84da8a9a95bb765964899caf71835",
-    "drawn": "OpenFloorPlan 6aa008d: examples/02-open-plan-flat.json",
-    "sha256": "a92b78465b25fe267b4a57d6d54efe1510146ffc8448a3b1fa475ac9a953a2be",
+    "drawn": "OpenFloorPlan 3926ec8: examples/02-open-plan-flat.json",
+    "sha256": "8435ca2f7bbcfa16b40351ecfc138fa6ed1fe4a5950a4b69422b95ddb8688b50",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-ofp/03-two-level-house.ofp.svg",
-    "svgSha256": "87505ee1c9078dc3d71204cde9f89cd0a0002667224e569dd1bcc1bade60464c",
-    "drawn": "OpenFloorPlan 6aa008d: examples/03-two-level-house.json",
-    "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe",
+    "svgSha256": "e376eee99dd7f0da6279977cd894319bcb94b1c42e2e4d686cac31454c859e44",
+    "drawn": "OpenFloorPlan 3926ec8: examples/03-two-level-house.json",
+    "sha256": "57850398384c6449a9307ee187cb34c1d23557a12d012881cf11a7ace52d3aea",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": false
   }

@@ -37,7 +37,7 @@ const TYPE = [
   [/desk/i, 'desk'], [/round table|square table|rectangular table|dining ?table|kitchen table|\btable\b/i, 'diningTable'],
   [/sink/i, 'kitchenSink'], [/washbasin|basin|lavabo/i, 'basin'], [/bath(tub)?\b|bathtub/i, 'bath'], [/shower/i, 'shower'],
   [/toilet|wc\b/i, 'toilet'], [/dishwasher/i, 'dishwasher'], [/washing|washer/i, 'washingMachine'], [/dryer/i, 'tumbleDryer'],
-  [/fridge|refrigerator/i, 'fridge'], [/oven/i, 'oven'], [/cooktop|hob|cooker|stove/i, 'stovetop'], [/hood/i, 'extractorHood'],
+  [/fridge|refrigerator/i, 'fridge'], [/oven/i, 'oven'], [/cooktop|hob/i, 'stovetop'], [/cooker|stove/i, 'rangeCooker'], [/hood/i, 'extractorHood'],
   [/upper cabinet|wall cabinet/i, 'wallCabinet'], [/cabinet|kitchen/i, 'kitchenCabinet'], [/radiator/i, 'radiator'],
   [/tv|television/i, 'tv'], [/piano/i, 'uprightPiano'], [/plant|flower/i, 'plant'], [/tree/i, 'tree'], [/rug|carpet/i, 'rug'],
   [/mirror/i, 'mirror'], [/picture|frame|painting/i, 'picture'], [/lamp/i, 'floorLamp'], [/sideboard|buffet/i, 'sideboard']

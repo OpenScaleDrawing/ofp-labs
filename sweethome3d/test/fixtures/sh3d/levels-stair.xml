@@ -1,0 +1,30 @@
+<?xml version='1.0'?>
+<home version='7400' name='levels-stair.sh3d' wallHeight='250.0'>
+  <property name='Author' value='ofp-labs test file, hand-written'/>
+  <level id='lvl0' name='Ground' elevation='0.0' floorThickness='12.0' height='250.0' elevationIndex='0'/>
+  <level id='lvl1' name='Upper' elevation='262.0' floorThickness='12.0' height='240.0' elevationIndex='0'/>
+  <pieceOfFurniture id='stair1' level='lvl0' name='Staircase' catalogId='test#staircase' x='60.0' y='200.0' width='90.0' depth='300.0' height='262.0' model='box.obj' staircaseCutOutShape='M0,0 v1 h1 v-1 z'/>
+  <doorOrWindow id='win1' level='lvl1' name='Window' x='300.0' y='400.0' angle='3.1415927' elevation='90.0' width='100.0' depth='20.0' height='120.0' model='box.obj' wallThickness='1.0' wallDistance='0.0' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true'>
+    <sash xAxis='0.0' yAxis='1.0' width='1.0' startAngle='0.0' endAngle='-1.5707964'/>
+  </doorOrWindow>
+  <wall id='g1' level='lvl0' wallAtStart='g4' wallAtEnd='g2' xStart='0.0' yStart='0.0' xEnd='500.0' yEnd='0.0' height='250.0' thickness='20.0'/>
+  <wall id='g2' level='lvl0' wallAtStart='g1' wallAtEnd='g3' xStart='500.0' yStart='0.0' xEnd='500.0' yEnd='400.0' height='250.0' heightAtEnd='180.0' thickness='20.0'/>
+  <wall id='g3' level='lvl0' wallAtStart='g2' wallAtEnd='g4' xStart='500.0' yStart='400.0' xEnd='0.0' yEnd='400.0' height='250.0' thickness='20.0'/>
+  <wall id='g4' level='lvl0' wallAtStart='g3' wallAtEnd='g1' xStart='0.0' yStart='400.0' xEnd='0.0' yEnd='0.0' height='250.0' thickness='20.0'/>
+  <wall id='u1' level='lvl1' wallAtStart='u4' wallAtEnd='u2' xStart='0.0' yStart='0.0' xEnd='500.0' yEnd='0.0' height='240.0' thickness='20.0'/>
+  <wall id='u2' level='lvl1' wallAtStart='u1' wallAtEnd='u3' xStart='500.0' yStart='0.0' xEnd='500.0' yEnd='400.0' height='240.0' thickness='20.0'/>
+  <wall id='u3' level='lvl1' wallAtStart='u2' wallAtEnd='u4' xStart='500.0' yStart='400.0' xEnd='0.0' yEnd='400.0' height='240.0' thickness='20.0'/>
+  <wall id='u4' level='lvl1' wallAtStart='u3' wallAtEnd='u1' xStart='0.0' yStart='400.0' xEnd='0.0' yEnd='0.0' height='240.0' thickness='20.0'/>
+  <room id='r-hall' level='lvl0' name='Hall' floorColor='FFB08A5E'>
+    <point x='10.0' y='10.0'/>
+    <point x='490.0' y='10.0'/>
+    <point x='490.0' y='390.0'/>
+    <point x='10.0' y='390.0'/>
+  </room>
+  <room id='r-landing' level='lvl1' name='Landing' nameXOffset='60.0' nameYOffset='20.0'>
+    <point x='10.0' y='10.0'/>
+    <point x='490.0' y='10.0'/>
+    <point x='490.0' y='390.0'/>
+    <point x='10.0' y='390.0'/>
+  </room>
+</home>

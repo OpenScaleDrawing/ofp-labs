@@ -1,0 +1,54 @@
+{
+  "note": "Written by npm run demo. Sweet Home 3D files made from the OpenFloorPlan examples (CC BY 4.0, see NOTICE.md), and SVGs of them. Input hashes are of the files with LF line endings.",
+  "inputs": [
+    {
+      "file": "examples/01-single-room.json",
+      "sha256": "123462e089080a763f1d07f545f285691648b45a2dcefaada171df5d1fff9553"
+    },
+    {
+      "file": "examples/02-open-plan-flat.json",
+      "sha256": "8435ca2f7bbcfa16b40351ecfc138fa6ed1fe4a5950a4b69422b95ddb8688b50"
+    },
+    {
+      "file": "examples/03-two-level-house.json",
+      "sha256": "57850398384c6449a9307ee187cb34c1d23557a12d012881cf11a7ace52d3aea"
+    }
+  ],
+  "openFloorPlanCommit": "3926ec80d669bcca6c58cf85aa697c2566f03022",
+  "rendererCommit": "195b11a12bb744055806a8e9fb75ac5ad849a475",
+  "node": "v22.22.2",
+  "ajv": {
+    "version": "8.20.0",
+    "location": "OFP_SPEC_DIR/node_modules/ajv"
+  },
+  "consistency": "12 of 12 fixture pairs agree",
+  "outputs": [
+    {
+      "example": "01-single-room",
+      "sh3d": "from-ofp/01-single-room.sh3d",
+      "sh3dSha256": "e68e66ed8e7c4a1df4644acdecd50da746b1d3c868fde824d04ee866bd960c9a",
+      "svg": "from-ofp/01-single-room.svg",
+      "fromSh3dSvg": "from-ofp/01-single-room.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": true
+    },
+    {
+      "example": "02-open-plan-flat",
+      "sh3d": "from-ofp/02-open-plan-flat.sh3d",
+      "sh3dSha256": "47b2d2790c04c585f1edc8f8151e178eb36a37d35ceec7c58f9696ee348e750a",
+      "svg": "from-ofp/02-open-plan-flat.svg",
+      "fromSh3dSvg": "from-ofp/02-open-plan-flat.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": true
+    },
+    {
+      "example": "03-two-level-house",
+      "sh3d": "from-ofp/03-two-level-house.sh3d",
+      "sh3dSha256": "b4356c641be8766610d41f2444531af9200933dfdbe75a377692af398e81ff09",
+      "svg": "from-ofp/03-two-level-house.svg",
+      "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
+      "readBackValidated": true,
+      "openedInApp": false
+    }
+  ]
+}

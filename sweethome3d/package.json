@@ -1,0 +1,18 @@
+{
+  "name": "ofp-labs-sweethome3d",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Proof-of-concept converters between Sweet Home 3D files and Open Floor Plan (OFP).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node test/run.mjs",
+    "validate": "node scripts/validate.mjs",
+    "demo": "node scripts/demo.mjs",
+    "local:demo-homes": "node scripts/local-demo-homes.mjs",
+    "catalogue:check": "node scripts/catalogue-check.mjs"
+  }
+}

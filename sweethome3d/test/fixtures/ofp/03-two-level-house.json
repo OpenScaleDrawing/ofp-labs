@@ -1,0 +1,70 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "Two-level house fragment",
+    "description": "A 5.0 m by 4.0 m hall on the ground floor and a landing above, joined by a straight stair along the west wall. Coordinates on each level are measured from that level's origin; the first floor is laid out beside the ground floor on the sheet. Each wall stores the levels whose plans show it as derived.levels, a hint for simple readers.",
+    "generator": { "tool": "hand-written example" }
+  },
+  "displayUnits": "ftIn",
+  "levels": [
+    { "id": "ground", "name": "Ground floor", "elevation": 0, "height": 2.4 },
+    { "id": "first", "name": "First floor", "elevation": 2.65, "height": 2.3, "offset": [7, 0] }
+  ],
+  "walls": [
+    { "id": "g-w1", "level": "ground", "start": [0, 0], "end": [5, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "g-w2", "toEnd": "start" }],
+      "derived": { "levels": ["ground"] } },
+    { "id": "g-w2", "level": "ground", "start": [5, 0], "end": [5, 4], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "g-w3", "toEnd": "start" }],
+      "derived": { "levels": ["ground"] } },
+    { "id": "g-w3", "level": "ground", "start": [5, 4], "end": [0, 4], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "g-w4", "toEnd": "start" }],
+      "derived": { "levels": ["ground"] } },
+    { "id": "g-w4", "level": "ground", "start": [0, 4], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "g-w1", "toEnd": "start" }],
+      "derived": { "levels": ["ground"] } },
+    { "id": "f-w1", "level": "first", "start": [0, 0], "end": [5, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "f-w2", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } },
+    { "id": "f-w2", "level": "first", "start": [5, 0], "end": [5, 4], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "f-w3", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } },
+    { "id": "f-w3", "level": "first", "start": [5, 4], "end": [0, 4], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "f-w4", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } },
+    { "id": "f-w4", "level": "first", "start": [0, 4], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.3,
+      "connections": [{ "at": "end", "to": "f-w1", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } },
+    { "id": "f-balustrade", "level": "first", "start": [0.925, 1.0], "end": [0.925, 3.45],
+      "leftWidth": 0.025, "rightWidth": 0.025, "height": 0.9, "construction": "open",
+      "material": { "material": "wood" }, "derived": { "levels": ["first"] } },
+    { "id": "f-balustrade-end", "level": "first", "start": [0.0, 1.0], "end": [0.925, 1.0],
+      "leftWidth": 0.025, "rightWidth": 0.025, "height": 0.9, "construction": "open",
+      "material": { "material": "wood" },
+      "connections": [{ "at": "end", "to": "f-balustrade", "toEnd": "start" }],
+      "derived": { "levels": ["first"] } }
+  ],
+  "openings": [
+    { "id": "g-front-door", "wall": "g-w1", "kind": "door", "anchor": "start", "position": 2.5,
+      "width": 1.0, "height": 2.1, "operation": "swing", "glazed": true,
+      "hingeEnd": "end", "swingSide": "left",
+      "finish": { "material": "wood", "color": "#3b4a5a" } },
+    { "id": "g-arch", "wall": "g-w2", "kind": "doorway", "anchor": "start", "position": 2.0,
+      "width": 1.0, "height": 2.3, "shape": "arched", "archRise": 0.5 },
+    { "id": "f-window", "wall": "f-w3", "kind": "window", "anchor": "start", "position": 2.5,
+      "width": 1.0, "sillHeight": 0.9, "height": 1.1, "operation": "verticalSliding" }
+  ],
+  "rooms": [
+    { "id": "g-hall", "level": "ground", "name": "Hall", "use": "hall", "point": [2.5, 2] },
+    { "id": "f-landing", "level": "first", "name": "Landing", "use": "landing", "point": [3, 2] }
+  ],
+  "stairs": [
+    { "id": "stair-1", "from": "ground", "to": "first", "start": [0.45, 0.2], "direction": 0,
+      "width": 0.9, "segments": [{ "type": "flight", "risers": 14, "length": 3.25 }],
+      "finish": { "material": "wood", "color": "#ffffff" }, "treadFinish": { "material": "carpet", "color": "#6b6f73" } }
+  ],
+  "floorOpenings": [
+    { "id": "f-stairwell", "level": "first", "stair": "stair-1",
+      "polygon": { "outer": [[0, 1.0], [0.9, 1.0], [0.9, 3.45], [0, 3.45]] } }
+  ]
+}

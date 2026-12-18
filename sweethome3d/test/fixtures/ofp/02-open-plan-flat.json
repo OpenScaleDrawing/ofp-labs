@@ -1,0 +1,82 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "Open-plan flat",
+    "description": "A 6.0 m by 4.0 m flat. An invisible separator divides the kitchen from the living room. Furniture carries a Furniture tag, as a DXF layer would import; the new radiator is hosted on the east wall. Views show the flat with and without that furniture, and without appliances, selected by item category rather than by tag.",
+    "generator": { "tool": "hand-written example" },
+    "northAngle": 15
+  },
+  "displayUnits": "cm",
+  "views": [
+    { "id": "view-all", "name": "Everything",
+      "rules": [{ "elementType": "walls", "lock": "viewer" }] },
+    { "id": "view-empty", "name": "Empty flat",
+      "rules": [{ "tag": "Furniture", "visible": false }] },
+    { "id": "view-no-appliances", "name": "No appliances",
+      "rules": [{ "itemCategory": "appliance", "visible": false }] }
+  ],
+  "defaultView": "view-all",
+  "walls": [
+    { "id": "w1", "start": [0, 0], "end": [6, 0], "leftWidth": 0, "rightWidth": 0.25,
+      "leftFinish": { "color": "#f2efe8" },
+      "connections": [{ "at": "end", "to": "w2", "toEnd": "start" }] },
+    { "id": "w2", "start": [6, 0], "end": [6, 4], "leftWidth": 0, "rightWidth": 0.25,
+      "leftFinish": { "color": "#f2efe8" },
+      "connections": [{ "at": "end", "to": "w3", "toEnd": "start" }] },
+    { "id": "w3", "start": [6, 4], "end": [0, 4], "leftWidth": 0, "rightWidth": 0.25,
+      "leftFinish": { "color": "#f2efe8" },
+      "connections": [{ "at": "end", "to": "w4", "toEnd": "start" }] },
+    { "id": "w4", "start": [0, 4], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.25,
+      "leftFinish": { "material": "tile", "color": "#dfe6e9" },
+      "connections": [{ "at": "end", "to": "w1", "toEnd": "start" }] }
+  ],
+  "separators": [
+    { "id": "sep-1", "start": [2.6, 0], "end": [2.6, 4],
+      "connections": [{ "at": "start", "to": "w1" }, { "at": "end", "to": "w3" }] }
+  ],
+  "openings": [
+    { "id": "door-entry", "wall": "w1", "kind": "door", "anchor": "end", "position": 1.0,
+      "width": 0.9, "operation": "swing", "hingeEnd": "end", "swingSide": "left" },
+    { "id": "window-living", "wall": "w3", "kind": "window", "anchor": "start", "position": 1.6,
+      "width": 1.8, "sillHeight": 0.6, "height": 1.5, "operation": "fixed" },
+    { "id": "window-kitchen", "wall": "w4", "kind": "window", "anchor": "start", "position": 2.0,
+      "width": 1.0, "operation": "topHung" }
+  ],
+  "rooms": [
+    { "id": "room-kitchen", "name": "Kitchen", "use": "kitchen", "point": [1.6, 0.8],
+      "floorFinish": { "material": "tile" },
+      "derived": { "area": 10.4 } },
+    { "id": "room-living", "name": "Living room", "use": "living", "point": [3.6, 0.8],
+      "floorFinish": { "material": "wood", "color": "#b08a5e" },
+      "derived": { "area": 13.6 } }
+  ],
+  "worktops": [
+    { "id": "worktop-1", "tags": ["Furniture"],
+      "polygon": { "outer": [[0, 0.7], [0.6, 0.7], [0.6, 1.9], [0, 1.9]] },
+      "finish": { "material": "wood", "color": "#c49a6c" } }
+  ],
+  "items": [
+    { "id": "cab-1", "type": "kitchenCabinet", "tags": ["Furniture"],
+      "position": [0.3, 1.0], "width": 0.6, "depth": 0.6, "height": 0.87, "rotation": 270 },
+    { "id": "sink-1", "type": "kitchenSink", "tags": ["Furniture"],
+      "position": [0.3, 1.6], "width": 0.6, "depth": 0.6, "height": 0.87, "rotation": 270 },
+    { "id": "fridge-1", "type": "fridgeFreezer", "tags": ["Furniture"],
+      "position": [0.325, 3.0], "width": 0.6, "depth": 0.65, "height": 1.8, "rotation": 270,
+      "vendor": "examplevendor", "catalogId": "FF-600-W" },
+    { "id": "table-1", "type": "diningTable", "name": "Dining table", "tags": ["Furniture"],
+      "position": [1.6, 2.2], "width": 1.2, "depth": 0.8, "height": 0.75 },
+    { "id": "sofa-1", "type": "sofa", "tags": ["Furniture"],
+      "position": [4.3, 3.5], "width": 2.0, "depth": 0.9, "height": 0.85 },
+    { "id": "rug-1", "type": "rug", "tags": ["Furniture"],
+      "position": [4.3, 2.2], "width": 2.0, "depth": 1.4 },
+    { "id": "ctable-1", "type": "coffeeTable", "tags": ["Furniture"],
+      "position": [4.3, 2.2], "width": 1.0, "depth": 0.5, "height": 0.45 },
+    { "id": "radiator-1", "type": "radiator", "width": 1.0, "depth": 0.1, "height": 0.6,
+      "elevation": 0.15, "tags": ["status:new"],
+      "host": { "wall": "w2", "anchor": "start", "position": 2.0, "face": "left", "distance": 0.05 },
+      "derived": { "position": [5.9, 2.0], "rotation": 90 } }
+  ],
+  "labels": [
+    { "id": "label-open-plan", "text": "Open plan", "size": 0.2, "position": [2.6, -0.6] }
+  ]
+}

@@ -1,0 +1,21 @@
+03-two-level-house.json
+not written: level offset (sheet placement; coordinates stay level-local): first
+not written: wall reference line side (written centred): g-w1, g-w2, g-w3, g-w4, f-w1, f-w2, f-w3, f-w4
+not written: wall material: f-balustrade, f-balustrade-end
+not written: open wall connections (a railing piece joins nothing): f-balustrade-end
+not written: opening glazed: g-front-door
+not written: opening finish.material: g-front-door
+not written: stair segments, risers and landings (comes back as an item and a floor opening): stair-1
+not written: stair treadFinish: stair-1
+not written: room use (the name is kept): g-hall, f-landing
+not written: metadata.description: file
+not written: displayUnits: file
+
+read back from 03-two-level-house.sh3d: valid OFP
+
+renderer, drawing the example (03-two-level-house.svg):
+  nothing to report
+
+renderer, drawing the OFP read back from the .sh3d (03-two-level-house.from-sh3d.svg):
+  not drawn: item symbols are not drawn by this version: 1 item(s) drawn as labelled rectangles
+  layout: the levels' plans overlap where their offsets put them, so they were laid out in a row, lowest first, 1 m apart; sheet elements stay in drawing coordinates

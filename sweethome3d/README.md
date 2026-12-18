@@ -1,0 +1,185 @@
+# Sweet Home 3D and OFP: proof of concept
+
+Converters between [Sweet Home 3D](https://www.sweethome3d.com/) files and
+[Open Floor Plan](https://github.com/OpenScaleDrawing/OpenFloorPlan) (OFP)
+0.0.1, both ways. **A proof of concept, unsupported.** Plain Node.js modules,
+no build step, no dependencies.
+
+**The `.sh3d` the writer makes is not a zip.** It is a bare `Home.xml` whose
+pieces each name a piece of Sweet Home 3D's default furniture catalogue, by
+catalogue id and by the path of its model inside the app. Finding no zip,
+Sweet Home 3D takes every model from its catalogue, as it does for its own
+demo homes, so the file carries no model and shows the catalogue's furniture,
+doors and windows. Diarmid saw this work in the app on 2026-12-18, in the
+three demo files and in files written from Gridsnap templates (below).
+
+**Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). All
+three demo files, written with catalogue pieces, opened and looked good, with
+two remarks: example 03's balustrade was a solid wall (now the catalogue's
+railing, not yet seen), and doors show closed in 3D (the catalogue's door is
+closed, and the app has no setting to open doors; left as it is). Apart from
+that, the writer is checked only against the reader (`consistency`), so the
+two could agree and both be wrong.
+
+## Commands
+
+Node 22.18 or later. Run from this folder.
+
+```
+node bin/sh3d-to-ofp.mjs <in.sh3d | Home.xml> [-o out.ofp.json]
+node bin/ofp-to-sh3d.mjs <in.ofp.json> [-o out.sh3d]
+npm test
+npm run validate -- <file or folder>...
+node scripts/consistency.mjs [--ofp <dir>]... [--sh3d <dir>]...
+npm run demo [-- --no-render]
+npm run local:demo-homes
+npm run catalogue:check
+```
+
+Each converter writes its output and, beside it, `<name>.notes.txt`: what was
+approximated or left out. Each exits 0 when it wrote, 2 when it could not
+run.
+
+| Command | Needs | From a clean clone, nothing set |
+|---|---|---|
+| `npm test` | nothing | runs and must pass: converters, zip, catalogue pieces, item types, room outlines, consistency over `test/fixtures/`, and the guards below. It does not validate against the OFP schema |
+| `npm run validate` | `OFP_SPEC_DIR`: an OpenFloorPlan checkout with its `node_modules` | exits 2, "did not run" |
+| `node scripts/consistency.mjs` | nothing | runs over `test/fixtures/`; exits 1 on any difference, 2 if an input folder is missing or empty |
+| `npm run demo` | `OFP_SPEC_DIR`, and `OFP_RENDERER` unless `--no-render` | exits 2 naming what is missing |
+| `npm run catalogue:check` | `SH3D_CATALOGUE`: `lib/Furniture.jar` of a Sweet Home 3D install (or its `DefaultFurnitureCatalog.properties`), read in place | exits 3, "SKIPPED", when it is not set, 2 when it cannot be read; 1 if any piece the writer names is missing or has another model path; otherwise 0, and lists the catalogue's pieces that the type rules leave as `other` |
+| `npm run local:demo-homes` | `SH3D_SAMPLES_DIR` (a folder holding Sweet Home 3D's nine demo homes as `Home.xml` files), `OFP_SPEC_DIR`; `OFP_RENDERER` optional | exits 3, "SKIPPED", when the homes are not there; 0 only when all nine converted, validated and agreed |
+
+Every check here has three outcomes: pass (0), fail (1), and did not run (2,
+or 3 for the skipped demo homes). Anything but 0 is a failure.
+
+`OFP_RENDERER` is the command-line entry (`dist/cli/main.js`) of the OFP SVG
+renderer in `ofp-converters`, which is private for now: the committed SVGs
+can be regenerated only with access to it. `demo/manifest.json` records the
+renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
+
+## What is in this folder
+
+- `bin/`: the two converters.
+- `src/`: `sh3d-to-ofp.mjs` and `ofp-to-sh3d.mjs` (the conversions),
+  `ofp.mjs` (an OFP document read with the spec's defaults applied),
+  `room-outline.mjs`, `normalise.mjs` (world geometry, for comparisons),
+  `catalogue.mjs` (the catalogue pieces the writer names: ids and paths
+  only), `zip.mjs`, `xml.mjs`, `geometry.mjs`.
+- `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
+  `local-demo-homes.mjs`, `catalogue-check.mjs`.
+- `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
+  OFP's four examples (see `NOTICE.md`) and small cases; `test/fixtures/sh3d/`
+  holds hand-written Sweet Home 3D files.
+- `demo/from-ofp/`: OFP's examples 01–03 converted to `.sh3d`, with notes, drawn
+  before (`<example>.svg`) and after (`<example>.from-sh3d.svg`) a trip
+  through `.sh3d`.
+
+Example 04 (`04-basic-shed-base`) is **test only** (Diarmid, 2026-12-18): it
+has no walls or rooms, so Sweet Home 3D shows nothing of it in 3D. `npm test`
+still converts it, which keeps the drawing layer (shapes, dimensions, labels,
+the compass) covered. It has no demo output.
+
+**Sweet Home 3D's demo homes are not in this repository**, and nor is
+anything converted from them. `npm run local:demo-homes` converts them on
+your machine into `local/demo-homes/`, which git ignores. `npm test` fails if
+a tracked file carries a marker of the demo homes, or if `local/` is not
+ignored.
+
+## Opened in Sweet Home 3D
+
+Every check below is by Diarmid on 2026-12-18, in Sweet Home 3D 7.6.1 (the
+free SourceForge download). A file with "not opened" in the last column has
+changed since he looked.
+
+| File | Opened, on which version | Result | As it is now |
+|---|---|---|---|
+| `test/fixtures/sh3d/ofp-test-1.sh3d` (hand-written zip, input to the reader) | this version | opens with no warnings; its door and window are the fixture's own box model, so they draw as blocks | opened (unchanged since) |
+| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting), then `f3f5e8d` (catalogue pieces) | opens; the four corners close; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`) |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now"; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`: OpenFloorPlan `3926ec8` changed the example's notes only) |
+| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D. Changed since: the balustrade is now the catalogue's railing (`4ffb740`), and OpenFloorPlan `3926ec8` added a second length of it across the stairwell's low end | not opened |
+
+Since `cdc0863`, `2b9ec17` changed our generated windows to built-in glass
+materials (never opened), and `f3f5e8d` superseded it: the writer names Sweet
+Home 3D's own catalogue pieces (doors, windows, stair, furniture) in a `.sh3d`
+that is a bare `Home.xml`, and writes no models. Diarmid opened the three demo
+files at `f3f5e8d`.
+
+Catalogue pieces by reference were also seen in two test files written from
+Gridsnap templates, outside this repository. Both opened with the catalogue's furniture, doors and windows in
+3D. A cooker then stood on the floor at hob height; that is since fixed (a
+cooker is a `rangeCooker`).
+
+Settled by these checks:
+
+- Corners close when joined walls' ends meet where their centre lines cross.
+- With levels, the file must name a selected level, or the plan is empty.
+- Which side doors open to: our reader's reading of Sweet Home 3D's sashes
+  matches the app's own plan of one of its demo homes for both of its
+  swinging doors. The writer uses the same reading.
+- Example 04 (drawing only) shows nothing in 3D, as expected. It is now test
+  only (above).
+
+## What is lost
+
+### OFP → Sweet Home 3D
+
+Absent OFP values take the spec's defaults before anything is written.
+
+| OFP | Written as | Lost or approximated |
+|---|---|---|
+| levels | `level`; floor thickness = the gap to the level below's top (12 cm for the lowest) | `cutHeight`, `footprint`, `offset` (coordinates stay level-local) |
+| walls | the centre line, its joined ends moved to where the centre lines cross; thickness, height, side colours; corner joins on both walls | which side the reference line was on (comes back centred); a nearly parallel corner (within about 2°), or one whose crossing is beyond 10 thicknesses, keeps its ends apart; `material`, finish materials; `construction: "open"` (written solid); T-junctions; joins to separators; a third wall at one end |
+| separators | nothing (they bound rooms) | the separator |
+| openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; the catalogue's door, door frame, garage door or window for the kind, operation and leaves; a name that gives the kind and operation back | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; `glazed`, `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction`, finish materials; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
+| rooms | a named room: the outline (`derived.polygon`, else found from the walls), name position, floor colour | `use`, floor material; a room whose outline cannot be found is not written |
+| areas | an unnamed room | `name`, holes, floor material |
+| items | the default catalogue's piece for the item's type (`src/catalogue.mjs`; the catalogue's plain box for a type with none), stretched to the item: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed). An item read from the default catalogue goes back as that same piece | the part of an item above a worktop's underside, where the worktop lies over it; `type` (except through the name), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
+| worktops | the catalogue's plain box over the outline's bounding box, its top at the worktop's elevation | the outline; it comes back as an item |
+| stairs | one piece over the footprint, as high as the rise to the `to` level, as the catalogue's straight staircase for one straight run (else its plain box) and the linked floor opening's bounding box as its cut-out | segments, risers, landings, `treadFinish`; it comes back as an item and a floor opening |
+| floor openings | the linked stair's cut-out | a floor opening with no stair; an outline other than its bounding box in the stair's frame |
+| shapes | `polyline` (ellipses and curves flattened, polygons closed), stroke, width, dash | fills, names, holes, curves, dash patterns Sweet Home 3D does not name |
+| labels | `label` at Sweet Home 3D's last-line baseline, estimated from nominal font metrics | `attachment` (the resolved position is written) |
+| dimensions | `dimensionLine`, offset negated | `of` (written free at its ends) |
+| compasses, `northAngle` | the compass (an invisible one when there is only `northAngle`) | compasses after the first, their level and symbol; an absent `northAngle` is written as 0 |
+| views, images, scale bars, tags, element styles, `displayUnits`, most metadata, `confidence`, other extensions | nothing | all |
+
+### Sweet Home 3D → OFP
+
+Whatever OFP has no place for is kept per element in
+`extensions.sweethome3d`, but these are approximated or dropped:
+
+- round walls become chains of straight walls (OFP 0.0.1 has no curved
+  walls); a door or window on one may overhang its chain segment;
+- a sloped wall is written at its higher height;
+- models, textures, icons, per-part materials, cameras, lights' sources, the
+  3D environment, print settings and background images are not read;
+- furniture groups are flattened, each piece tagged with the group's name;
+- a stair is an item (its form is only in its model) plus a floor opening on
+  the level directly above, for cut-outs made of straight lines;
+- a door with no sash and no telling name has no operation;
+- a named room becomes an OFP room with its outline as `derived.polygon`, an
+  unnamed one an area; a room outline that touches itself (which OFP does not
+  allow) is dropped, leaving the room to be outlined from its walls;
+- item types and room uses come from English keywords in names, then in
+  eTeks's catalogue ids (newer ids are random letters, and are not used);
+  lights other than lamps (pendant, ceiling and wall lights, spotlights) have
+  no OFP 0.0.1 type and become `other`; table, desk and night lamps become
+  `floorLamp`, the only light OFP has;
+- a label's centre is estimated from nominal font metrics;
+- arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
+  and longitude (which Sweet Home 3D fills from the time zone) are not
+  written.
+
+## Tests and checks
+
+`npm test` covers each converter on the fixtures, the zip reader and writer,
+the catalogue pieces, the item type rules, room outlines, the attributes the writer writes (our
+own list of the DTD's required attributes), `consistency` over every
+fixture, and two guards: no tracked file carries a marker of Sweet Home 3D's
+demo homes (inside `.sh3d` files too), and `local/` is ignored. A test also
+runs `consistency` with `OFP_SH3D_TEST_FLIP_SASH=1`, which makes the writer
+put every leaf on the wrong side, and requires it to fail.
+
+`consistency` reduces both files of each pair to world geometry with one
+normaliser (`src/normalise.mjs`) and compares them within 1 mm, 0.01° and 1%
+for areas. It leaves out only what the tables above say is lost.

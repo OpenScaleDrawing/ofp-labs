@@ -1,0 +1,21 @@
+<?xml version='1.0'?>
+<home version='7400' name='Single bedroom.sh3d' wallHeight='240.0'>
+  <property name='Author' value='A. Example'/>
+  <doorOrWindow id='door-1' name='Door' x='60.0' y='15.0' elevation='0.0' angle='0.0' width='92.0' depth='32.0' height='201.0' wallWidth='0.9782609' wallLeft='0.0108696' wallHeight='0.9950249' wallTop='0.0049751' catalogId='eTeks#door' icon='com/eteks/sweethome3d/io/resources/door.png' model='com/eteks/sweethome3d/io/resources/door.obj' wallThickness='0.9375' wallDistance='0.03125' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true' boundToWall='true'>
+    <sash xAxis='0.0108696' yAxis='0.03125' width='0.9782609' startAngle='0.0' endAngle='1.5707963'/>
+  </doorOrWindow>
+  <doorOrWindow id='window-1' name='Window' x='200.0' y='-315.0' elevation='89.0' angle='3.1415927' width='122.0' depth='32.0' height='122.0' wallWidth='0.9836066' wallLeft='0.0081967' wallHeight='0.9836066' wallTop='0.0081967' catalogId='eTeks#doubleWindow126x123' icon='com/eteks/sweethome3d/io/resources/doubleWindow126x123.png' model='com/eteks/sweethome3d/io/resources/doubleWindow126x123.obj' wallThickness='0.9375' wallDistance='0.03125' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true' boundToWall='true'>
+    <sash xAxis='0.0081967' yAxis='0.03125' width='0.4918033' startAngle='0.0' endAngle='1.5707963'/>
+    <sash xAxis='0.9918033' yAxis='0.03125' width='0.4918033' startAngle='3.1415927' endAngle='1.5707963'/>
+  </doorOrWindow>
+  <wall id='w-south' wallAtStart='w-west' wallAtEnd='w-east' xStart='-15.0' yStart='15.0' xEnd='415.0' yEnd='15.0' height='240.0' thickness='30.0'/>
+  <wall id='w-east' wallAtStart='w-south' wallAtEnd='w-north' xStart='415.0' yStart='15.0' xEnd='415.0' yEnd='-315.0' height='240.0' thickness='30.0'/>
+  <wall id='w-north' wallAtStart='w-east' wallAtEnd='w-west' xStart='415.0' yStart='-315.0' xEnd='-15.0' yEnd='-315.0' height='240.0' thickness='30.0'/>
+  <wall id='w-west' wallAtStart='w-north' wallAtEnd='w-south' xStart='-15.0' yStart='-315.0' xEnd='-15.0' yEnd='15.0' height='240.0' thickness='30.0'/>
+  <room id='room-1' name='Bedroom' nameXOffset='0.0' nameYOffset='0.0' floorColor='FF9A8F80'>
+    <point x='0.0' y='0.0'/>
+    <point x='400.0' y='0.0'/>
+    <point x='400.0' y='-300.0'/>
+    <point x='0.0' y='-300.0'/>
+  </room>
+</home>

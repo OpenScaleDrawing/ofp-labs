@@ -1,0 +1,10 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": { "name": "A wall with no end, and an opening in a wall that does not exist" },
+  "walls": [
+    { "id": "w1", "start": [0, 0], "leftWidth": 0, "rightWidth": 0.2 }
+  ],
+  "openings": [
+    { "id": "door-1", "wall": "w-missing", "kind": "door", "position": 1, "width": 0.9 }
+  ]
+}

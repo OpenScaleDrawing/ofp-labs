@@ -1,0 +1,35 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {
+    "name": "Openings measured from either end",
+    "description": "A 5.0 m by 4.0 m room traced anticlockwise along its interior faces, with doors and windows measured from the start or the end of their walls, single, double and three-pane leaves, a sliding door and window, and an arched doorway.",
+    "generator": { "tool": "ofp-labs test file, hand-written" }
+  },
+  "walls": [
+    { "id": "w1", "start": [0, 0], "end": [5, 0], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w2", "toEnd": "start" }] },
+    { "id": "w2", "start": [5, 0], "end": [5, 4], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w3", "toEnd": "start" }] },
+    { "id": "w3", "start": [5, 4], "end": [0, 4], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w4", "toEnd": "start" }] },
+    { "id": "w4", "start": [0, 4], "end": [0, 0], "leftWidth": 0, "rightWidth": 0.2,
+      "connections": [{ "at": "end", "to": "w1", "toEnd": "start" }] }
+  ],
+  "openings": [
+    { "id": "door-end", "wall": "w1", "kind": "door", "anchor": "end", "position": 0.8, "width": 0.9,
+      "operation": "swing", "hingeEnd": "end", "swingSide": "right", "openAngle": 100 },
+    { "id": "door-pair", "wall": "w3", "kind": "door", "anchor": "start", "position": 2.5, "width": 1.6,
+      "operation": "swing", "leaves": 2, "hingeEnd": "start", "swingSide": "left", "finish": { "color": "#3b4a5a" } },
+    { "id": "door-slide", "wall": "w3", "kind": "door", "anchor": "end", "position": 1.0, "width": 1.0,
+      "operation": "sliding" },
+    { "id": "window-three", "wall": "w2", "kind": "window", "anchor": "end", "position": 1.5, "width": 1.8,
+      "height": 1.3, "sillHeight": 1.0, "operation": "sideHung", "leaves": 3, "hingeEnd": "end", "swingSide": "right" },
+    { "id": "window-slide", "wall": "w4", "kind": "window", "position": 2.0, "width": 1.2, "operation": "sliding" },
+    { "id": "arch", "wall": "w4", "kind": "doorway", "anchor": "end", "position": 0.8, "width": 0.9,
+      "height": 2.2, "shape": "arched", "archRise": 0.3 }
+  ],
+  "rooms": [
+    { "id": "room", "name": "Room", "point": [2.5, 2],
+      "derived": { "polygon": { "outer": [[0, 0], [5, 0], [5, 4], [0, 4]] } } }
+  ]
+}

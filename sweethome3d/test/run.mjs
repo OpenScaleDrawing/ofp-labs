@@ -4,7 +4,7 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -356,7 +356,7 @@ test('consistency: a missing or empty input folder did not run', () => {
 // git does not ignore, or, outside a git checkout, every file except local/.
 function publishedFiles () {
   const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'], { cwd: ROOT, encoding: 'utf8' })
-  if (r.status === 0) return { files: r.stdout.split('\0').filter(Boolean), how: 'git ls-files' }
+  if (r.status === 0) return { files: r.stdout.split('\0').filter(f => f && existsSync(join(ROOT, f))), how: 'git ls-files' }
   const files = []
   ;(function walk (dir) {
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -395,7 +395,8 @@ test('guard: local/ is ignored', () => {
 test('README: every demo output in the manifest has a row in the "Opened in Sweet Home 3D" table', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
   const manifest = JSON.parse(readFileSync(join(ROOT, 'demo/manifest.json'), 'utf8'))
-  assert(manifest.outputs.length === 4, `manifest lists ${manifest.outputs.length} outputs`)
+  assert(manifest.outputs.length === 3, `manifest lists ${manifest.outputs.length} outputs`)
+  assert(!manifest.outputs.some(o => o.example.startsWith('04-')) && !existsSync(join(ROOT, 'demo/from-ofp/04-basic-shed-base.sh3d')) && !readme.includes('demo/from-ofp/04-'), 'example 04 is test only, not a demo')
   for (const o of manifest.outputs) {
     const row = readme.split('\n').find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
     assert(row, `no README row for demo/${o.sh3d}`)

@@ -12,10 +12,6 @@
     {
       "file": "examples/03-two-level-house.json",
       "sha256": "ffba16aa9c2cc1f78c9106ce1d2f2cff73cf6dfa1b6026e3a99a689d6990d4fe"
-    },
-    {
-      "file": "examples/04-basic-shed-base.json",
-      "sha256": "668ee5dbbdf275200d87efbb3ce6081abbad29092152d691a089ec8154975145"
     }
   ],
   "openFloorPlanCommit": "6aa008d401b65e46f095a3ac4199ffdceef32211",
@@ -51,15 +47,6 @@
       "sh3dSha256": "a76e51cecb87f7db657e9b462d20139da12f7edc85facbcd364935bf43408ab1",
       "svg": "from-ofp/03-two-level-house.svg",
       "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
-      "readBackValidated": true,
-      "openedInApp": false
-    },
-    {
-      "example": "04-basic-shed-base",
-      "sh3d": "from-ofp/04-basic-shed-base.sh3d",
-      "sh3dSha256": "21bf8c27b6c9ee0c42346178a4953067e7ed86fc37fad1e79c0f05f2a6988033",
-      "svg": "from-ofp/04-basic-shed-base.svg",
-      "fromSh3dSvg": "from-ofp/04-basic-shed-base.from-sh3d.svg",
       "readBackValidated": true,
       "openedInApp": false
     }

@@ -10,7 +10,7 @@ of the examples of the OpenFloorPlan specification
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
 (CC BY 4.0).
 
-Everything in `demo/from-ofp/` is made from those four examples: the `.sh3d`
+Everything in `demo/from-ofp/` is made from the first three of them: the `.sh3d`
 files are the examples converted to Sweet Home 3D by this proof of concept,
 the `.svg` files are drawings of the examples and of the files read back from
 the `.sh3d` files, and the `.notes.txt` files list what each conversion

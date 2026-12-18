@@ -55,9 +55,14 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
 - `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
   OFP's four examples (see `NOTICE.md`) and small cases; `test/fixtures/sh3d/`
   holds hand-written Sweet Home 3D files.
-- `demo/from-ofp/`: OFP's examples converted to `.sh3d`, with notes, drawn
+- `demo/from-ofp/`: OFP's examples 01–03 converted to `.sh3d`, with notes, drawn
   before (`<example>.svg`) and after (`<example>.from-sh3d.svg`) a trip
   through `.sh3d`.
+
+Example 04 (`04-basic-shed-base`) is **test only** (Diarmid, 2026-12-18): it
+has no walls or rooms, so Sweet Home 3D shows nothing of it in 3D. `npm test`
+still converts it, which keeps the drawing layer (shapes, dimensions, labels,
+the compass) covered. It has no demo output.
 
 **Sweet Home 3D's demo homes are not in this repository**, and nor is
 anything converted from them. `npm run local:demo-homes` converts them on
@@ -77,7 +82,6 @@ the files as they are now.
 | `demo/from-ofp/01-single-room.sh3d` | corners close | not yet |
 | `demo/from-ofp/02-open-plan-flat.sh3d` | good; the worktop's top flickered, and windows were grey (both changed since) | not yet |
 | `demo/from-ofp/03-two-level-house.sh3d` | 3D and stair good; the plan was empty, and the door's head flickered (both changed since) | not yet |
-| `demo/from-ofp/04-basic-shed-base.sh3d` | 2D drawing good; nothing in 3D, as expected, since it has only drawing elements | not yet |
 
 Seen in the app:
 

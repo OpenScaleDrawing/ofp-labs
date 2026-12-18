@@ -1,5 +1,5 @@
 // Regenerates the public demo output in demo/from-ofp/ from OFP's own
-// examples:
+// examples 01-03 (04, drawing only, is a test fixture, not a demo):
 //
 //   1. each example in $OFP_SPEC_DIR/examples (which must equal the copies in
 //      test/fixtures/ofp/) -> <example>.sh3d, with <example>.notes.txt;
@@ -29,6 +29,7 @@ import { convertFile as sh3dToOfp } from '../bin/sh3d-to-ofp.mjs'
 import { loadChecks, checkFiles, DidNotRun } from './validate.mjs'
 import { run as consistency } from './consistency.mjs'
 
+const DEMO = /^0[1-3]-/
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(ROOT, 'demo', 'from-ofp')
 const SCRATCH = join(ROOT, 'local', 'demo')
@@ -54,9 +55,12 @@ async function main (args) {
   const checks = await loadChecks(specDir)
 
   const exDir = join(specDir, 'examples')
-  const names = existsSync(exDir) ? readdirSync(exDir).filter(n => /^0[1-4]-.*\.json$/.test(n)).sort() : []
-  if (names.length !== 4) throw new DidNotRun(`expected examples 01-04 in ${exDir}, found ${names.length}`)
-  for (const n of names) {
+  const copies = existsSync(exDir) ? readdirSync(exDir).filter(n => /^0[1-4]-.*\.json$/.test(n)).sort() : []
+  if (copies.length !== 4) throw new DidNotRun(`expected examples 01-04 in ${exDir}, found ${copies.length}`)
+  // 04 has only drawing elements, so Sweet Home 3D shows nothing of it in
+  // 3D: it stays a test fixture and is not part of the demo
+  const names = copies.filter(n => DEMO.test(n))
+  for (const n of copies) {
     const fixture = join(ROOT, 'test', 'fixtures', 'ofp', n)
     if (!existsSync(fixture) || !isDeepStrictEqual(JSON.parse(readFileSync(join(exDir, n), 'utf8')), JSON.parse(readFileSync(fixture, 'utf8')))) {
       throw new DidNotRun(`${n} in OFP_SPEC_DIR differs from test/fixtures/ofp/${n}: update the copy (and the demo) together`)

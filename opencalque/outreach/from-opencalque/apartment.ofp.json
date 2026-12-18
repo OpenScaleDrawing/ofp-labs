@@ -30,7 +30,19 @@
         0
       ],
       "leftWidth": 0.125,
-      "rightWidth": 0.125
+      "rightWidth": 0.125,
+      "connections": [
+        {
+          "at": "end",
+          "to": "n_w70bnki52f",
+          "toEnd": "start"
+        },
+        {
+          "at": "start",
+          "to": "n_s8qlyppiud",
+          "toEnd": "end"
+        }
+      ]
     },
     {
       "id": "n_w70bnki52f",
@@ -46,7 +58,14 @@
         -7
       ],
       "leftWidth": 0.125,
-      "rightWidth": 0.125
+      "rightWidth": 0.125,
+      "connections": [
+        {
+          "at": "end",
+          "to": "n_jdebitu3hl",
+          "toEnd": "start"
+        }
+      ]
     },
     {
       "id": "n_jdebitu3hl",
@@ -62,7 +81,14 @@
         -7
       ],
       "leftWidth": 0.125,
-      "rightWidth": 0.125
+      "rightWidth": 0.125,
+      "connections": [
+        {
+          "at": "end",
+          "to": "n_s8qlyppiud",
+          "toEnd": "start"
+        }
+      ]
     },
     {
       "id": "n_s8qlyppiud",
@@ -94,7 +120,17 @@
         -7
       ],
       "leftWidth": 0.05,
-      "rightWidth": 0.05
+      "rightWidth": 0.05,
+      "connections": [
+        {
+          "at": "start",
+          "to": "n_vkb2y3zw0a"
+        },
+        {
+          "at": "end",
+          "to": "n_jdebitu3hl"
+        }
+      ]
     },
     {
       "id": "n_1nynt44e4o",
@@ -110,7 +146,17 @@
         -3.8
       ],
       "leftWidth": 0.05,
-      "rightWidth": 0.05
+      "rightWidth": 0.05,
+      "connections": [
+        {
+          "at": "end",
+          "to": "n_w70bnki52f"
+        },
+        {
+          "at": "start",
+          "to": "n_b0qpdq0pm0"
+        }
+      ]
     },
     {
       "id": "n_w2nyvgfbjl",
@@ -126,7 +172,17 @@
         -7
       ],
       "leftWidth": 0.05,
-      "rightWidth": 0.05
+      "rightWidth": 0.05,
+      "connections": [
+        {
+          "at": "end",
+          "to": "n_jdebitu3hl"
+        },
+        {
+          "at": "start",
+          "to": "n_1nynt44e4o"
+        }
+      ]
     }
   ],
   "separators": [

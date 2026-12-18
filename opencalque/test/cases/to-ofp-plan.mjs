@@ -130,4 +130,25 @@ export default [
       equal([w2.leftWidth, w2.rightWidth], [0.2, 0], 'justify right')
     },
   },
+  {
+    // OFP joins only walls a connection names (spec section 14.5); OpenCalque
+    // joins every pair of meeting ends, and an end on another wall's side.
+    name: 'walls that meet are connected: corners where ends meet, T where an end meets a side',
+    run() {
+      const { ofp } = toOfp(sample('studio'))
+      const joins = ofp.walls.flatMap((w) => (w.connections ?? []).map((c) => [w.id, c.at, c.to, c.toEnd ?? 'T']))
+      equal(joins.sort(), [
+        ['n_5ksn9ca0bo', 'end', 'n_8dc2rae34u', 'start'],
+        ['n_5ksn9ca0bo', 'start', 'n_hxp0is7vcx', 'end'],
+        ['n_8dc2rae34u', 'end', 'n_9oup8lac4p', 'start'],
+        ['n_9oup8lac4p', 'end', 'n_hxp0is7vcx', 'start'],
+        ['n_x1ugiz22rm', 'end', 'n_9oup8lac4p', 'T'],
+        ['n_x1ugiz22rm', 'start', 'n_5ksn9ca0bo', 'T'],
+      ].sort(), 'studio connections')
+      const doc = clone(sample('studio'))
+      doc.nodes.n_5ksn9ca0bo.joins = { b: 'free' }
+      const free = toOfp(doc).ofp.walls.flatMap((w) => (w.connections ?? []).map((c) => `${w.id} ${c.at} ${c.to}`))
+      ok(!free.includes('n_5ksn9ca0bo end n_8dc2rae34u'), 'an end OpenCalque marks free is not joined')
+    },
+  },
 ]

@@ -1,33 +1,33 @@
 [
   {
     "svg": "from-opencalque/apartment.svg",
-    "svgSha256": "12aa59ef6ee6c4ff1614f96e7e522ed79b17a8005ed6196ad71703e976faad56",
+    "svgSha256": "55d072cdede3ffbff3b6472449c2469bcc9bdabcfce338b09a82b974ba1b36ce",
     "drawn": "from-opencalque/apartment.ofp.json",
-    "sha256": "21db182a930e3e7c6f356fd30625871a5bfc96e6c0457d3327c968717cb2bc1a",
+    "sha256": "e54f21812f7873fe3bc345499a0b449b90b4370e8ccd8a52601738f2811a2496",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-opencalque/house.svg",
-    "svgSha256": "5c48bb255876c50494972211d579fbb2d2d8029ca50762277992942438cbe800",
+    "svgSha256": "be61860113d5f77b0c8e5e7b7b0d258ae8359f0d7c28d0a63542926e117b533c",
     "drawn": "from-opencalque/house.ofp.json",
-    "sha256": "3a6e5381f5e933e77b72f7a6ecf220438adda98c699fa7e89e16d53cd55e87ec",
+    "sha256": "19caee4f984820bc75b516e70845c67dac38969922cdd647fc5d841368ffb6e7",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-opencalque/office.svg",
-    "svgSha256": "5c616286b16b3d08271ddc96d03b87c0f82561f4180affe99a900e7ccb6551da",
+    "svgSha256": "ff63d652c2cc47a6068616a8bcce040abc0afe2758c83ad4f48f5880063b3da3",
     "drawn": "from-opencalque/office.ofp.json",
-    "sha256": "d406515b98e3b9ebac8640ae0d1cecd5bfebfadb939dba8d13d8a06db0263e01",
+    "sha256": "e50866bd8997c5873ae29526687c9fc07b033f2c08fa3ceead26b3a3def1d09b",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },
   {
     "svg": "from-opencalque/studio.svg",
-    "svgSha256": "3bdfbde7a7bb5f936f3ebe90f27ba7aed511f765bc0196cf0f756f926507b5a0",
+    "svgSha256": "459ec0134784780eb1b88c37adc61cb2c3b750e87cbe7b2073fe20f8d902d42c",
     "drawn": "from-opencalque/studio.ofp.json",
-    "sha256": "df7c8bef78ac620ef3f160a5b082a8bee2c762305fa6e5a311266eb12a12c66e",
+    "sha256": "a556e84f08f1c23bcb98f69735c36356db0249699b110499d8ede9e0c239542c",
     "renderer": "195b11a12bb744055806a8e9fb75ac5ad849a475",
     "reported": true
   },

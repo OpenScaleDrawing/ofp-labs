@@ -13,8 +13,9 @@ OpenCalque by a maintainer were used as inputs, to settle how OpenCalque
 stores levels, curved walls, walls drawn by a face, a wall's own height, doors
 set to open on the other side, lined walls, U stairs, and doors and windows in
 no wall. They are kept outside this repository; the tests that read them skip
-without them. **None of the converter's outputs has been opened in OpenCalque
-yet**: the "Outreach files" table says so file by file.
+without them. The three `from-ofp` files were then opened in OpenCalque
+(2026-12-18): the "Outreach files" table and the results below it say what was
+seen.
 
 ## Running it
 
@@ -161,20 +162,40 @@ OpenCalque, by whom and when.
 | `from-opencalque/studio.losses.txt` | what that conversion lost | — |
 | `from-opencalque/studio.svg` | that OFP file, drawn | — |
 | `from-opencalque/studio.render.txt` | what the renderer reported | — |
-| `from-ofp/01-single-room.opencalque` | OFP example 01, as OpenCalque | not yet |
+| `from-ofp/01-single-room.opencalque` | OFP example 01, as OpenCalque | yes, Diarmid, 2026-12-18 |
 | `from-ofp/01-single-room.losses.txt` | what that conversion lost | — |
 | `from-ofp/01-single-room.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/01-single-room.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | not yet |
+| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | yes, Diarmid, 2026-12-18 |
 | `from-ofp/02-open-plan-flat.losses.txt` | what that conversion lost | — |
 | `from-ofp/02-open-plan-flat.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/02-open-plan-flat.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | not yet |
+| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | yes, Diarmid, 2026-12-18 |
 | `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
 | `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
 | `renders.json` | each SVG's source, its hash and the renderer's commit | — |
 | `opened.json` | which files have been opened in OpenCalque | — |
+
+**Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`:
+
+- 01: as the SVG: walls, door, window, and the door opening to the same side.
+- 02: as the SVG, but the names of the rug and the coffee table are written over
+  each other. In OFP example 02 both stand at the same centre, the table on the
+  rug, and OFP's renderer overlaps their names the same way: a faithful
+  conversion.
+- 03: as the SVG, except the balustrade beside the stairwell on the first floor
+  is drawn as a thin solid wall. OpenCalque has no railing or open wall, so it
+  is written as a wall, and its `.losses.txt` says so.
+
+OpenCalque's own examples, compared with the SVGs drawn from our OFP files:
+wall corners were drawn square, because the converter wrote no wall
+connections and an OFP reader joins only the walls a connection names; it now
+writes them, and the SVGs are mitred. Room areas are not shown: OpenCalque
+works them out and stores none, and OFP's renderer shows a room's name only.
+The title block of a printed sheet (apartment, house, office) is left out and
+reported: OFP has no title blocks yet. Furniture is drawn as labelled boxes
+until the renderer has item symbols.
 
 **What the renderer reported**, for the SVGs where it reported anything:
 

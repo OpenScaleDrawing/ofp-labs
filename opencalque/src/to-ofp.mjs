@@ -29,6 +29,8 @@ class Converter {
     this.metadata = {}
     this.fallbackIds = 0
     this.unhosted = []
+    // Each OFP wall's ends, and whether OpenCalque would join them (`joins: free` says not).
+    this.wallEnds = new Map()
   }
 
   lose(id, what) {
@@ -51,6 +53,7 @@ class Converter {
     const plans = this.levels(page)
     for (const plan of plans) for (const node of leavesOf(doc, plan.root.id)) this.node(node, plan)
     this.wallsLaidAgainst(plans)
+    this.connections()
 
     const ofp = { openfloorplan: '0.0.1', metadata: { ...this.metadata, generator: { tool: 'ofp-labs opencalque converter (proof of concept)' } }, displayUnits: 'mm' }
     for (const [list, elements] of Object.entries(this.lists)) if (elements.length > 0) ofp[list] = elements
@@ -134,6 +137,53 @@ class Converter {
       if (finish) el.material = finish
       if (i === 0 && Object.keys(ext).length) el.extensions = { opencalque: ext }
       this.lists.walls.push(el)
+      this.wallEnds.set(el, { start: i === 0 && node.joins?.a === 'free', end: i === points.length - 2 && node.joins?.b === 'free' })
+    }
+  }
+
+  // OpenCalque joins walls whose ends meet, and a wall ending on another's side,
+  // without storing it. OFP joins only what a connection states (spec section
+  // 14.5: walls with none are drawn as if free), so each join is written: a
+  // corner where two ends meet, a T where an end lies on another wall's line.
+  // Walls laid against each other are not joined, nor an end OpenCalque marks free.
+  connections() {
+    const walls = this.lists.walls
+    const same = (p, q) => Math.abs(p[0] - q[0]) < 5e-5 && Math.abs(p[1] - q[1]) < 5e-5
+    const ends = (w) => [['start', w.start], ['end', w.end]].filter(([at]) => !this.wallEnds.get(w)?.[at])
+    const dir = (w) => {
+      const len = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1])
+      return [(w.end[0] - w.start[0]) / len, (w.end[1] - w.start[1]) / len, len]
+    }
+    const alongside = (p, q) => {
+      const [dx, dy, len] = dir(p)
+      const [ex, ey] = dir(q)
+      if (Math.abs(dx * ey - dy * ex) > 1e-3) return false
+      const t = (pt) => (pt[0] - p.start[0]) * dx + (pt[1] - p.start[1]) * dy
+      const [a, b] = [t(q.start), t(q.end)].sort((x, y) => x - y)
+      return Math.min(len, b) - Math.max(0, a) > 0.001
+    }
+    const connect = (w, c) => (w.connections ??= []).push(c)
+    for (let i = 0; i < walls.length; i++) {
+      for (let j = 0; j < walls.length; j++) {
+        const [p, q] = [walls[i], walls[j]]
+        if (i === j || p.level !== q.level || alongside(p, q)) continue
+        for (const [at, point] of ends(p)) {
+          const meets = ends(q).find(([, other]) => same(point, other))
+          if (meets && i < j) connect(p, { at, to: q.id, toEnd: meets[0] })
+          if (meets) continue
+          const [dx, dy, len] = dir(q)
+          const along = (point[0] - q.start[0]) * dx + (point[1] - q.start[1]) * dy
+          const off = Math.abs((point[0] - q.start[0]) * dy - (point[1] - q.start[1]) * dx)
+          if (off < 5e-4 && along > 1e-4 && along < len - 1e-4) connect(p, { at, to: q.id })
+        }
+      }
+    }
+    // Extension data last, after the core properties.
+    for (const w of walls) {
+      if (!w.connections || !w.extensions) continue
+      const { extensions } = w
+      delete w.extensions
+      w.extensions = extensions
     }
   }
 

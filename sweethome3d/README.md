@@ -85,24 +85,22 @@ Seen in the app:
 - Corners close.
 - The stair looks right in 3D, and doors and windows stand upright, so the
   models' axes hold (x width, y up, z depth, front towards +z).
+- A file with levels names its lowest level as the selected one, and the
+  plan then shows it (before, with none selected, the plan was empty).
 - Which side doors open to: the reader's reading of Sweet Home 3D's sashes
   matches the app's own plan of one of its demo homes for both of its
   swinging doors. The writer uses the same reading.
 
 Changed since, and not yet seen:
 
-- A file with levels now names its lowest level as the selected one. With
-  none selected, Sweet Home 3D's plan shows nothing (every one of its own
-  demo homes with levels names one).
 - Door and window frames reach 1 cm past their hole on each side and stand
   1 cm proud of each wall face, so no frame face shares a plane with a reveal
   or a wall face.
-- Window panes are glass: the pane's group is named
-  `sweethome3d_window_pane`, which Sweet Home 3D draws half transparent, and
-  its material in `ofp-labs.mtl` has a dissolve below 1. Whether the
-  material library, a separate entry beside the model, is kept when Sweet
-  Home 3D saves the file again is not known; the pane's name does not depend
-  on it.
+- Window panes are glass. Following Sweet Home 3D's own window models, the
+  pane is a part named `sweethome3d_window_pane` (which the app draws half
+  transparent) with the built-in material `flltgrey`, and frames use the
+  built-in `white`. No material file is written: one would not survive the
+  app saving the file again.
 - A unit under a worktop stops at the worktop's underside.
 
 ## What is lost

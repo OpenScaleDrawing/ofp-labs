@@ -55,6 +55,9 @@ it.
 
 Tests: `OFP_SPEC=<dir> node test/run.mjs`. It exits 0 when every case passes,
 1 when one fails, and 2 when any did not run or fewer ran than expected.
+A few cases check readings against a drawing made in OpenCalque that is kept
+outside this repository; without it (`OCOFP_DRAWN` names it) they are reported
+SKIPPED, with the reason, and do not fail the run.
 
 ## How it is built
 
@@ -87,7 +90,11 @@ Each output's `.losses.txt` lists what its own conversion dropped.
 
 - papers and title blocks, cameras, suns, elevations, schedules and other
   presentation nodes;
-- walls laid against each other, kept as separate walls;
+- curved walls, drawn as chains of straight walls along their arc;
+- doors and windows standing in no wall: OFP openings need one, so they are
+  kept only in the file's `opencalque` extension, and come back from it;
+- walls laid against each other, kept as separate walls: a door through them
+  cuts only its own wall;
 - layer order and visibility (each element keeps its layer as a `layer:` tag);
 - strokes in screen pixels, dashes, patterns;
 - the parts of a base unit other than the cabinet (its sink, hob or oven);

@@ -72,11 +72,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   // ---- models: generated once per kind used ----
   const modelEntries = new Map()
   const model = (name, make) => {
-    if (!modelEntries.has(name)) {
-      const obj = make()
-      modelEntries.set(name, obj)
-      if (obj.includes(`mtllib ${models.MATERIALS_ENTRY}`) && !modelEntries.has(models.MATERIALS_ENTRY)) modelEntries.set(models.MATERIALS_ENTRY, models.materials())
-    }
+    if (!modelEntries.has(name)) modelEntries.set(name, make())
     return name
   }
 

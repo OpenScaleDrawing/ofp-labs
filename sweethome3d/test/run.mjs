@@ -535,15 +535,15 @@ test('openings: every door and window frame reaches past its hole, so no frame f
   }
 })
 
-test('models: the window pane is glass Sweet Home 3D draws transparent, by name and by material', () => {
+test('models: the window pane is glass Sweet Home 3D draws transparent, named as its own panes are', () => {
   const obj = models.window()
   assert(new RegExp(`^g ${models.WINDOW_PANE}`, 'm').test(obj), 'no pane group named for Sweet Home 3D')
-  assert(/^mtllib ofp-labs\.mtl$/m.test(obj) && /^usemtl glass$/m.test(obj), 'pane has no glass material')
-  const glass = models.materials().split('newmtl ').find(b => b.startsWith('glass'))
-  const d = +/^d ([\d.]+)$/m.exec(glass)[1]
-  assert(d > 0 && d < 1, `glass dissolve ${d}`)
+  // as Sweet Home 3D's own windows: built-in material names, no material file
+  assert(!/^mtllib/m.test(obj), 'names a material file, which a re-save drops')
+  const afterPane = obj.slice(obj.indexOf(`g ${models.WINDOW_PANE}`))
+  assert(/^usemtl flltgrey$/m.test(afterPane), 'pane does not use the built-in flltgrey')
   const { entries } = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
-  assert(entries.some(e => e.name === 'ofp-labs.mtl'), 'no material library in the .sh3d')
+  assert(entries.every(e => !e.name.endsWith('.mtl')), 'a material file in the .sh3d')
   const leaf = parts(parseObj(models.door())).at(-1), frame = parts(parseObj(models.door()))[0]
   assert(leaf[0] > frame[3], 'the leaf touches the jamb')
 })

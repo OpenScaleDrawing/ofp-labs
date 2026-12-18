@@ -14,16 +14,18 @@ export class DidNotRun extends Error {}
 // failure, so a clean clone passes, and not a pass.
 export class Skipped extends Error {}
 
-// A drawing made in OpenCalque to settle readings its examples cannot. It is
-// kept out of this repository at its author's wish; OCOFP_DRAWN names it, and
-// otherwise it is looked for where the maintainers' workspace keeps it.
-export function drawnSample() {
-  const path = process.env.OCOFP_DRAWN ?? fileURLToPath(new URL('../../../../../claude/reference/opencalque/drawn/sample1.opencalque', import.meta.url))
+// Drawings made in OpenCalque to settle readings its examples cannot. They are
+// kept out of this repository at their author's wish; OCOFP_DRAWN names the
+// folder holding them, and otherwise they are looked for where the
+// maintainers' workspace keeps them.
+export function drawnSample(name = 'sample1') {
+  const dir = process.env.OCOFP_DRAWN ?? fileURLToPath(new URL('../../../../../claude/reference/opencalque/drawn/', import.meta.url))
+  const path = join(dir, `${name}.opencalque`)
   let text
   try {
     text = readFileSync(path, 'utf8')
   } catch {
-    throw new Skipped(`the drawn sample is not here (${path}); set OCOFP_DRAWN to run these cases`)
+    throw new Skipped(`the drawn sample is not here (${path}); set OCOFP_DRAWN to the folder holding it to run this case`)
   }
   return JSON.parse(text)
 }

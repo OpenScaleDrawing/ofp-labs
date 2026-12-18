@@ -56,7 +56,7 @@ it.
 Tests: `OFP_SPEC=<dir> node test/run.mjs`. It exits 0 when every case passes,
 1 when one fails, and 2 when any did not run or fewer ran than expected.
 A few cases check readings against a drawing made in OpenCalque that is kept
-outside this repository; without it (`OCOFP_DRAWN` names it) they are reported
+outside this repository; without it (`OCOFP_DRAWN` names the folder holding it) they are reported
 SKIPPED, with the reason, and do not fail the run.
 
 ## How it is built

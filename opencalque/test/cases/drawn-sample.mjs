@@ -93,4 +93,34 @@ export default [
       equal(stair.segments.filter((g) => g.type === 'flight').map((g) => g.risers), [9, 9], 'flights')
     },
   },
+  {
+    name: 'drawn sample: a window standing in no wall is kept in the extension and comes back',
+    run() {
+      const doc = drawnSample()
+      const { ofp, losses } = toOfp(doc)
+      ok((ofp.extensions.opencalque.unhosted ?? []).some((n) => n.id === 'n_87k7sbnlt2'), 'kept in the extension')
+      ok(losses.some((l) => l.startsWith('n_87k7sbnlt2: arch.window standing in no wall')), losses.join('\n'))
+      const back = assemble(toOpenCalque(ofp), 'doc_test').nodes.n_87k7sbnlt2
+      equal([back.kind, back.x, back.y, back.parent], ['arch.window', -1800, 3400, UPPER], 'back')
+    },
+  },
+  {
+    // Its box is 2600 × 1800 from its corner at (-2000, -2700) on screen.
+    name: 'drawn sample: the corner sofa is a sofa its box, centred',
+    run() {
+      const sofa = byId(convert().ofp.items, 'n_w0gzkso40t')
+      equal([sofa.type, sofa.width, sofa.depth, sofa.level], ['sofa', 2.6, 1.8, UPPER], 'the sofa')
+      nearPoint(sofa.position, [-0.7, 1.8], 1e-4, 'its centre')
+    },
+  },
+  {
+    name: 'drawn sample 1a: a wall of its own height keeps it both ways',
+    run() {
+      const { ofp } = toOfp(drawnSample('sample1a'))
+      const wall = byId(ofp.walls, 'n_2ep48xrhce')
+      equal(wall.height, 3, 'to OFP: 3 m')
+      equal(ofp.walls.filter((w) => w.height !== undefined).map((w) => w.id), ['n_2ep48xrhce'], 'no other wall has a height')
+      equal(assemble(toOpenCalque(ofp), 'doc_test').nodes.n_2ep48xrhce.height, 3000, 'back: 3000 mm')
+    },
+  },
 ]

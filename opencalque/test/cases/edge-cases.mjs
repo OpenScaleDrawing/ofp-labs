@@ -144,4 +144,16 @@ export default [
       equal(checkOpenCalque(back, await spec()).errors, [], 'back passes')
     },
   },
+  {
+    name: "a wall's own height carries both ways, and a wall with none gets none",
+    run() {
+      const doc = drawing({ kind: 'arch.door', props: { width: 900 } })
+      doc.nodes.w.height = 3000
+      doc.nodes.w2 = { id: 'w2', type: 'wall', parent: 'p', order: 'a2', layer: 'l', a: { x: 0, y: 2000 }, b: { x: 4000, y: 2000 }, thickness: 200 }
+      const { ofp } = toOfp(doc)
+      equal(ofp.walls.map((w) => [w.id, w.height]), [['w', 3], ['w2', undefined]], 'to OFP')
+      const back = written(ofp).doc
+      equal([back.nodes.w.height, back.nodes.w2.height], [3000, undefined], 'back')
+    },
+  },
 ]

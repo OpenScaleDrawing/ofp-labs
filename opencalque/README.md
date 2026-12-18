@@ -1,0 +1,221 @@
+# OpenCalque ↔ Open Floor Plan (proof of concept)
+
+A converter between [OpenCalque](https://github.com/laurent512/opencalque)
+drawings (`.opencalque`, format 18, release 2.23.0) and Open Floor Plan
+(OFP 0.0.1) files, both ways.
+
+**Status: proof of concept.** It converts OpenCalque's four example drawings
+and OFP's four examples, and checks what it writes. It is not a supported
+converter.
+
+**What has been checked in OpenCalque itself.** Two drawings made and saved in
+OpenCalque by a maintainer were used as inputs, to settle how OpenCalque
+stores levels, curved walls, walls drawn by a face, a wall's own height, doors
+set to open on the other side, lined walls, U stairs, and doors and windows in
+no wall. They are kept outside this repository; the tests that read them skip
+without them. The three `from-ofp` files were then opened in OpenCalque
+(2026-12-18), made from OpenFloorPlan's examples at `6aa008d`. Examples 02 and
+03 have changed since; 03 has been opened again as it stands, 02 not yet: the "Outreach files"
+table and the results below it say what was seen.
+
+## Running it
+
+Plain Node.js ES modules, no build step and no dependencies of their own.
+You need:
+
+- Node.js 22.18 or later.
+- **An OpenFloorPlan checkout at commit `3926ec8`**, with its dependencies
+  installed. The converter runs OFP's own checks from it, and borrows its Ajv
+  to check OpenCalque output against OpenCalque's schema:
+
+  ```
+  git clone https://github.com/OpenScaleDrawing/OpenFloorPlan
+  cd OpenFloorPlan && git checkout 3926ec8 && npm ci
+  ```
+
+  Pass its folder as `--spec <dir>`, or set `OFP_SPEC`. The checkout is
+  recognised by the SHA-256 of its schema and examples; any other version is refused.
+- **For the SVGs only:** OFP's SVG renderer (`--renderer <main.js>`, or
+  `OFP_RENDERER`). It is not public yet, so without it the SVGs cannot be
+  regenerated; `outreach --check` still checks them against what they draw.
+
+```
+node bin/ocofp.mjs to-ofp <in.opencalque> [-o out.ofp.json] [--spec <dir>]
+node bin/ocofp.mjs to-opencalque <in.ofp.json> [-o out.opencalque] [--spec <dir>]
+node bin/ocofp.mjs outreach [--spec <dir>] [--renderer <main.js>] [--check]
+```
+
+`to-ofp` and `to-opencalque` check what they write and print what was lost.
+They exit 0 when the output is written and passes its check, 1 when it is
+written but fails, and 2 when nothing was converted: the input is unreadable
+or refused, or the spec checkout is missing or the wrong version.
+
+An OpenCalque drawing of an older format is refused if OpenCalque would
+change it as it opens it (a desk from before format 5, a sink from before
+format 14, wall types…). Open it in OpenCalque and save it, then convert the
+saved file. Drawings newer than format 18 are refused too.
+
+`outreach` regenerates everything in `outreach/` from the samples and OFP's
+examples. Without a renderer, or if a render fails, it still writes and checks
+the converted files, says the renders did not run, and exits 2. `--check`
+writes nothing: it regenerates in memory, compares with the committed files
+byte for byte, and checks that each SVG was drawn from the OFP file now beside
+it.
+
+Tests: `OFP_SPEC=<dir> node test/run.mjs`. It exits 0 when every case passes,
+1 when one fails, and 2 when any did not run or fewer ran than expected.
+A few cases check readings against a drawing made in OpenCalque that is kept
+outside this repository; without it (`OCOFP_DRAWN` names the folder holding it) they are reported
+SKIPPED, with the reason, and do not fail the run.
+
+## How it is built
+
+| File | What it does |
+|---|---|
+| `src/frame.mjs` | Millimetres, y down (OpenCalque) ↔ metres, y up (OFP); rotations, colours, text placement |
+| `src/tables.mjs` | Plain data: each OpenCalque kind's OFP item type, size and parameters; door and window types; hatching patterns and OFP materials |
+| `src/adapter.mjs` | What OpenCalque works out from geometry: which wall an opening is in, an object's size, a wall's faces, whether an old drawing needs a migration |
+| `src/to-ofp.mjs` | OpenCalque → OFP, and the losses |
+| `src/to-opencalque.mjs` | OFP → OpenCalque, as ordered lists of layers, materials and nodes, then `assemble` gives them order keys |
+| `src/checks.mjs` | The OFP checks; OpenCalque's schema, its document integrity rules, and each object's parameters against its kind |
+| `bin/` | The command line: files, the spec checkout, the renderer |
+
+`src/` reads no files and imports no packages, so the mapping could move into
+OpenCalque itself, with the adapter replaced by OpenCalque's own functions.
+
+**What the checks cannot see.** The OpenCalque checks are partial copies of
+OpenCalque's reader. They cannot see how a drawing looks, or what else
+OpenCalque would repair as it opens a file. Opening the file in OpenCalque is
+the only full check. OpenCalque's own command line can also check a file
+(`opencalque validate` and `opencalque check`); a person may run it on the
+four `from-ofp` files before they are shown to anyone. This repository's tools
+never run OpenCalque's code.
+
+## What is lost each way
+
+Each output's `.losses.txt` lists what its own conversion dropped.
+
+**OpenCalque → OFP:**
+
+- papers and title blocks, cameras, suns, elevations, schedules and other
+  presentation nodes;
+- curved walls, drawn as chains of straight walls along their arc;
+- doors and windows standing in no wall: OFP openings need one, so they are
+  kept only in the file's `opencalque` extension, and come back from it;
+- walls laid against each other, kept as separate walls: a door through them
+  cuts only its own wall;
+- layer order and visibility (each element keeps its layer as a `layer:` tag);
+- strokes in screen pixels, dashes, patterns;
+- the parts of a base unit other than the cabinet (its sink, hob or oven);
+- component drawings: a placed component becomes an `other` item its size;
+- text alignment: a text's centre is estimated from its length;
+- smooth curves, flattened into straight segments.
+
+**OFP → OpenCalque:**
+
+- views and free tags; renovation status;
+- level offsets: OpenCalque draws every level in place;
+- open walls (railings become solid walls);
+- walls whose two widths differ and are both non-zero (the line moves to the
+  middle, the faces stay);
+- per-face finishes;
+- door and window operations OpenCalque has no type for, drawn as the nearest
+  (top-hung and sash windows as casements);
+- stairs with winders or more than one turn, drawn as straight flights;
+- item types with no kind, drawn as a rectangle and their name;
+- metadata other than name, author, client and project.
+
+A window in an OFP file with no `openFraction` is open, by OFP's default, so it
+comes into OpenCalque swung open; OpenCalque's own windows, and those in its
+examples, are shut unless opened.
+
+Rooms are drawn without their floor colour in the SVGs: the renderer fills a
+room only from an outline the file holds, and nothing here works rooms'
+outlines out.
+
+## Outreach files
+
+In `outreach/`. `from-opencalque/` holds OpenCalque's four examples converted
+to OFP, and an SVG of each drawn by OFP's renderer. `from-ofp/` holds OFP's
+examples 01 to 03 converted to OpenCalque, with an SVG of each OFP source to
+compare against. Example 04 is converted by the tests only: it holds only the
+drawing layer (shapes, labels, a compass, a scale bar), so it shows nothing of
+floor plans in OpenCalque. `renders.json` records, for each SVG, the SHA-256 of the OFP
+file it draws, the renderer's commit, and whether the renderer reported
+anything. `opened.json` records which `from-ofp` files have been opened in
+OpenCalque, by whom and when.
+
+| File | What it is | Opened in OpenCalque |
+|---|---|---|
+| `from-opencalque/apartment.ofp.json` | `apartment`, as OFP | — |
+| `from-opencalque/apartment.losses.txt` | what that conversion lost | — |
+| `from-opencalque/apartment.svg` | that OFP file, drawn | — |
+| `from-opencalque/apartment.render.txt` | what the renderer reported | — |
+| `from-opencalque/house.ofp.json` | `house`, as OFP | — |
+| `from-opencalque/house.losses.txt` | what that conversion lost | — |
+| `from-opencalque/house.svg` | that OFP file, drawn | — |
+| `from-opencalque/house.render.txt` | what the renderer reported | — |
+| `from-opencalque/office.ofp.json` | `office`, as OFP | — |
+| `from-opencalque/office.losses.txt` | what that conversion lost | — |
+| `from-opencalque/office.svg` | that OFP file, drawn | — |
+| `from-opencalque/office.render.txt` | what the renderer reported | — |
+| `from-opencalque/studio.ofp.json` | `studio`, as OFP | — |
+| `from-opencalque/studio.losses.txt` | what that conversion lost | — |
+| `from-opencalque/studio.svg` | that OFP file, drawn | — |
+| `from-opencalque/studio.render.txt` | what the renderer reported | — |
+| `from-ofp/01-single-room.opencalque` | OFP example 01, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/01-single-room.losses.txt` | what that conversion lost | — |
+| `from-ofp/01-single-room.ofp.svg` | the OFP example, drawn | — |
+| `from-ofp/01-single-room.ofp.render.txt` | what the renderer reported | — |
+| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | not yet |
+| `from-ofp/02-open-plan-flat.losses.txt` | what that conversion lost | — |
+| `from-ofp/02-open-plan-flat.ofp.svg` | the OFP example, drawn | — |
+| `from-ofp/02-open-plan-flat.ofp.render.txt` | what the renderer reported | — |
+| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
+| `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
+| `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
+| `renders.json` | each SVG's source, its hash and the renderer's commit | — |
+| `opened.json` | which files have been opened in OpenCalque | — |
+
+**Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`. 02 and
+03 were first opened as made from OpenFloorPlan `6aa008d`; 03 has been opened
+again as it stands, and looks right; 02 needs opening again: at `3926ec8` example 02's kitchen units are 0.87 m high, not 0.9, and example 03
+guards the stairwell's low end with a second balustrade.
+
+- 01: as the SVG: walls, door, window, and the door opening to the same side.
+- 02: as the SVG, but the names of the rug and the coffee table are written over
+  each other. In OFP example 02 both stand at the same centre, the table on the
+  rug, and OFP's renderer overlaps their names the same way: a faithful
+  conversion.
+- 03: as the SVG, except the balustrade beside the stairwell on the first floor
+  is drawn as a thin solid wall. OpenCalque has no railing or open wall, so it
+  is written as a wall, and its `.losses.txt` says so. Example 03 now has a
+  second balustrade, across the stairwell's low end and joined to the first;
+  it converts the same way, also reported.
+
+OpenCalque's own examples, compared with the SVGs drawn from our OFP files:
+wall corners were drawn square, because the converter wrote no wall
+connections and an OFP reader joins only the walls a connection names; it now
+writes them, and the SVGs are mitred. Room areas are not shown: OpenCalque
+works them out and stores none, and OFP's renderer shows a room's name only.
+The title block of a printed sheet (apartment, house, office) is left out and
+reported: OFP has no title blocks yet. Furniture is drawn as labelled boxes
+until the renderer has item symbols.
+
+**What the renderer reported**, for the SVGs where it reported anything:
+
+- `from-opencalque/apartment.svg`, `house.svg`, `office.svg`, `studio.svg`:
+  items are drawn as labelled rectangles, not as their symbols; `house.svg`:
+  its north arrow is not drawn.
+- `from-ofp/02-open-plan-flat.ofp.svg`: items drawn as labelled rectangles.
+
+**Example 03 is drawn two ways.** Its upper level has an `offset`, so the SVG
+draws the two levels side by side. OpenCalque draws every level in place, so
+in OpenCalque they are stacked: one shows at a time.
+
+## Licence
+
+MIT, as the rest of this repository (`LICENSE` at its root). Material from
+OpenCalque (MIT), from `fractional-indexing` (CC0) and OFP's examples
+(CC BY 4.0) keeps its own notice: `THIRD-PARTY-NOTICES.md`.

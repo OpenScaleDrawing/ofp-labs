@@ -1,0 +1,22 @@
+metadata description: OpenCalque keeps only a name, author, client and project
+views (Everything, Empty flat, No appliances): OpenCalque has no views of this kind
+w1: finishes on the faces of a wall: OpenCalque gives a wall one material
+w2: finishes on the faces of a wall: OpenCalque gives a wall one material
+w3: finishes on the faces of a wall: OpenCalque gives a wall one material
+w4: finishes on the faces of a wall: OpenCalque gives a wall one material
+room-kitchen: room use "kitchen": OpenCalque rooms have a name only
+room-living: room use "living": OpenCalque rooms have a name only
+window-kitchen: window operation "topHung": OpenCalque has no such window, drawn as a fixed one (shut)
+worktop-1: tags "Furniture": OpenCalque has no tags
+worktop-1: worktop finish: not converted
+cab-1: tags "Furniture": OpenCalque has no tags
+sink-1: tags "Furniture": OpenCalque has no tags
+sink-1: a kitchenSink: written as arch.baseunit with {"top":"Sink"}, which comes back as a kitchenCabinet
+fridge-1: tags "Furniture": OpenCalque has no tags
+table-1: tags "Furniture": OpenCalque has no tags
+sofa-1: tags "Furniture": OpenCalque has no tags
+rug-1: tags "Furniture": OpenCalque has no tags
+rug-1: a rug: OpenCalque has no kind for it, drawn as a rectangle and its name
+ctable-1: tags "Furniture": OpenCalque has no tags
+ctable-1: a coffeeTable: OpenCalque has no kind for it, drawn as a rectangle and its name
+radiator-1: tags "status:new": OpenCalque has no tags, so the renovation status is lost

@@ -1,0 +1,2 @@
+ofp-render: not drawn: n_he2tjjnx7h: compass roses are not drawn in this version
+ofp-render: not drawn: item symbols are not drawn by this version: 24 item(s) drawn as labelled rectangles

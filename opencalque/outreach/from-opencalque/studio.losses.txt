@@ -1,0 +1,3 @@
+n_7ylt3fdizh: a U stair with a 100 mm gap between its flights: OFP does not say where its second flight sits on the wider landing, so a reader may draw it centred
+n_5k9nsvqzti: a placement of the component "Table for two": written as an "other" item of its size; its drawing is left out
+n_yeywgtt5fv: a placement of the component "Table for two": written as an "other" item of its size; its drawing is left out

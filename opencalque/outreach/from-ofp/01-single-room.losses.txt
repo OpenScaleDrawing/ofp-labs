@@ -1,0 +1,13 @@
+metadata description, revision, created: OpenCalque keeps only a name, author, client and project
+views (Existing, Proposed): OpenCalque has no views of this kind
+w-south: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
+w-south: finishes on the faces of a wall: OpenCalque gives a wall one material
+w-east: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
+w-east: finishes on the faces of a wall: OpenCalque gives a wall one material
+w-north: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
+w-north: finishes on the faces of a wall: OpenCalque gives a wall one material
+w-west: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
+w-west: finishes on the faces of a wall: OpenCalque gives a wall one material
+room-1: room use "bedroom": OpenCalque rooms have a name only
+window-1: inset, insetFace, revealFinish: not converted
+window-1: tags "status:new": OpenCalque has no tags, so the renovation status is lost

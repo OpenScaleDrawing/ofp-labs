@@ -1,0 +1,329 @@
+{
+  "format": "opencalque",
+  "version": 18,
+  "id": "doc_6438b1ebb3",
+  "name": "Two-level house fragment",
+  "unit": "mm",
+  "layers": {
+    "layer_1": {
+      "id": "layer_1",
+      "name": "Walls",
+      "order": "a0"
+    },
+    "layer_2": {
+      "id": "layer_2",
+      "name": "Rooms",
+      "order": "a1"
+    }
+  },
+  "materials": {
+    "material_1": {
+      "id": "material_1",
+      "name": "Wood",
+      "pattern": {
+        "kind": "Planks"
+      }
+    }
+  },
+  "nodes": {
+    "page_1": {
+      "id": "page_1",
+      "type": "page",
+      "parent": null,
+      "order": "a0",
+      "name": "Two-level house fragment"
+    },
+    "ground": {
+      "id": "ground",
+      "type": "level",
+      "parent": "page_1",
+      "order": "a0",
+      "height": 2400,
+      "name": "Ground floor"
+    },
+    "first": {
+      "id": "first",
+      "type": "level",
+      "parent": "page_1",
+      "order": "a1",
+      "height": 2300,
+      "name": "First floor",
+      "slab": 250
+    },
+    "g-w1": {
+      "id": "g-w1",
+      "type": "wall",
+      "parent": "ground",
+      "order": "a0",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 5000,
+        "y": 0
+      }
+    },
+    "g-w2": {
+      "id": "g-w2",
+      "type": "wall",
+      "parent": "ground",
+      "order": "a1",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 5000,
+        "y": 0
+      },
+      "b": {
+        "x": 5000,
+        "y": -4000
+      }
+    },
+    "g-w3": {
+      "id": "g-w3",
+      "type": "wall",
+      "parent": "ground",
+      "order": "a2",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 5000,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": -4000
+      }
+    },
+    "g-w4": {
+      "id": "g-w4",
+      "type": "wall",
+      "parent": "ground",
+      "order": "a3",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "g-hall": {
+      "id": "g-hall",
+      "type": "room",
+      "parent": "ground",
+      "order": "a4",
+      "layer": "layer_2",
+      "name": "Hall",
+      "x": 2500,
+      "y": -2000
+    },
+    "g-front-door": {
+      "id": "g-front-door",
+      "type": "parametric",
+      "parent": "ground",
+      "order": "a5",
+      "layer": "layer_1",
+      "kind": "arch.door",
+      "props": {
+        "width": 1000,
+        "type": "Single",
+        "height": 2100,
+        "hinge": "Left",
+        "angle": 90
+      },
+      "x": 3000,
+      "y": 150,
+      "rotation": 180
+    },
+    "g-arch": {
+      "id": "g-arch",
+      "type": "parametric",
+      "parent": "ground",
+      "order": "a6",
+      "layer": "layer_1",
+      "kind": "arch.door",
+      "props": {
+        "width": 1000,
+        "type": "Opening only",
+        "height": 2300
+      },
+      "x": 5150,
+      "y": -1500,
+      "rotation": 270
+    },
+    "stair-1": {
+      "id": "stair-1",
+      "type": "parametric",
+      "parent": "ground",
+      "order": "a7",
+      "layer": "layer_1",
+      "kind": "arch.stair",
+      "props": {
+        "width": 900,
+        "steps": 13,
+        "tread": 250,
+        "height": 2650
+      },
+      "x": 0,
+      "y": -200
+    },
+    "f-w1": {
+      "id": "f-w1",
+      "type": "wall",
+      "parent": "first",
+      "order": "a0",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 5000,
+        "y": 0
+      }
+    },
+    "f-w2": {
+      "id": "f-w2",
+      "type": "wall",
+      "parent": "first",
+      "order": "a1",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 5000,
+        "y": 0
+      },
+      "b": {
+        "x": 5000,
+        "y": -4000
+      }
+    },
+    "f-w3": {
+      "id": "f-w3",
+      "type": "wall",
+      "parent": "first",
+      "order": "a2",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 5000,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": -4000
+      }
+    },
+    "f-w4": {
+      "id": "f-w4",
+      "type": "wall",
+      "parent": "first",
+      "order": "a3",
+      "layer": "layer_1",
+      "thickness": 300,
+      "justify": "left",
+      "a": {
+        "x": 0,
+        "y": -4000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "f-balustrade": {
+      "id": "f-balustrade",
+      "type": "wall",
+      "parent": "first",
+      "order": "a4",
+      "layer": "layer_1",
+      "thickness": 50,
+      "a": {
+        "x": 925,
+        "y": -1000
+      },
+      "b": {
+        "x": 925,
+        "y": -3450
+      },
+      "height": 900,
+      "material": "material_1"
+    },
+    "f-balustrade-end": {
+      "id": "f-balustrade-end",
+      "type": "wall",
+      "parent": "first",
+      "order": "a5",
+      "layer": "layer_1",
+      "thickness": 50,
+      "a": {
+        "x": 0,
+        "y": -1000
+      },
+      "b": {
+        "x": 925,
+        "y": -1000
+      },
+      "height": 900,
+      "material": "material_1"
+    },
+    "f-landing": {
+      "id": "f-landing",
+      "type": "room",
+      "parent": "first",
+      "order": "a6",
+      "layer": "layer_2",
+      "name": "Landing",
+      "x": 3000,
+      "y": -2000
+    },
+    "f-window": {
+      "id": "f-window",
+      "type": "parametric",
+      "parent": "first",
+      "order": "a7",
+      "layer": "layer_1",
+      "kind": "arch.window",
+      "props": {
+        "width": 1000,
+        "type": "Fixed",
+        "panes": 1,
+        "height": 1100,
+        "sillHeight": 900
+      },
+      "x": 2000,
+      "y": -4150
+    },
+    "f-stairwell": {
+      "id": "f-stairwell",
+      "type": "parametric",
+      "parent": "first",
+      "order": "a8",
+      "layer": "layer_1",
+      "kind": "arch.slabopening",
+      "props": {
+        "type": "Floor opening",
+        "width": 2450,
+        "length": 900
+      },
+      "x": 450,
+      "y": -2225,
+      "rotation": 270
+    }
+  }
+}

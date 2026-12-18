@@ -4,17 +4,18 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { convert, convert as toOfp, counts } from '../src/sh3d-to-ofp.mjs'
+import { convert, convert as toOfp, counts, itemType } from '../src/sh3d-to-ofp.mjs'
+import { parseCatalogue } from '../scripts/catalogue-check.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../src/zip.mjs'
-import * as models from '../src/models.mjs'
+import { PIECES } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
 
@@ -131,57 +132,13 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
   assert(isZip(a) && !isZip(Buffer.from('<?xml')), 'zip sniffing')
 })
 
-// ---- models ----
+// ---- catalogue pieces ----
 
-function parseObj (text) {
-  const v = [], faces = [], objects = []
-  for (const line of text.split('\n')) {
-    const [k, ...rest] = line.trim().split(/\s+/)
-    if (k === 'v') {
-      const p = rest.map(Number)
-      assert(p.length === 3 && p.every(Number.isFinite), `bad vertex "${line}"`)
-      v.push(p)
-    } else if (k === 'f') faces.push(rest.map(s => parseInt(s, 10)))
-    else if (k === 'o') objects.push(rest.join(' '))
-    else if (k === 'mtllib' || k === 'usemtl' || k === 'g') objects.push(`${k} ${rest.join(' ')}`)
-    else assert(k === '' || k === '#', `unexpected OBJ line "${line}"`)
+test('catalogue: every piece names a catalogue id and model path inside the app, and nothing else', () => {
+  for (const p of Object.values(PIECES)) {
+    assert(/^eTeks#\w+$/.test(p.catalogId), `bad id ${p.catalogId}`)
+    for (const k of ['model', 'icon']) assert(p[k].startsWith('com/eteks/sweethome3d/io/resources/') && !p[k].startsWith('/'), `${p.catalogId} ${k} ${p[k]}`)
   }
-  return { v, faces, objects }
-}
-
-// The cuboid each group of 8 vertices describes, as [min, max].
-const parts = obj => Array.from({ length: obj.v.length / 8 }, (_, b) => {
-  const pts = obj.v.slice(b * 8, b * 8 + 8)
-  return [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))).concat([0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))))
-})
-
-for (const [name, text] of Object.entries({ box: models.box(), door: models.door(), doorway: models.door({ leaf: false }), window: models.window(), stair: models.stair(14) })) {
-  test(`models: ${name} parses, its faces are in range, it fills the unit cube`, () => {
-    const obj = parseObj(text)
-    assert(obj.v.length > 0 && obj.faces.length > 0, 'no geometry')
-    for (const f of obj.faces) assert(f.length >= 3 && f.every(i => Number.isInteger(i) && i >= 1 && i <= obj.v.length), `face out of range: ${f}`)
-    for (let k = 0; k < 3; k++) {
-      const lo = Math.min(...obj.v.map(p => p[k])), hi = Math.max(...obj.v.map(p => p[k]))
-      assert(Math.abs(lo) < 1e-9 && Math.abs(hi - 1) < 1e-9, `axis ${'xyz'[k]} spans ${lo}..${hi}, not 0..1`)
-    }
-  })
-}
-
-test('models: the door\'s leaf is at the front (+z) and the doorway has none', () => {
-  const door = parts(parseObj(models.door())), doorway = parts(parseObj(models.door({ leaf: false })))
-  assertEqual(door.length, doorway.length + 1, 'part counts')
-  const leaf = door.at(-1)
-  assert(leaf[2] > 0.5 && leaf[5] < 1, `leaf spans z ${leaf[2]}..${leaf[5]}, not in the front half`)
-  assert(leaf[3] - leaf[0] > 0.8 && leaf[4] - leaf[1] > 0.8, 'leaf does not fill the opening')
-})
-
-test('models: the stair climbs from front to back, its top step at y = 1', () => {
-  const steps = parts(parseObj(models.stair(14)))
-  assertEqual(steps.length, 14, 'step count')
-  const first = steps[0], top = steps.at(-1)
-  assert(Math.abs(first[5] - 1) < 1e-9 && Math.abs(first[4] - 1 / 14) < 1e-6, 'lowest step is not at the front')
-  assert(Math.abs(top[4] - 1) < 1e-9 && Math.abs(top[2]) < 1e-9, 'top step is not at the back at full height')
-  for (let i = 1; i < steps.length; i++) assert(steps[i][4] > steps[i - 1][4] && steps[i][5] <= steps[i - 1][5] + 1e-9, `step ${i} does not rise towards the back`)
 })
 
 // ---- OFP -> Sweet Home 3D: what the writer writes ----
@@ -235,10 +192,16 @@ const ofpFixtures = () => readdirSync(join(FIXTURES, 'ofp')).filter(n => n.endsW
 
 for (const name of ofpFixtures()) {
   test(`ofp -> sh3d: ${name} writes every required attribute and no unknown element`, () => {
-    const { xml, entries } = toSh3d(JSON.parse(read(`ofp/${name}`)))
+    const { xml } = toSh3d(JSON.parse(read(`ofp/${name}`)))
     assertEqual(writtenHomeProblems(xml), [], 'problems')
-    assertEqual(entries[0].name, 'Home.xml', 'first entry')
-    for (const m of xml.matchAll(/ model='([^']*)'/g)) assert(entries.some(e => e.name === m[1]), `model ${m[1]} has no entry`)
+    // no zip to hold models: every piece is a default-catalogue piece, named by id and path
+    const known = new Set(Object.values(PIECES).map(p => p.model))
+    for (const pc of homeOf(xml).children.filter(c => c.name === 'pieceOfFurniture' || c.name === 'doorOrWindow')) {
+      assert(pc.attrs.catalogId, `<${pc.name} id='${pc.attrs.id}'> has no catalogId`)
+      assert(known.has(pc.attrs.model), `<${pc.name} id='${pc.attrs.id}'> model ${pc.attrs.model} is not a catalogue piece's`)
+      const own = Object.values(PIECES).find(p => p.model === pc.attrs.model)
+      assertEqual(pc.attrs.catalogId, own.catalogId, `<${pc.name} id='${pc.attrs.id}'> catalogId`)
+    }
   })
 }
 
@@ -477,14 +440,6 @@ test('items: a hosted item whose wall is missing does not crash the writer', () 
   assert(notes.some(n => /item rad: its host wall gone is missing/.test(n)), 'no note')
 })
 
-test('models: a door hinged on the back face has its leaf at the back', () => {
-  const leaf = parts(parseObj(models.door({ back: true }))).at(-1)
-  assert(leaf[5] < 0.5, `leaf spans z ${leaf[2]}..${leaf[5]}`)
-  const { xml, entries } = toSh3d(JSON.parse(read('ofp/01-single-room.json'))) // door-1 swings to the left: the back
-  assert(/<doorOrWindow id='door-1'[^>]* model='door-back\.obj'/.test(xml), 'door-1 does not use the back-leaf model')
-  assert(entries.some(e => e.name === 'door-back.obj'), 'no door-back.obj entry')
-})
-
 // the order of <home>'s children in the DTD
 const HOME_ORDER = ['property', 'furnitureVisibleProperty', 'environment', 'backgroundImage', 'print', 'compass', 'camera|observerCamera', 'level', 'pieceOfFurniture|doorOrWindow|furnitureGroup|light|shelfUnit', 'wall', 'room', 'polyline', 'dimensionLine', 'label']
 const rank = name => HOME_ORDER.findIndex(g => g.split('|').includes(name))
@@ -536,23 +491,66 @@ test('openings: every door and window frame reaches past its hole, so no frame f
   }
 })
 
-test('models: the window pane is glass Sweet Home 3D draws transparent, named as its own panes are', () => {
-  const obj = models.window()
-  assert(new RegExp(`^g ${models.WINDOW_PANE}`, 'm').test(obj), 'no pane group named for Sweet Home 3D')
-  // as Sweet Home 3D's own windows: built-in material names, no material file
-  assert(!/^mtllib/m.test(obj), 'names a material file, which a re-save drops')
-  const afterPane = obj.slice(obj.indexOf(`g ${models.WINDOW_PANE}`))
-  assert(/^usemtl flltgrey$/m.test(afterPane), 'pane does not use the built-in flltgrey')
-  const { entries } = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
-  assert(entries.every(e => !e.name.endsWith('.mtl')), 'a material file in the .sh3d')
-  const leaf = parts(parseObj(models.door())).at(-1), frame = parts(parseObj(models.door()))[0]
-  assert(leaf[0] > frame[3], 'the leaf touches the jamb')
-})
-
 test('worktops: a unit under a worktop stops at its underside', () => {
   const home = homeOf(toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json'))).xml)
   const h = id => home.children.find(c => c.attrs.id === id).attrs.height
   assertEqual([h('cab-1'), h('sink-1'), h('fridge-1'), h('worktop-1')], ['87.0', '87.0', '180.0', '3.0'], 'heights')
+})
+
+// ---- item types and the catalogue check ----
+
+test('item types: a random catalogue id matches no keyword; a readable one does', () => {
+  assertEqual(itemType('Black Wall lamp', { catalogId: 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' }), 'other', 'random id')
+  assertEqual(itemType(undefined, { catalogId: 'eTeks#bedsideTable' }), 'bedsideTable', 'eTeks id')
+})
+
+test('item types: the name decides before the tags, and the order of rules holds', () => {
+  assertEqual(itemType('Frame', { tags: 'Default, Photo, Picture, Mirror' }), 'picture', 'frame tagged mirror')
+  assertEqual(itemType('Cooker', { tags: 'Stove, Oven' }), 'rangeCooker', 'cooker tagged oven')
+  assertEqual(itemType('Gray table lamp'), 'floorLamp', 'table lamp')
+  assertEqual(itemType('Pendant lamp'), 'other', 'pendant lamp: OFP has no hanging light')
+  assertEqual(itemType('Black Standard Stovetop'), 'stovetop', 'stovetop')
+  assertEqual(itemType('Bar chair'), 'barStool', 'bar chair')
+  assertEqual(itemType('Mannequin', { tags: 'Default, Bed' }), 'bed', 'tags used when the name says nothing')
+  assertEqual(itemType('Sofa', { catalogId: 'eTeks#armchair' }), 'sofa', 'a renamed piece keeps its name\'s type')
+  assertEqual([itemType('Orange tree'), itemType('Range hood'), itemType('Range cooker')], ['tree', 'extractorHood', 'rangeCooker'], 'range')
+})
+
+test('catalogue check: reads .properties escapes, and skips, never passes, with no catalogue', () => {
+  const pieces = parseCatalogue('id#1=eTeks#a\nname#1=Caf\\u00e9 chair\nid#2=eTeks#b\nwidth#3=1\n')
+  assertEqual(pieces.map(p => p.id), ['eTeks#a', 'eTeks#b'], 'ids')
+  assertEqual(pieces[0].name, 'Caf\u00e9 chair', 'escape')
+  const clean = { ...process.env }; delete clean.SH3D_CATALOGUE
+  assertEqual(spawnSync(process.execPath, [join(ROOT, 'scripts/catalogue-check.mjs')], { env: clean }).status, 3, 'unset')
+  assertEqual(spawnSync(process.execPath, [join(ROOT, 'scripts/catalogue-check.mjs')], { env: { ...clean, SH3D_CATALOGUE: join(ROOT, 'no-such.jar') } }).status, 2, 'missing')
+})
+
+test('items: a door read with no wall, and a model that is not a catalogue model, go back as the piece for their type', () => {
+  const doc = { openfloorplan: '0.0.1', items: [
+    { id: 'd', type: 'other', width: 0.9, depth: 0.1, position: [0, 0], vendor: 'sweethome3d', catalogId: 'eTeks#door', extensions: { sweethome3d: { model: 'com/eteks/sweethome3d/io/resources/door.obj', doorOrWindow: true } } },
+    { id: 's', type: 'sofa', width: 2, depth: 0.9, position: [3, 0], vendor: 'sweethome3d', catalogId: 'eTeks#sofa', extensions: { sweethome3d: { model: 'com/eteks/sweethome3d/io/resources/' } } },
+    { id: 'a', type: 'armchair', width: 1, depth: 1, position: [6, 0], vendor: 'sweethome3d', catalogId: 'eTeks#armchair', extensions: { sweethome3d: { model: 'com/eteks/sweethome3d/io/resources/armchair.obj' } } }
+  ] }
+  const pieces = homeOf(toSh3d(doc).xml).children.filter(c => c.name === 'pieceOfFurniture')
+  const by = id => pieces.find(p => p.attrs.id === id).attrs
+  assertEqual([by('d').catalogId, by('s').catalogId, by('a').catalogId], ['eTeks#texturableBox', 'eTeks#sofa', 'eTeks#armchair'], 'catalogIds')
+  assertEqual(by('s').model, PIECES['eTeks#sofa'].model, 'sofa model')
+})
+
+test('commands: both converters run from the command line and exit 0', () => {
+  const dir = join(ROOT, 'local', 'cli-test')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  try {
+    const out = join(dir, 'a.sh3d')
+    const w = spawnSync(process.execPath, [join(ROOT, 'bin/ofp-to-sh3d.mjs'), join(FIXTURES, 'ofp/02-open-plan-flat.json'), '-o', out], { encoding: 'utf8' })
+    assertEqual(w.status, 0, `ofp-to-sh3d: ${w.stderr}`)
+    assert(!isZip(readFileSync(out)) && readFileSync(out, 'utf8').startsWith('<?xml'), 'the .sh3d is not a bare Home.xml')
+    const r = spawnSync(process.execPath, [join(ROOT, 'bin/sh3d-to-ofp.mjs'), out, '-o', join(dir, 'a.ofp.json')], { encoding: 'utf8' })
+    assertEqual(r.status, 0, `sh3d-to-ofp: ${r.stderr}`)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 // ---- run ----

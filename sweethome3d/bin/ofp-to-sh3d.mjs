@@ -11,13 +11,12 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert } from '../src/ofp-to-sh3d.mjs'
-import { writeZip } from '../src/zip.mjs'
 import { parseArgs, notesPath } from './sh3d-to-ofp.mjs'
 
 export function convertFile (inPath, outPath, options) {
   const doc = JSON.parse(readFileSync(inPath, 'utf8'))
   const result = convert(doc, options)
-  writeFileSync(outPath, writeZip(result.entries))
+  writeFileSync(outPath, result.xml)
   writeFileSync(notesPath(outPath), `${basename(inPath)}\n${result.notes.map(n => n + '\n').join('')}`)
   return result
 }
@@ -37,7 +36,7 @@ function main (argv) {
     console.error(`cannot convert ${inPath}: ${e.message}`)
     return 2
   }
-  console.log(`${basename(inPath)} -> ${basename(outPath)}: ${result.entries.length} entries, notes ${result.notes.length}`)
+  console.log(`${basename(inPath)} -> ${basename(outPath)}: ${result.notes.length} notes`)
   return 0
 }
 

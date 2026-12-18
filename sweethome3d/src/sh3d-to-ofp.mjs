@@ -28,8 +28,16 @@ const ext = o => {
   return Object.keys(e).length ? { sweethome3d: e } : undefined
 }
 
-// Catalogue id or name keywords -> OFP item type. English names only.
+// Name keywords -> OFP item type, first match wins. English names only.
+// Lights other than lamps (pendant, ceiling, wall lights, spotlights) have no
+// OFP type, so they stay "other"; a table, desk or night lamp is a floorLamp,
+// the only light OFP 0.0.1 has.
 const TYPE = [
+  [/floor (lamp|uplight)/i, 'floorLamp'],
+  [/pendant|ceiling|hanging lamp|wall (lamp|light)|uplight|spotlight|light source|outdoor light/i, 'other'],
+  [/lamp/i, 'floorLamp'], [/nightstand/i, 'bedsideTable'], [/ottoman|pouf/i, 'ottoman'], [/bush|shrub|hedge/i, 'shrub'],
+  [/bar (chair|stool)|stool/i, 'barStool'], [/hanging cabinet|upper cabinet|wall cabinet/i, 'wallCabinet'],
+  [/cooktop|hob\b|stovetop/i, 'stovetop'], [/cooker|stove|\brange\b(?! ?hood)/i, 'rangeCooker'], [/wall shelf/i, 'wallShelf'], [/tv (unit|stand)|tv bench/i, 'tvUnit'],
   [/double ?bed|bed ?140|bed ?160|bed140|bed160/i, 'doubleBed'], [/bunk|bed ?90|bed90|single bed/i, 'singleBed'], [/crib|cot/i, 'cotBed'], [/\bbed\b|bed$/i, 'bed'],
   [/bedside|night ?table/i, 'bedsideTable'], [/wardrobe|closet/i, 'wardrobe'], [/chest|drawers|dresser/i, 'chestOfDrawers'],
   [/bookcase|bookshelf/i, 'bookcase'], [/shelf|shelves/i, 'shelves'], [/armchair/i, 'armchair'], [/sofa|couch|settee/i, 'sofa'],
@@ -37,13 +45,23 @@ const TYPE = [
   [/desk/i, 'desk'], [/round table|square table|rectangular table|dining ?table|kitchen table|\btable\b/i, 'diningTable'],
   [/sink/i, 'kitchenSink'], [/washbasin|basin|lavabo/i, 'basin'], [/bath(tub)?\b|bathtub/i, 'bath'], [/shower/i, 'shower'],
   [/toilet|wc\b/i, 'toilet'], [/dishwasher/i, 'dishwasher'], [/washing|washer/i, 'washingMachine'], [/dryer/i, 'tumbleDryer'],
-  [/fridge|refrigerator/i, 'fridge'], [/oven/i, 'oven'], [/cooktop|hob/i, 'stovetop'], [/cooker|stove/i, 'rangeCooker'], [/hood/i, 'extractorHood'],
+  [/fridge|refrigerator/i, 'fridge'], [/oven/i, 'oven'], [/hood/i, 'extractorHood'],
   [/upper cabinet|wall cabinet/i, 'wallCabinet'], [/cabinet|kitchen/i, 'kitchenCabinet'], [/radiator/i, 'radiator'],
-  [/tv|television/i, 'tv'], [/piano/i, 'uprightPiano'], [/plant|flower/i, 'plant'], [/tree/i, 'tree'], [/rug|carpet/i, 'rug'],
-  [/mirror/i, 'mirror'], [/picture|frame|painting/i, 'picture'], [/lamp/i, 'floorLamp'], [/sideboard|buffet/i, 'sideboard']
+  [/\btv\b|television/i, 'tv'], [/piano/i, 'uprightPiano'], [/plant|flower/i, 'plant'], [/tree/i, 'tree'], [/rug|carpet/i, 'rug'],
+  [/mirror/i, 'mirror'], [/picture|frame|painting/i, 'picture'], [/sideboard|buffet/i, 'sideboard']
 ]
-export const itemType = text => {
-  for (const [re, t] of TYPE) if (re.test(text)) return t
+const match = text => TYPE.find(([re]) => re.test(text))?.[1] ?? 'other'
+// Only eTeks's catalogue ids are words ("eTeks#bed140x190"); newer ones are
+// random letters, which would match keywords by chance.
+export const readableId = catalogId => (/^eTeks#/.test(catalogId ?? '') ? catalogId.slice(6).replace(/([a-z])([A-Z])/g, '$1 $2') : '')
+// The name decides; then a readable id (a renamed piece keeps the type of its
+// name); then a catalogue piece's tags, since tags list neighbouring things
+// too (a frame is tagged Mirror).
+export const itemType = (name, { catalogId, tags } = {}) => {
+  for (const text of [name, readableId(catalogId), tags]) {
+    const t = text ? match(text) : 'other'
+    if (t !== 'other') return t
+  }
   return 'other'
 }
 
@@ -217,7 +235,7 @@ export function convert (xmlText) {
         if (!best || across < best.across) best = { s, along, across, L }
       }
       const sashes = kids(el, 'sash')
-      const name = `${a.catalogId || ''} ${a.name || ''}`
+      const name = `${readableId(a.catalogId)} ${a.name || ''}`
       const isWindow = /window|hatch/i.test(name) && !/french/i.test(name)
       const isDoorway = /frame/i.test(a.name || '') && !sashes.length && !/window/i.test(name)
       if (!best) {
@@ -279,7 +297,7 @@ export function convert (xmlText) {
       }
     }
     const item = {
-      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType(`${a.catalogId || ''} ${a.name || ''}`), vendor: 'sweethome3d', catalogId: a.catalogId,
+      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType(a.name, { catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
       level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) / 100)
     }
     if (f(a.elevation, 0)) item.elevation = r4(f(a.elevation) / 100)
@@ -288,7 +306,7 @@ export function convert (xmlText) {
     if (color(a.color)) item.finish = { color: color(a.color) }
     if (group) item.tags = group
     if (!item.catalogId) delete item.catalogId
-    item.extensions = ext({ model: a.model, creator: a.creator, visible: a.visible, pitch: a.pitch, roll: a.roll, power: a.power, staircaseCutOutShape: a.staircaseCutOutShape, materials: kids(el, 'material').length || undefined })
+    item.extensions = ext({ model: a.model, doorOrWindow: el.name === 'doorOrWindow' || undefined, creator: a.creator, visible: a.visible, pitch: a.pitch, roll: a.roll, power: a.power, staircaseCutOutShape: a.staircaseCutOutShape, materials: kids(el, 'material').length || undefined })
     ofp.items.push(item)
     if (a.staircaseCutOutShape) {
       // The cut-out is cut in the floor of each level the stair's top

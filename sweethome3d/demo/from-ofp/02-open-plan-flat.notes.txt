@@ -1,5 +1,6 @@
 02-open-plan-flat.json
 item rug-1: no height, written 1.0 cm
+items written as the catalogue's plain box (no catalogue piece for their type): rug-1
 not written: wall reference line side (written centred): w1, w2, w3, w4
 not written: wall leftFinish.material: w4
 not written: separators (they bound rooms only): sep-1

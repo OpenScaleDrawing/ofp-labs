@@ -12,6 +12,7 @@
     "test": "node test/run.mjs",
     "validate": "node scripts/validate.mjs",
     "demo": "node scripts/demo.mjs",
-    "local:demo-homes": "node scripts/local-demo-homes.mjs"
+    "local:demo-homes": "node scripts/local-demo-homes.mjs",
+    "catalogue:check": "node scripts/catalogue-check.mjs"
   }
 }

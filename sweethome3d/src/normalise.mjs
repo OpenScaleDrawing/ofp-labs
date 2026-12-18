@@ -28,6 +28,10 @@ export const EXCLUSIONS = [
     when: src => src.kind !== 'doorway' && !(KEPT_OPS[src.kind === 'window' ? 'window' : 'door'].includes(src.operation ?? (src.kind === 'window' ? 'fixed' : 'swing')))
   },
   { kind: 'openings', props: ['kind'], why: 'a gate is written as a door', when: src => src.kind === 'gate' },
+  {
+    kind: 'items', props: ['catalogId'], why: 'an item not read from Sweet Home 3D\'s default catalogue is written as that catalogue\'s piece for its type',
+    when: src => !(src.vendor === 'sweethome3d' && src.catalogId && !src.extensions?.sweethome3d?.doorOrWindow && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(String(src.extensions?.sweethome3d?.model ?? '')))
+  },
   { kind: 'shapes', props: ['dash'], why: 'a dash pattern Sweet Home 3D does not name', when: src => !KEPT_DASH.has(src.style?.dash ?? 'solid') }
 ]
 
@@ -49,7 +53,7 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
   const walls = wallById(doc)
   const id = x => xmlId(x)
   const out = { metadata: {}, levels: {}, walls: {}, corners: {}, openings: {}, rooms: {}, areas: {}, items: {}, stairs: {}, floorOpenings: [], shapes: {}, labels: {}, dimensions: {}, compass: {} }
-  const src = { openings: {}, shapes: {}, floorOpenings: [], carriesCutOuts: (doc.items || []).some(i => i.extensions?.sweethome3d?.staircaseCutOutShape) }
+  const src = { openings: {}, shapes: {}, items: {}, floorOpenings: [], carriesCutOuts: (doc.items || []).some(i => i.extensions?.sweethome3d?.staircaseCutOutShape) }
 
   out.metadata.file = { name: doc.metadata?.name, author: doc.metadata?.author, northAngle: mod360(doc.metadata?.northAngle ?? 0) }
   for (const l of levels.levels) out.levels[l.index] = { name: l.name ?? l.id, elevation: l.elevation, height: l.height }
@@ -106,6 +110,7 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
       out.stairs[id(it.id)] = { level, ring: canonRing(rectangle(place.position, it.width, it.depth, place.rotation)) }
       continue
     }
+    src.items[id(it.id)] = it
     out.items[id(it.id)] = {
       level, centre: place.position, width: it.width, depth: it.depth, height: itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
       rotation: place.rotation, mirror: !!it.mirror, color: it.finish?.color, name: it.name ?? it.type,
@@ -116,6 +121,7 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     const xs = wt.polygon.outer.map(p => p[0]), ys = wt.polygon.outer.map(p => p[1])
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
+    src.items[id(wt.id)] = wt
     out.items[id(wt.id)] = {
       level: lvl(wt.level), centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, height: t, elevation: top - t,
       rotation: 0, mirror: false, color: wt.finish?.color, name: wt.name ?? WORKTOP_NAME, catalogId: undefined

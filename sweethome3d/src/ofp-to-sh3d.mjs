@@ -1,15 +1,18 @@
 // OpenFloorPlan 0.0.1 -> Sweet Home 3D.
 //
-// convert(doc) returns { xml, entries, notes }: the Home.xml text, the zip
-// entries of a .sh3d (Home.xml first, then one generated model per kind of
-// piece used), and a list of what was approximated or left out.
+// convert(doc) returns { xml, notes }: the Home.xml text and a list of what
+// was approximated or left out.
 //
-// The .sh3d holds Home.xml and the models only: no serialised Home entry, no
-// ContentDigests, no icons. Absent OFP values take the spec's defaults before
-// anything is written.
+// The .sh3d written is that Home.xml alone, not a zip. Every piece names a
+// piece of Sweet Home 3D's default catalogue (its catalogId and the path of its
+// model inside the app), and Sweet Home 3D, finding no zip to read models from,
+// takes them from that catalogue, as it does for its own demo homes. So the
+// file carries no model, and shows the catalogue's furniture, doors and
+// windows. Absent OFP values take the spec's defaults before anything is
+// written.
 
 import { el, xmlDocument } from './xml.mjs'
-import * as models from './models.mjs'
+import { BOX, STAIRCASE, forType, forOpening } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise
@@ -69,12 +72,9 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   }
   const levelAttr = e => (levels.levels.length ? idFor(levels.of(e.level).id) : undefined)
 
-  // ---- models: generated once per kind used ----
-  const modelEntries = new Map()
-  const model = (name, make) => {
-    if (!modelEntries.has(name)) modelEntries.set(name, make())
-    return name
-  }
+  // ---- catalogue pieces ----
+  const ref = p => ({ catalogId: p.catalogId, icon: p.icon, model: p.model })
+  const boxed = []
 
   // ---- levels ----
   const levelEls = levels.levels.map((l, i) => {
@@ -123,7 +123,6 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
 
   // ---- pieces: items and worktops ----
   const pieceEls = []
-  const box = () => model('box.obj', models.box)
   for (const it of doc.items || []) {
     const place = itemPlacement(it, walls)
     if (!place) { notes.push(`item ${it.id}: hosted on a missing wall, not written`); continue }
@@ -134,12 +133,23 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (under) lose('item height above a worktop\'s underside (trimmed to it)', `${it.id} (under ${under})`)
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('item vendor and catalogId of other vendors', it.id)
     if (it.finish?.material) lose('item finish.material', it.id)
+    // An item read from Sweet Home 3D's default catalogue goes back as that
+    // piece; any other as the catalogue's piece for its type, else a box.
+    // (a door or window read with no wall is an item here, but its catalogue
+    // piece is a door or window, which cannot stand as furniture)
+    const own = it.extensions?.sweethome3d?.model
+    const original = it.vendor === 'sweethome3d' && it.catalogId && !it.extensions?.sweethome3d?.doorOrWindow &&
+      typeof own === 'string' && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(own)
+      ? { catalogId: it.catalogId, model: own } : undefined
+    if (it.vendor === 'sweethome3d' && it.catalogId && !original) notes.push(`item ${it.id}: catalogue piece ${it.catalogId} is not in the default catalogue; written as the piece for its type`)
+    const p = original ?? forType(it.type)
+    if (!p) boxed.push(it.id)
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
-      catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined,
+      ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
       x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
       width: cm(it.width), depth: cm(it.depth), height: cm(itHeight),
-      model: box(), modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color),
+      modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
     }))
@@ -153,7 +163,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(wt.id), level: levelAttr(wt), name: wt.name ?? 'Worktop',
       x: X([(minX + maxX) / 2, (minY + maxY) / 2]), y: Y([(minX + maxX) / 2, (minY + maxY) / 2]), elevation: cm(top - t),
-      width: cm(maxX - minX), depth: cm(maxY - minY), height: cm(t), model: box(), color: argb(wt.finish?.color)
+      ...ref(BOX), width: cm(maxX - minX), depth: cm(maxY - minY), height: cm(t), color: argb(wt.finish?.color)
     }))
   }
 
@@ -221,7 +231,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       x: X(centre), y: Y(centre), elevation: cm(sill - below), angle: fine(angle),
       width: cm(pw), depth: cm(pd), height: cm(ph),
       wallWidth: fine(op.width / pw), wallLeft: fine(FRAME / pw), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
-      model: isDoorway ? model('doorway.obj', () => models.door({ leaf: false })) : isWindow ? model('window.obj', models.window) : sashes.length && !(((op.swingSide ?? 'left') === 'right') !== (process.env.OFP_SH3D_TEST_FLIP_SASH === '1')) ? model('door-back.obj', () => models.door({ back: true })) : model('door.obj', models.door),
+      ...ref(forOpening(op.kind, operation, op.leaves)),
       color: argb(op.finish?.color), wallThickness: fine(thickness / pd), wallDistance: fine(FRAME / pd), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
     }, sashes))
   }
@@ -238,7 +248,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     lose('stair segments, risers and landings (comes back as an item and a floor opening)', st.id)
     if (st.treadFinish) lose('stair treadFinish', st.id)
     const risers = (st.segments || []).reduce((s, g) => s + (g.type === 'flight' || g.type === 'winder' ? g.risers ?? 0 : 0), 0)
-    const mdl = fp.straight && risers > 0 ? model(`stair-${risers}.obj`, () => models.stair(risers)) : box()
+    const mdl = fp.straight && risers > 0 ? STAIRCASE : BOX
     if (!fp.straight) notes.push(`stair ${st.id}: not one straight run; written as a box over its bounding box`)
     const cx = fp.centre[0] * 100, cy = -fp.centre[1] * 100, a = fp.rotation * Math.PI / 180
     const wcm = fp.width * 100, dcm = fp.depth * 100
@@ -261,7 +271,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(st.id), level: from ? idFor(from.id) : levelAttr({}), name: st.name ?? 'Staircase',
       x: fmt(cx), y: fmt(cy), elevation: cm(base), angle: fp.rotation ? fine(a) : undefined,
-      width: fmt(wcm), depth: fmt(dcm), height: cm(height), model: mdl, color: argb(st.finish?.color), staircaseCutOutShape: cut
+      ...ref(mdl), width: fmt(wcm), depth: fmt(dcm), height: cm(height), color: argb(st.finish?.color), staircaseCutOutShape: cut
     }))
   }
   for (const f of doc.floorOpenings || []) {
@@ -367,6 +377,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   for (const k of ['description', 'client', 'project', 'revision', 'created', 'modified', 'location']) if (doc.metadata?.[k] !== undefined) lose(`metadata.${k}`, 'file')
   if (doc.displayUnits) lose('displayUnits', 'file')
 
+  if (boxed.length) notes.push(`items written as the catalogue's plain box (no catalogue piece for their type): ${boxed.join(', ')}`)
   for (const [what, ids] of lost) notes.push(`not written: ${what}: ${ids.join(', ')}`)
 
   const firstLevel = levels.levels[0]
@@ -380,5 +391,5 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     ...compassEls, ...levelEls, ...pieceEls, ...wallEls, ...roomEls, ...polylineEls, ...dimensionEls, ...labelEls
   ])
   const xml = xmlDocument(home)
-  return { xml, entries: [{ name: 'Home.xml', data: xml }, ...[...modelEntries].map(([name, data]) => ({ name, data }))], notes }
+  return { xml, notes }
 }

@@ -10,11 +10,16 @@ pieces each name a piece of Sweet Home 3D's default furniture catalogue, by
 catalogue id and by the path of its model inside the app. Finding no zip,
 Sweet Home 3D takes every model from its catalogue, as it does for its own
 demo homes, so the file carries no model and shows the catalogue's furniture,
-doors and windows. Diarmid confirmed this in the app on 2026-12-18 (below).
+doors and windows. Diarmid saw this work in the app on 2026-12-18, with two
+test files written from Gridsnap templates, not with the demo files (below).
 
-**The files in `demo/` have not been opened in this form** (table below).
-Otherwise the writer is checked only against the reader (`consistency`), so
-the two could agree and both be wrong.
+**Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). Earlier
+versions of all three demo files opened with no warnings. Of the problems
+found then, the empty plan and the grey windows were seen fixed; the others
+are fixed but not yet seen. **The demo files as they are now, which
+use catalogue pieces, have not been opened.** Re-open `01`, `02` and `03`
+before relying on them. Apart from that, the writer is checked only against
+the reader (`consistency`), so the two could agree and both be wrong.
 
 ## Commands
 
@@ -82,46 +87,48 @@ ignored.
 
 ## Opened in Sweet Home 3D
 
-Diarmid opened the files in the Sweet Home 3D desktop app (7.6.1) on
-2026-12-18. The demo files have changed since: they now use catalogue pieces,
-so "Looks right" is not yet confirmed for the files as they are now.
+Every check below is by Diarmid on 2026-12-18, in Sweet Home 3D 7.6.1 (the
+free SourceForge download). A file with "not opened" in the last column has
+changed since he looked.
 
-Catalogue pieces by reference: on 2026-12-18 Diarmid opened two files written
-this way from Gridsnap templates (outside this repository). Both opened, with
-the catalogue's furniture, doors and windows in 3D; a cooker then stood on the
-floor at hob height, since fixed (a cooker is a `rangeCooker`).
+| File | Opened, on which version | Result | As it is now |
+|---|---|---|---|
+| `test/fixtures/sh3d/ofp-test-1.sh3d` (hand-written zip, input to the reader) | this version | opens with no warnings; its door and window are the fixture's own box model, so they draw as blocks | opened (unchanged since) |
+| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting) | opens; the four corners close | not opened |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, then `cdc0863` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now". The worktop fix was not commented on | not opened |
+| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, then `cdc0863` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time" (his re-saved copy agrees with ours: selected level, levels on every element) | not opened |
 
-| File | Opened (earlier version, 2026-12-18) | Looks right |
-|---|---|---|
-| `test/fixtures/sh3d/ofp-test-1.sh3d` (a zip; read, not written) | no warnings; its door and window are the fixture's own box model, so they are blocks | not yet |
-| `demo/from-ofp/01-single-room.sh3d` | corners close | not yet |
-| `demo/from-ofp/02-open-plan-flat.sh3d` | good; the worktop's top flickered, and windows were grey (both changed since) | not yet |
-| `demo/from-ofp/03-two-level-house.sh3d` | 3D and stair good; the plan was empty, and the door's head flickered (both changed since) | not yet |
+Since `cdc0863` the three demo files were regenerated twice:
 
-Seen in the app:
+- `2b9ec17` changed our generated windows to the built-in glass materials
+  Sweet Home 3D's own windows use. This was never opened.
+- `f3f5e8d` superseded it: the writer now names Sweet Home 3D's own catalogue
+  pieces (doors, windows, stair, furniture) in a `.sh3d` that is a bare
+  `Home.xml`, and writes no models.
 
-- A `.sh3d` holding only `Home.xml` and models opens with no warnings (the
-  writer's earlier form; it no longer writes models).
-- A `.sh3d` that is a bare `Home.xml` naming catalogue pieces opens, showing
-  the catalogue's models.
-- Corners close.
-- The stair looks right in 3D, and doors and windows stand upright, so the
-  models' axes hold (x width, y up, z depth, front towards +z).
-- A file with levels names its lowest level as the selected one, and the
-  plan then shows it (before, with none selected, the plan was empty).
-- Which side doors open to: the reader's reading of Sweet Home 3D's sashes
+So none of the following has been seen in these files:
+
+- the catalogue's doors and windows, including their glazing;
+- the catalogue's stair;
+- the bare-`Home.xml` form;
+- the worktop fix;
+- the door-frame flicker fix.
+
+Catalogue pieces by reference have been seen elsewhere. On 2026-12-18 Diarmid
+opened two test files written that way from Gridsnap templates, outside this
+repository. Both opened with the catalogue's furniture, doors and windows in
+3D. A cooker then stood on the floor at hob height; that is since fixed (a
+cooker is a `rangeCooker`).
+
+Settled by these checks:
+
+- Corners close when joined walls' ends meet where their centre lines cross.
+- With levels, the file must name a selected level, or the plan is empty.
+- Which side doors open to: our reader's reading of Sweet Home 3D's sashes
   matches the app's own plan of one of its demo homes for both of its
   swinging doors. The writer uses the same reading.
-
-Changed since, and not yet seen:
-
-- Door and window frames reach 1 cm past their hole on each side and stand
-  1 cm proud of each wall face, so no frame face shares a plane with a reveal
-  or a wall face.
-- Doors and windows are the catalogue's, stretched to the opening: a door
-  swinging to the back of its wall shows its leaf where the catalogue model
-  has it (the plan's swing arc is still right).
-- A unit under a worktop stops at the worktop's underside.
+- Example 04 (drawing only) shows nothing in 3D, as expected. It is now test
+  only (above).
 
 ## What is lost
 

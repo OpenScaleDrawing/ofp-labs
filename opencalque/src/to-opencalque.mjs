@@ -413,6 +413,11 @@ class Writer {
     else if (shape === 'diameter') props[a] = Math.max(w, d)
     else if (shape === 'cornerSofa') Object.assign(props, { length: w, returnLength: d })
     if (row.height && typeof i.height === 'number') props[row.height] = mm(i.height)
+    // OFP gives a table no seat count, and OpenCalque's default, 6, draws three
+    // 450 mm chairs to a side whatever the table's length. Its own example tables
+    // seat about one to each 600 mm of a long side (1200 mm: 4, 1800: 6, 2200: 8);
+    // a table is given as many, no more than fit without chairs overlapping.
+    if (spec.kind === 'furn.table' && props.seats === undefined) props.seats = tableSeats(props.length)
     const size = sizeOf(spec.kind, props)
     const t = { x: 0, y: 0, rotation: angle(rotation), flipX: !!i.mirror }
     const node = { ...this.base(i, 'items', parent, 'parametric'), kind: spec.kind, props, ...roundPoint(sub(centre, place(size.centre, t))) }
@@ -550,6 +555,13 @@ function validProps(kind, props, except) {
     if (p.type === 'list' ? Array.isArray(v) : typeof v === typeof p.default && (!p.options || p.options.includes(v))) out[p.key] = v
   }
   return out
+}
+
+// Seats for a table of this length (mm): about one to each 600 mm of each long
+// side, as OpenCalque's own examples have, and no more than its 450 mm chairs fit.
+export function tableSeats(length) {
+  const perSide = Math.max(1, Math.min(Math.round(length / 600), Math.floor(length / 450)))
+  return 2 * perSide
 }
 
 const roundPoint = ({ x, y }) => ({ x: roundTo(x, 0.1), y: roundTo(y, 0.1) })

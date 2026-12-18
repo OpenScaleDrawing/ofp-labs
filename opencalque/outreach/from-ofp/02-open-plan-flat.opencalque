@@ -286,7 +286,8 @@
       "kind": "furn.table",
       "props": {
         "length": 1200,
-        "width": 800
+        "width": 800,
+        "seats": 4
       },
       "x": 1000,
       "y": -2600

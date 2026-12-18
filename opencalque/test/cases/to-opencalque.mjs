@@ -1,5 +1,5 @@
 import { checkOpenCalque } from '../../src/checks.mjs'
-import { assemble, hostedPlace, toOpenCalque } from '../../src/to-opencalque.mjs'
+import { assemble, hostedPlace, tableSeats, toOpenCalque } from '../../src/to-opencalque.mjs'
 import { toOfp } from '../../src/to-ofp.mjs'
 import { course, middleAcross } from '../../src/adapter.mjs'
 import { KINDS } from '../../src/tables.mjs'
@@ -174,6 +174,19 @@ export default [
       for (const id of ['f-balustrade', 'f-balustrade-end']) ok(lists.losses.some((l) => l.startsWith(`${id}: an open wall`)), `${id} reported\n${lists.losses.join('\n')}`)
       const joins = back.walls.flatMap((w) => (w.connections ?? []).map((c) => [w.id, c.at, c.to, c.toEnd ?? 'T']))
       ok(joins.some(([a, , b, end]) => end !== 'T' && [a, b].sort().join() === 'f-balustrade,f-balustrade-end'), `a corner between the two: ${JSON.stringify(joins)}`)
+    },
+  },
+  {
+    // OpenCalque draws floor(seats / 2) chairs, 450 mm wide, along each long side,
+    // spaced length / that count apart (warehouse furniture.json, furn.table).
+    name: "example 02's dining table gets seats whose chairs fit along it, as OpenCalque's own tables do",
+    async run() {
+      const { doc } = await convert('02-open-plan-flat')
+      const { length, seats } = doc.nodes['table-1'].props
+      equal([length, seats], [1200, 4], 'table-1: 1.2 m long, 4 seats')
+      ok(length / Math.max(1, Math.floor(seats / 2)) >= 450, 'its chairs do not overlap')
+      equal([1200, 1800, 2200].map(tableSeats), [4, 6, 8], "OpenCalque's own example tables")
+      ok(tableSeats(500) === 2 && tableSeats(800) === 2, 'a short table: one chair a side')
     },
   },
 ]

@@ -131,6 +131,7 @@ class Writer {
     for (const l of ofp.labels ?? []) this.label(l)
     for (const c of ofp.compasses ?? []) this.compass(c)
     for (const b of ofp.scaleBars ?? []) this.scaleBar(b)
+    for (const node of ofp.extensions?.opencalque?.unhosted ?? []) this.unhosted(node)
 
     // OpenCalque needs a layer even in a drawing with nothing on it.
     if (this.layers.size === 0) this.layerFor({}, 'walls')
@@ -515,6 +516,16 @@ class Writer {
     if (typeof north === 'number' && north !== 0) node.rotation = angle(north)
     if (c.symbol) this.lose(c.id, `compass symbol "${c.symbol}": drawn as OpenCalque's north arrow`)
     this.add(node)
+  }
+
+  // A door or window that stood in no wall in OpenCalque, kept whole in the
+  // file's extension on the way to OFP: written back as it was.
+  unhosted(node) {
+    if (!isPlain(node) || node.type !== 'parametric' || !KINDS[node.kind]) return
+    const layerName = this.ofp.extensions.opencalque.layers?.find((l) => l.id === node.layer)?.name
+    const { level, layer, order, parent, id, ...rest } = node
+    const el = { id, tags: layerName ? [`layer:${layerName}`] : undefined, level }
+    this.add({ ...this.base(el, 'openings', this.parentOf(el), 'parametric'), ...rest, props: validProps(node.kind, node.props ?? {}, new Set()) })
   }
 
   scaleBar(b) {

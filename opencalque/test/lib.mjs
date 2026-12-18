@@ -9,6 +9,25 @@ import { openSpec } from '../bin/spec.mjs'
 // Thrown by a case that could not run, as opposed to one that ran and failed.
 export class DidNotRun extends Error {}
 
+// Thrown by a case whose input is deliberately not in this repository: a
+// private drawing kept beside it. Reported as SKIPPED, with the reason; not a
+// failure, so a clean clone passes, and not a pass.
+export class Skipped extends Error {}
+
+// A drawing made in OpenCalque to settle readings its examples cannot. It is
+// kept out of this repository at its author's wish; OCOFP_DRAWN names it, and
+// otherwise it is looked for where the maintainers' workspace keeps it.
+export function drawnSample() {
+  const path = process.env.OCOFP_DRAWN ?? fileURLToPath(new URL('../../../../../claude/reference/opencalque/drawn/sample1.opencalque', import.meta.url))
+  let text
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch {
+    throw new Skipped(`the drawn sample is not here (${path}); set OCOFP_DRAWN to run these cases`)
+  }
+  return JSON.parse(text)
+}
+
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 export const SAMPLES_DIR = here('../samples/opencalque/')
 export const SAMPLE_NAMES = ['apartment', 'house', 'office', 'studio']

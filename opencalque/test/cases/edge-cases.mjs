@@ -129,4 +129,19 @@ export default [
       }
     },
   },
+  {
+    name: 'a door or a window standing in no wall is kept in the extension, reported, and comes back',
+    async run() {
+      const doc = drawing({ kind: 'arch.door', props: { width: 900, flip: true }, y: 2000, rotation: 30 })
+      doc.nodes.free = { id: 'free', type: 'parametric', parent: 'p', order: 'a2', layer: 'l', kind: 'arch.window', props: { width: 1200 }, x: 500, y: -2500 }
+      const { ofp, losses } = toOfp(doc)
+      equal(ofp.openings ?? [], [], 'no OFP opening')
+      equal((ofp.extensions.opencalque.unhosted ?? []).map((n) => [n.id, n.kind]), [['o', 'arch.door'], ['free', 'arch.window']], 'kept in the extension')
+      for (const [id, kind] of [['o', 'arch.door'], ['free', 'arch.window']]) ok(losses.some((l) => l.startsWith(`${id}: ${kind} standing in no wall`)), `${id} reported\n${losses.join('\n')}`)
+      const back = written(ofp).doc
+      equal([back.nodes.o.kind, back.nodes.o.x, back.nodes.o.y, back.nodes.o.rotation, back.nodes.o.props.flip], ['arch.door', 1000, 2000, 30, true], 'the door back')
+      equal([back.nodes.free.kind, back.nodes.free.x, back.nodes.free.y], ['arch.window', 500, -2500], 'the window back')
+      equal(checkOpenCalque(back, await spec()).errors, [], 'back passes')
+    },
+  },
 ]

@@ -1,24 +1,28 @@
-// Runs every case in test/cases and prints PASS, FAIL or DID NOT RUN for each.
+// Runs every case in test/cases and prints PASS, FAIL, SKIPPED or DID NOT RUN
+// for each.
 //
-// Exit codes: 0 every case passed; 1 a case failed; 2 a case did not run, or
-// fewer cases ran than EXPECTED (a case file that stopped loading, or lost its
-// cases, must not read as a pass). With no cases at all it exits 2.
+// Exit codes: 0 every case passed or was skipped; 1 a case failed; 2 a case did
+// not run, or fewer cases ran or were skipped than EXPECTED (a case file that
+// stopped loading, or lost its cases, must not read as a pass). With no cases
+// run at all it exits 2. Only the cases of a drawing kept out of this
+// repository skip, each saying why (test/lib.mjs, drawnSample).
 //
 // Cases that need the OFP spec checkout read it from OFP_SPEC (README).
 
 import { readdirSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join } from 'node:path'
-import { DidNotRun } from './lib.mjs'
+import { DidNotRun, Skipped } from './lib.mjs'
 
 // Raise this when cases are added.
-const EXPECTED = 68
+const EXPECTED = 76
 
 const dir = fileURLToPath(new URL('./cases/', import.meta.url))
 const only = process.argv[2]
 let passed = 0
 let failed = 0
 let notRun = 0
+let skipped = 0
 
 for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort()) {
   let cases
@@ -42,7 +46,10 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort()) {
       console.log(`PASS  ${label}`)
       passed++
     } catch (e) {
-      if (e instanceof DidNotRun) {
+      if (e instanceof Skipped) {
+        console.log(`SKIPPED  ${label}: ${e.message}`)
+        skipped++
+      } else if (e instanceof DidNotRun) {
         console.log(`DID NOT RUN  ${label}: ${e.message}`)
         notRun++
       } else {
@@ -54,6 +61,6 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort()) {
 }
 
 const ran = passed + failed
-console.log(`\n${passed} passed, ${failed} failed, ${notRun} did not run (${ran} ran, ${EXPECTED} expected)`)
-if (notRun > 0 || ran === 0 || (!only && ran < EXPECTED)) process.exit(2)
+console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped, ${notRun} did not run (${ran} ran, ${EXPECTED} expected)`)
+if (notRun > 0 || ran === 0 || (!only && ran + skipped < EXPECTED)) process.exit(2)
 process.exit(failed > 0 ? 1 : 0)

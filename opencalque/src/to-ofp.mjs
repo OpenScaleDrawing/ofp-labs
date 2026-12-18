@@ -28,6 +28,7 @@ class Converter {
     this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], floorOpenings: [], worktops: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
     this.metadata = {}
     this.fallbackIds = 0
+    this.unhosted = []
   }
 
   lose(id, what) {
@@ -53,7 +54,7 @@ class Converter {
 
     const ofp = { openfloorplan: '0.0.1', metadata: { ...this.metadata, generator: { tool: 'ofp-labs opencalque converter (proof of concept)' } }, displayUnits: 'mm' }
     for (const [list, elements] of Object.entries(this.lists)) if (elements.length > 0) ofp[list] = elements
-    ofp.extensions = { opencalque: { documentId: doc.id, formatVersion: doc.version, layers: Object.values(doc.layers).map(({ id, name, color }) => ({ id, name, ...(color ? { color } : {}) })) } }
+    ofp.extensions = { opencalque: { documentId: doc.id, formatVersion: doc.version, layers: Object.values(doc.layers).map(({ id, name, color }) => ({ id, name, ...(color ? { color } : {}) })), ...(this.unhosted.length ? { unhosted: this.unhosted } : {}) } }
     return { ofp, losses: this.losses }
   }
 
@@ -114,17 +115,26 @@ class Converter {
 
   wall(node, plan) {
     const { left, right } = wallSides(node)
-    const el = { ...this.common(node, plan, { style: false }), start: toOfpPoint(node.a), end: toOfpPoint(node.b), leftWidth: m(left), rightWidth: m(right) }
-    if (typeof node.height === 'number') el.height = m(node.height)
+    const common = this.common(node, plan, { style: false })
     const finish = this.finish(node.material)
-    if (finish) el.material = finish
-    if (node.bulge) this.lose(node.id, 'a curved wall, drawn straight along its chord')
     const ext = {}
     if (node.joins) ext.joins = node.joins
     if (node.edges) ext.edges = node.edges
     if (node.material) ext.material = node.material
-    if (Object.keys(ext).length) el.extensions = { opencalque: ext }
-    this.lists.walls.push(el)
+    // OFP 0.0.1 has no curved walls: a curved one becomes a chain of straight
+    // walls along its arc, the first keeping its id and, in its extension, the bulge.
+    const points = node.bulge ? arcPoints(node.a, node.b, node.bulge) : [node.a, node.b]
+    if (node.bulge) {
+      ext.bulge = node.bulge
+      this.lose(node.id, `a curved wall (bulge ${node.bulge} mm): drawn as ${points.length - 1} straight walls along its arc`)
+    }
+    for (let i = 0; i < points.length - 1; i++) {
+      const el = { ...common, id: i === 0 ? common.id : `${common.id}-${i + 1}`, start: toOfpPoint(points[i]), end: toOfpPoint(points[i + 1]), leftWidth: m(left), rightWidth: m(right) }
+      if (typeof node.height === 'number') el.height = m(node.height)
+      if (finish) el.material = finish
+      if (i === 0 && Object.keys(ext).length) el.extensions = { opencalque: ext }
+      this.lists.walls.push(el)
+    }
   }
 
   // Walls laid face to face are one built-up wall to OpenCalque: a door cuts
@@ -146,7 +156,8 @@ class Converter {
           const qLeft = sameWay ? qa.across - qs.left : qa.across - qs.right
           const qRight = sameWay ? qa.across + qs.right : qa.across + qs.left
           if (Math.abs(qLeft - ps.right) <= 0.5 || Math.abs(qRight + ps.left) <= 0.5) {
-            this.lose(`${p.id}, ${q.id}`, 'walls laid against each other, one built-up wall in OpenCalque: kept as separate walls')
+            const through = leavesOf(this.doc, plan.root.id).filter((n) => [p.id, q.id].includes(hostOf(this.doc, n)?.id)).map((n) => n.id)
+            this.lose(`${p.id}, ${q.id}`, `walls laid against each other, one built-up wall in OpenCalque: kept as separate walls${through.length ? `; ${through.join(', ')} cut${through.length === 1 ? 's' : ''} both in OpenCalque, only its own wall in OFP` : ''}`)
           }
         }
       }
@@ -374,7 +385,12 @@ class Converter {
 
   opening(node, plan) {
     const host = hostOf(this.doc, node)
-    if (!host) return this.lose(node.id, `${node.kind} in no wall: left out`)
+    if (!host || host.bulge) {
+      // OpenCalque lets a door or window stand in no wall; an OFP opening needs
+      // one. It is kept whole in the file's extension, so it can come back.
+      this.unhosted.push({ ...node, ...(plan.level ? { level: plan.level } : {}) })
+      return this.lose(node.id, host ? `${node.kind} in a curved wall: OFP 0.0.1 has none, kept in the file's extension only` : `${node.kind} standing in no wall: OFP openings need one, kept in the file's extension only`)
+    }
     const props = resolveProps(node.kind, node.props)
     const span = openingSpan(node)
     const c = course(host)
@@ -540,4 +556,32 @@ function componentBounds(doc, componentId) {
     }
   }
   return box.x0 <= box.x1 && box.y0 <= box.y1 ? box : null
+}
+
+// Points along a curved wall's middle line, from a to b: a circular arc whose
+// middle stands `bulge` off the chord, positive to the right of a→b on screen.
+// One straight piece for every 15 degrees of arc, at least two.
+function arcPoints(a, b, bulge) {
+  const chord = Math.hypot(b.x - a.x, b.y - a.y)
+  const s = Math.min(Math.abs(bulge), chord / 2)
+  const radius = (chord * chord) / 4 / (2 * s) + s / 2
+  const d = { x: (b.x - a.x) / chord, y: (b.y - a.y) / chord }
+  const out = { x: -d.y * Math.sign(bulge), y: d.x * Math.sign(bulge) }
+  const centre = { x: (a.x + b.x) / 2 + out.x * (s - radius), y: (a.y + b.y) / 2 + out.y * (s - radius) }
+  const from = Math.atan2(a.y - centre.y, a.x - centre.x)
+  // The arc is never more than half a circle; it turns the way that passes the
+  // middle point, which stands off the chord on the bulging side.
+  const size = 2 * Math.asin(Math.min(1, chord / 2 / radius))
+  const towards = (t) => ({ x: centre.x + radius * Math.cos(t), y: centre.y + radius * Math.sin(t) })
+  const apex = { x: (a.x + b.x) / 2 + out.x * s, y: (a.y + b.y) / 2 + out.y * s }
+  const mid = towards(from + size / 2)
+  const sweep = Math.hypot(mid.x - apex.x, mid.y - apex.y) < 1e-6 * radius + 1e-6 ? size : -size
+  const n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 12)))
+  const pts = [a]
+  for (let i = 1; i < n; i++) {
+    const t = from + (sweep * i) / n
+    pts.push({ x: roundTo(centre.x + radius * Math.cos(t), 0.1), y: roundTo(centre.y + radius * Math.sin(t), 0.1) })
+  }
+  pts.push(b)
+  return pts
 }

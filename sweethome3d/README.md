@@ -16,7 +16,7 @@ three demo files and in files written from Gridsnap templates (below).
 **Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). All
 three demo files, written with catalogue pieces, opened and looked good, with
 two remarks: example 03's balustrade was a solid wall (now the catalogue's
-railing, not yet seen), and doors show closed in 3D (the catalogue's door is
+railing, seen right), and doors show closed in 3D (the catalogue's door is
 closed, and the app has no setting to open doors; left as it is). Apart from
 that, the writer is checked only against the reader (`consistency`), so the
 two could agree and both be wrong.
@@ -96,7 +96,7 @@ changed since he looked.
 | `test/fixtures/sh3d/ofp-test-1.sh3d` (hand-written zip, input to the reader) | this version | opens with no warnings; its door and window are the fixture's own box model, so they draw as blocks | opened (unchanged since) |
 | `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting), then `f3f5e8d` (catalogue pieces) | opens; the four corners close; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`) |
 | `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now"; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`: OpenFloorPlan `3926ec8` changed the example's notes only) |
-| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D. Changed since: the balustrade is now the catalogue's railing (`4ffb740`), and OpenFloorPlan `3926ec8` added a second length of it across the stairwell's low end | not opened |
+| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D; at `cb251cb` (railings, OpenFloorPlan `3926ec8`): the two railings stand along the stairwell, and the 3D floor is cut only over the stair's top three quarters, as OFP's floor opening says | opened (unchanged since `cb251cb`) |
 
 Since `cdc0863`, `2b9ec17` changed our generated windows to built-in glass
 materials (never opened), and `f3f5e8d` superseded it: the writer names Sweet
@@ -116,6 +116,10 @@ Settled by these checks:
 - Which side doors open to: our reader's reading of Sweet Home 3D's sashes
   matches the app's own plan of one of its demo homes for both of its
   swinging doors. The writer uses the same reading.
+- A staircase's cut-out shows only in 3D. The plan of the level above draws the
+  whole staircase over the floor whatever its cut-out (Sweet Home 3D's
+  `PlanComponent` applies no cut-out to rooms or pieces), so a hole smaller
+  than the stair looks like the whole stair there.
 - Example 04 (drawing only) shows nothing in 3D, as expected. It is now test
   only (above).
 

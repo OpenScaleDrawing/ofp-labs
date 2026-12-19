@@ -48,7 +48,7 @@
       "svg": "from-ofp/03-two-level-house.svg",
       "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
       "readBackValidated": true,
-      "openedInApp": false
+      "openedInApp": true
     }
   ]
 }

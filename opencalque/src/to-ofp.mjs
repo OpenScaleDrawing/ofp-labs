@@ -419,16 +419,16 @@ class Converter {
 
   polyline(node, plan) {
     let points = node.points
-    if (node.smooth) {
-      if (node.smooth === true) points = catmullRom(points, !!node.closed)
-      this.entry('changed', node.id, node.smooth === true ? 'a smooth curve: flattened into straight segments' : 'a spline: drawn through its control points')
-    }
+    if (node.smooth === true) points = catmullRom(points, !!node.closed)
     const pts = points.map(toOfpPoint).filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
-    if (node.closed && pts.length >= 3) {
+    const polygon = node.closed && pts.length >= 3
+    // a line left out is only lost: nothing is said about how it would have been drawn
+    if (!polygon && pts.length < 2) return this.entry('lost', node.id, 'a line of fewer than two distinct points: left out')
+    if (node.smooth) this.entry('changed', node.id, node.smooth === true ? 'a smooth curve: flattened into straight segments' : 'a spline: drawn through its control points')
+    if (polygon) {
       if (pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop()
       return this.shape(node, plan, { kind: 'polygon', outer: pts })
     }
-    if (pts.length < 2) return this.entry('lost', node.id, 'a line of fewer than two distinct points: left out')
     this.shape(node, plan, { kind: 'polyline', points: pts })
   }
 
@@ -548,6 +548,8 @@ class Converter {
   }
 
   stair(node, plan) {
+    // first, so the entries below name the element by its OFP id
+    const el = { ...this.common(node, plan, { level: false, style: false }) }
     const p = resolveProps(node.kind, node.props)
     const w = Math.max(1, p.width)
     const t = Math.max(1, p.tread)
@@ -566,7 +568,6 @@ class Converter {
       if (gap > 0) this.entry('changed', node.id, `a U stair with a ${gap} mm gap between its flights: OFP does not say where its second flight sits on the wider landing, so a reader may draw it centred`)
     }
     if (p.goes === 'Down') this.entry('changed', node.id, 'a stair drawn going down: written going up from this plan')
-    const el = { ...this.common(node, plan, { level: false, style: false }) }
     if (plan.level) {
       el.from = plan.level
       const levels = this.lists.levels

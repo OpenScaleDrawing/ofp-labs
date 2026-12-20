@@ -460,6 +460,8 @@ class Writer {
   }
 
   shape(s) {
+    // a shape left out is only lost, with nothing said about its properties
+    if (!['polygon', 'polyline', 'ellipse', 'curve'].includes(s.kind)) return this.entry('lost', s.id, `a shape of kind "${s.kind}": not converted`)
     const parent = this.parentOf(s)
     const node = { ...this.base(s, 'drawing', parent, 'polyline'), ...this.style(s) }
     if (s.kind === 'polygon') {
@@ -479,7 +481,7 @@ class Writer {
     } else if (s.kind === 'curve') {
       Object.assign(node, { points: flattenCurve(s.points ?? [], !!s.closed).map(toOcPoint), ...(s.closed ? { closed: true } : {}) })
       this.entry('changed', s.id, 'a curve: drawn as straight segments')
-    } else return this.entry('lost', s.id, `a shape of kind "${s.kind}": not converted`)
+    }
     this.add(node)
   }
 
@@ -490,9 +492,9 @@ class Writer {
       const wall = this.walls.get(dim.of.element)?.ofp ?? (this.ofp.separators ?? []).find((s) => s.id === dim.of.element)
       from = dim.derived?.from ?? wall?.start
       to = dim.derived?.to ?? wall?.end
-      if ((dim.of.edge ?? 'reference') !== 'reference' && !dim.derived) this.entry('changed', dim.id, 'a dimension of a wall face: measured along the wall\'s line')
     }
     if (!Array.isArray(from) || !Array.isArray(to)) return this.entry('lost', dim.id, 'a dimension whose ends cannot be found: left out')
+    if (dim.of && (dim.of.edge ?? 'reference') !== 'reference' && !dim.derived) this.entry('changed', dim.id, 'a dimension of a wall face: measured along the wall\'s line')
     const parent = dim.of ? this.walls.get(dim.of.element)?.node.parent ?? this.parentOf(dim) : this.parentOf(dim)
     // OFP's offset is positive to the left of from→to, OpenCalque's to the right.
     this.add({ ...this.base(dim, 'drawing', parent, 'dimension'), ...this.style(dim), a: toOcPoint(from), b: toOcPoint(to), offset: mm(-(dim.offset ?? 0)) })

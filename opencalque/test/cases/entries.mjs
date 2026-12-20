@@ -34,10 +34,14 @@ export function matchesLosses(losses, entries, ofpId = (id) => id) {
     return i < 0 ? null : left.splice(i, 1)[0]
   }
   for (const line of losses) {
-    const listed = left.filter((e) => e.text === line && e.elementId !== undefined && e.group === line)
     if (take((e) => e.text === line && e.fileLevel)) continue
-    if (listed.length) {
-      for (const e of listed) left.splice(left.indexOf(e), 1)
+    if (left.some((e) => e.text === line && e.elementId !== undefined && e.group === line)) {
+      // a file-level line listing elements: as many entries as it names,
+      // "views (a, b): …" or "2 image(s): …"
+      const count = /^(\d+) /.exec(line)?.[1]
+      const named = count ? Number(count) : /\(([^)]*)\)/.exec(line)?.[1].split(', ').length
+      ok(Number.isInteger(named) && named > 0, `"${line}": cannot tell how many elements it lists`)
+      for (let n = 0; n < named; n++) ok(take((e) => e.text === line && e.elementId !== undefined && e.group === line), `"${line}": ${n} of ${named} entries`)
       continue
     }
     const e = left.find((e) => e.elementId !== undefined && line.endsWith(`: ${e.text}`))
@@ -162,6 +166,12 @@ export default [
       const threw = (fn) => { try { fn() } catch { return true } return false }
       ok(threw(() => matchesLosses([line], [{ kind: 'changed', elementId: 'a', text: what }])), 'a missing second id was not caught')
       ok(threw(() => matchesLosses([], [{ kind: 'lost', fileLevel: true, text: 'x' }])), 'an entry with no line was not caught')
+      const views = 'views (One, v2): OpenCalque has no views of this kind'
+      const view = (id) => ({ kind: 'lost', elementId: id, text: views, group: views })
+      matchesLosses([views], [view('v1'), view('v2')])
+      ok(threw(() => matchesLosses([views], [view('v1')])), 'a file-level line listing two elements, with one entry, was not caught')
+      const images = '2 image(s): not converted'
+      ok(threw(() => matchesLosses([images], [{ kind: 'lost', elementId: 'i1', text: images, group: images }])), 'an image line with one of its two entries was not caught')
     },
   },
   {
@@ -217,6 +227,46 @@ export default [
       const r = toOpenCalque(ofp)
       equal(r.entries.map((e) => [e.kind, e.elementId ?? 'file']), [['lost', 'u1'], ['lost', 'file']], 'entries')
       matchesLosses(r.losses, r.entries)
+    },
+  },
+  {
+    name: 'an element that is not written gets only its lost entry, both ways',
+    run() {
+      const ofp = {
+        openfloorplan: '0.0.1', walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1 }],
+        openings: [{ id: 'o', wall: 'gone', kind: 'door', position: 1, width: 0.9, tags: ['status:new'] }],
+        items: [{ id: 'i', type: 'sofa', position: [1, 1], host: { wall: 'gone', position: 1 }, tags: ['x'], width: 1, depth: 1 }],
+        shapes: [{ id: 's', kind: 'blob', tags: ['y'], confidence: 'low', extensions: { foo: { a: 1 } } }],
+        dimensions: [{ id: 'd', of: { element: 'gone', edge: 'left' }, offset: 0.2, tags: ['z'] }],
+        labels: [{ id: 'l', text: 'hi', size: 0.2, attachment: { element: 'gone' }, tags: ['q'] }],
+      }
+      const r = toOpenCalque(ofp)
+      for (const id of ['o', 'i', 's', 'd', 'l']) equal(r.entries.filter((e) => e.elementId === id).map((e) => e.kind), ['lost'], `ofp -> opencalque: ${id}`)
+      matchesLosses(r.losses, r.entries)
+      const doc = clone(sample('house'))
+      const page = Object.values(doc.nodes).find((n) => n.type === 'page')
+      doc.nodes.dot = { id: 'dot', type: 'polyline', parent: page.id, order: 'z0', layer: Object.keys(doc.layers)[0], points: [{ x: 5, y: 5 }, { x: 5, y: 5 }], smooth: 'spline' }
+      const back = toOfp(doc)
+      equal(back.entries.filter((e) => e.elementId === 'dot').map((e) => e.kind), ['lost'], 'opencalque -> ofp: a spline of one point')
+      matchesLosses(back.losses, back.entries)
+    },
+  },
+  {
+    name: 'OpenCalque to OFP: stair entries name the stair by its OFP id',
+    run() {
+      const doc = clone(sample('studio'))
+      const stair = doc.nodes.n_7ylt3fdizh
+      ok(stair?.kind === 'arch.stair.u', 'precondition: the studio has a U stair')
+      stair.props = { ...stair.props, gap: 100, goes: 'Down' }
+      delete doc.nodes.n_7ylt3fdizh
+      stair.id = 'x stair'
+      doc.nodes['x stair'] = stair
+      const r = toOfp(doc)
+      const written = r.ofp.stairs.map((s) => s.id)
+      equal(written.length, 1, 'precondition: one stair written')
+      ok(written[0] !== 'x stair', 'precondition: written under another id')
+      equal(r.entries.filter((e) => /U stair|going down/.test(e.text)).map((e) => e.elementId), [written[0], written[0]], 'stair entries')
+      matchesLosses(r.losses, r.entries, (id) => (id === 'x stair' ? written[0] : id))
     },
   },
 ]

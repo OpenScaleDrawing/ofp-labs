@@ -181,10 +181,12 @@ Whatever OFP has no place for is kept per element in
 ## Report entries
 
 Both conversions return, besides `notes`, the same facts as `entries`
-(`src/entries.mjs`), which a page can count and group: each is `lost`,
-`changed`, `appOnly` (Sweet Home 3D data kept in `extensions.sweethome3d`,
-one per element and level) or `info`, about one element (`elementId`) or the
-file (`fileLevel`). A note that lists elements gives one entry per element; a
+(`src/entries.mjs`), which a page can count and group: each is `lost` (a
+whole element, or the file's own data, is not in the output), `changed` (the
+element is in the output, but different: a property it loses is a change to
+it), `appOnly` (Sweet Home 3D data kept in `extensions.sweethome3d`, one per
+element and level) or `info`, about one element (`elementId`) or the file
+(`fileLevel`). A note that lists elements gives one entry per element; a
 note that only counts (T-junctions, crowded corners) gives one file-level
 entry with the number in its text. `complete` is always `false`: the tables
 below say what is lost, but the converters do not list every loss.

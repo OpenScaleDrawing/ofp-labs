@@ -302,7 +302,7 @@ export function convert (xmlText) {
             if (Math.abs(open - 90) > 0.5 && !isWindow) op.openAngle = r3(Math.min(open, 180))
           } else if (/slid/i.test(name)) op.operation = 'sliding'
           else if (/double-hung|hung/i.test(name)) op.operation = 'verticalSliding'
-          else if (!isWindow) note('lost', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
+          else if (!isWindow) note('changed', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
         }
         if (color(a.color)) op.finish = { color: color(a.color) }
         if (group) op.tags = group
@@ -353,7 +353,7 @@ export function convert (xmlText) {
           return P(x + lx * c - ly * sn, y + lx * sn + ly * c)
         }
         ofp.floorOpenings.push({ id: uid(`${item.id}-hole`), level: levelMap[above.attrs.id], polygon: { outer: ring.map(corner) } })
-      } else note('lost', item.id, `stair ${item.id}: floor opening not written (${above ? `cut-out "${a.staircaseCutOutShape}" is not made of straight lines` : 'no level above within the stair\'s reach'})`)
+      } else note('changed', item.id, `stair ${item.id}: floor opening not written (${above ? `cut-out "${a.staircaseCutOutShape}" is not made of straight lines` : 'no level above within the stair\'s reach'})`)
       note('changed', item.id, `stair ${item.id} "${a.name}": written as an item of type ${item.type} (an OFP staircase needs flights the file does not give)`)
     }
   }
@@ -433,7 +433,7 @@ export function convert (xmlText) {
       shape = { kind: 'curve', points: cp, closed: closed || undefined }
     } else if (a.closedPath === 'true' && pts.length >= 3) shape = { kind: 'polygon', outer: pts.map(p => P(...p)) }
     else shape = { kind: 'polyline', points: pts.map(p => P(...p)) }
-    if ((a.startArrowStyle && a.startArrowStyle !== 'NONE') || (a.endArrowStyle && a.endArrowStyle !== 'NONE')) note('lost', id, `polyline ${i}: arrowheads lost`)
+    if ((a.startArrowStyle && a.startArrowStyle !== 'NONE') || (a.endArrowStyle && a.endArrowStyle !== 'NONE')) note('changed', id, `polyline ${i}: arrowheads lost`)
     return { id, level: lvl(a.level), ...shape, style, extensions: ext({ capStyle: a.capStyle, joinStyle: a.joinStyle, startArrowStyle: a.startArrowStyle, endArrowStyle: a.endArrowStyle }) }
   })
   const cmp = kids(home, 'compass')[0]

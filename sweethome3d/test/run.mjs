@@ -350,6 +350,100 @@ test('entries: every fixture, both ways, gives well-formed entries, complete: fa
   assert(n > 50, `precondition: only ${n} entries in all`)
 })
 
+// Every note has its entries, and every entry but the appOnly ones comes
+// from a note: a note is one entry with its own text; a "not written: what:
+// a, b" (or "items what: a, b") note is one entry per element (a corner pair "a:end b:start" one per
+// wall, a count one for the file, "file" the file), grouped under what.
+export function notesMatchEntries (notes, entries) {
+  const left = entries.filter(e => e.kind !== 'appOnly')
+  const take = (pred, why) => {
+    const i = left.findIndex(pred)
+    if (i < 0) throw new Error(`no entry for ${why}`)
+    left.splice(i, 1)
+  }
+  for (const line of notes) {
+    if (left.some(e => e.text === line)) { take(e => e.text === line, `"${line}"`); continue }
+    const groups = new Set(left.map(e => e.group).filter(Boolean))
+    const head = g => [`not written: ${g}: `, `items ${g}: `].find(h => line.startsWith(h))
+    const what = [...groups].find(head)
+    if (!what) throw new Error(`no entry for "${line}"`)
+    for (const item of line.slice(head(what).length).split(', ')) {
+      if (item === 'file') take(e => e.group === what && e.fileLevel, `${line}: the file`)
+      else if (/^\d+$/.test(item)) take(e => e.group === what && e.fileLevel && e.text === `${what}: ${item}`, `${line}: the count`)
+      else if (/^\S+:(start|end) \S+:(start|end)$/.test(item)) for (const end of item.split(' ')) take(e => e.group === what && e.elementId === end.replace(/:(start|end)$/, ''), `${line}: ${end}`)
+      else take(e => e.group === what && e.elementId === item.replace(/ \(.*\)$/, ''), `${line}: ${item}`)
+    }
+  }
+  if (left.length) throw new Error(`entries with no note: ${left.map(e => JSON.stringify(e)).join(' | ')}`)
+}
+
+const COUNTED = { openfloorplan: '0.0.1', metadata: { description: 'd' }, displayUnits: 'mm', walls: [
+  { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }, { at: 'start', to: 'sep' }] },
+  { id: 'b', start: [4, 0], end: [4, 3], leftWidth: 0.1, rightWidth: 0.1 },
+  { id: 'c', start: [2, 3], end: [2, 0.1], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'a' }] },
+  { id: 'd', start: [8, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
+  { id: 'p', start: [0, 10], end: [4, 10], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'q', toEnd: 'start' }] },
+  { id: 'q', start: [4, 10], end: [8, 10.05], leftWidth: 0.1, rightWidth: 0.1 }
+] }
+
+test('entries: every note has its entries, both ways, and every entry a note', () => {
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    notesMatchEntries(r.notes, r.entries)
+    const back = toSh3d(r.ofp)
+    notesMatchEntries(back.notes, back.entries)
+    n += r.notes.length + back.notes.length
+  }
+  const docs = readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`)))
+  const trimmed = JSON.parse(read('ofp/02-open-plan-flat.json'))
+  trimmed.items.find(i => i.id === 'cab-1').height = 1.2
+  for (const doc of [...docs, trimmed, COUNTED]) {
+    const r = toSh3d(doc)
+    notesMatchEntries(r.notes, r.entries)
+    n += r.notes.length
+  }
+  assert(n > 60, `precondition: only ${n} notes`)
+})
+
+test('entries: the note check catches a note with no entry, a missing element and an entry with no note', () => {
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  const threw = fn => { try { fn() } catch { return true } return false }
+  assert(threw(() => notesMatchEntries([...r.notes, 'something new'], r.entries)), 'a note with no entry')
+  const views = r.entries.findIndex(e => e.group === 'views')
+  assert(threw(() => notesMatchEntries(r.notes, r.entries.filter((_, i) => i !== views))), 'a missing element of a list')
+  assert(threw(() => notesMatchEntries(r.notes, [...r.entries, { kind: 'lost', fileLevel: true, text: 'stray' }])), 'an entry with no note')
+})
+
+test('entries: lost names only elements not written; an element written that loses a property is changed', () => {
+  const idsIn = xml => {
+    const ids = new Set()
+    const walk = node => { if (node.attrs?.id) ids.add(node.attrs.id); for (const c of node.children ?? []) walk(c) }
+    walk(homeOf(xml))
+    return ids
+  }
+  let lost = 0, changed = 0
+  for (const doc of [...readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`))), COUNTED]) {
+    const r = toSh3d(doc)
+    const written = idsIn(r.xml)
+    for (const e of r.entries.filter(e => e.elementId !== undefined)) {
+      if (e.kind === 'lost') { lost++; assert(!written.has(e.elementId), `${e.elementId} is written, but "${e.text}" is lost`) }
+      if (e.kind === 'changed') { changed++; assert(written.has(e.elementId), `${e.elementId} is not written, but "${e.text}" is changed`) }
+    }
+  }
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    const written = new Set(Object.values(r.ofp).filter(Array.isArray).flat().map(e => e?.id))
+    for (const e of r.entries.filter(e => e.elementId !== undefined && e.kind !== 'appOnly')) {
+      assert(e.kind === 'lost' ? !written.has(e.elementId) : written.has(e.elementId), `${f}: ${e.kind} ${e.elementId}: "${e.text}"`)
+    }
+  }
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  assertEqual(r.entries.filter(e => ['sep-1', 'view-all'].includes(e.elementId)).map(e => e.kind), ['lost', 'lost'], 'a separator and a view are left out')
+  assert(r.entries.some(e => e.group === 'tags' && e.kind === 'changed'), 'tags on written elements')
+  assert(lost > 0 && changed > 0, `precondition: ${lost} lost, ${changed} changed`)
+})
+
 test('entries: lists are split into one entry per element; the file is fileLevel, never an id', () => {
   const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
   assertEqual(r.entries.filter(e => e.group === 'views').map(e => e.elementId), ['view-all', 'view-empty', 'view-no-appliances'], 'views')
@@ -391,7 +485,7 @@ test('entries: a nearly parallel corner gives one entry for each of its walls', 
     { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
     { id: 'b', start: [4, 0], end: [8, 0.05], leftWidth: 0.1, rightWidth: 0.1 }
   ] }
-  assertEqual(toSh3d(doc).entries.filter(e => e.group === 'corner ends left apart').map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
+  assertEqual(toSh3d(doc).entries.filter(e => /^corner ends left apart \(a:end b:start\)$/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
 })
 
 test('entries: the hosted count, the compass note and a renamed id are information', () => {

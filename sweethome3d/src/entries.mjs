@@ -20,15 +20,18 @@ export function entryOf (kind, elementId, text, group, key) {
 }
 
 // One appOnly entry for each element, level and view that keeps data in
-// extensions[app], and one for the file's own extensions[app].
-export function appOnlyEntries (ofp, app, appName) {
+// extensions[app], and one for the file's own extensions[app], leaving out
+// the file's keys named in fileKeysNotEntered (none left: no entry).
+export function appOnlyEntries (ofp, app, appName, { fileKeysNotEntered = [] } = {}) {
   const out = []
-  const one = (ext, id) => {
+  const one = (ext, id, skip = []) => {
     const data = ext?.[app]
     if (!data || typeof data !== 'object') return
-    out.push({ kind: 'appOnly', app, ...(id == null ? { fileLevel: true } : { elementId: String(id) }), text: `${appName} data: ${Object.keys(data).join(', ')}` })
+    const keys = Object.keys(data).filter(k => !skip.includes(k))
+    if (!keys.length) return
+    out.push({ kind: 'appOnly', app, ...(id == null ? { fileLevel: true } : { elementId: String(id) }), text: `${appName} data: ${keys.join(', ')}` })
   }
-  one(ofp.extensions, null)
+  one(ofp.extensions, null, fileKeysNotEntered)
   for (const list of Object.values(ofp)) {
     if (!Array.isArray(list)) continue
     for (const el of list) if (el && typeof el === 'object' && typeof el.id === 'string') one(el.extensions, el.id)

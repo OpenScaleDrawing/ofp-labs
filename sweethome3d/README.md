@@ -64,7 +64,9 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
   `ofp.mjs` (an OFP document read with the spec's defaults applied),
   `room-outline.mjs`, `normalise.mjs` (world geometry, for comparisons),
   `catalogue.mjs` (the catalogue pieces the writer names: ids and paths
-  only), `zip.mjs`, `xml.mjs`, `geometry.mjs`.
+  only), `zip.mjs`, `xml.mjs`, `geometry.mjs`, and `read-sh3d.mjs`, which
+  reads a `.sh3d`'s `Home.xml` with web platform APIs only, so it runs in a
+  browser (below).
 - `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
   `local-demo-homes.mjs`, `catalogue-check.mjs`.
 - `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
@@ -173,6 +175,23 @@ Whatever OFP has no place for is kept per element in
 - arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
   and longitude (which Sweet Home 3D fills from the time zone) are not
   written.
+
+## Reading `.sh3d` in a browser
+
+`src/read-sh3d.mjs` reads a `.sh3d` (or a bare `Home.xml`) from bytes, with
+`DecompressionStream` and nothing from Node. `readSh3d(bytes, { maxHomeBytes })`
+returns `Home.xml`'s text and the number of embedded files, counted as the
+command line counts them: every entry other than `Home.xml`, `Home`,
+`ContentDigests` and directories.
+
+- Sweet Home 3D is recognised only by a positive mark: a zip with a
+  `Home.xml` entry, or XML whose root element is `<home>`. A zip whose only
+  home is `Home` is an older file (`OldSh3d`); anything else is `NotSh3d`.
+- Only `Home.xml` is inflated, and inflating stops as soon as it passes
+  `maxHomeBytes` (20,000,000 by default; `TooLarge`), whatever size the zip
+  declares.
+- `Home.xml`'s size and CRC-32 are checked. Zip64, encrypted and multi-disk
+  zips are refused (`Damaged`), as is anything else damaged.
 
 ## Tests and checks
 

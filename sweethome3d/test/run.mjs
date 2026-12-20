@@ -4,8 +4,9 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts, itemType } from '../src/sh3d-to-ofp.mjs'
@@ -18,6 +19,8 @@ import { isZip, readZip, writeZip } from '../src/zip.mjs'
 import { PIECES } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
+import { readSh3d, listZip, embeddedEntry, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES } from '../src/read-sh3d.mjs'
+import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(HERE, '..')
@@ -130,6 +133,186 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
   const back = readZip(a)
   for (const e of entries) assertEqual(back.get(e.name).toString('utf8'), e.data, `${e.name} round trip`)
   assert(isZip(a) && !isZip(Buffer.from('<?xml')), 'zip sniffing')
+})
+
+// ---- reading .sh3d with web platform APIs only ----
+
+// A zip built by hand, so each case can make one thing wrong. Each entry:
+// { name, data, method (8 deflate, 0 stored), flags, crc, size, extra }.
+function zipOf (entries, { zip64Locator = false } = {}) {
+  const locals = [], centrals = []
+  let offset = 0
+  for (const e of entries) {
+    const raw = Buffer.from(e.data ?? '')
+    const method = e.method ?? 8
+    const packed = method === 8 ? deflateRawSync(raw) : raw
+    const name = Buffer.from(e.name)
+    const extra = e.extra ?? Buffer.alloc(0)
+    const crc = e.crc ?? nodeCrc32(raw), size = e.size ?? raw.length
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(e.flags ?? 0, 6); local.writeUInt16LE(method, 8)
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(size, 22); local.writeUInt16LE(name.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(e.flags ?? 0, 8); central.writeUInt16LE(method, 10)
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(packed.length, 20); central.writeUInt32LE(size, 24); central.writeUInt16LE(name.length, 28); central.writeUInt16LE(extra.length, 30)
+    central.writeUInt32LE(offset, 42)
+    locals.push(local, name, packed)
+    centrals.push(central, name, extra)
+    offset += 30 + name.length + packed.length
+  }
+  const dir = Buffer.concat(centrals)
+  const locator = Buffer.alloc(zip64Locator ? 20 : 0)
+  if (zip64Locator) locator.writeUInt32LE(0x07064b50, 0)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10)
+  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, dir, locator, end])
+}
+
+const HOME_TEXT = "<?xml version='1.0'?>\n<home version='7000'><wall id='w' xStart='0' yStart='0' xEnd='100' yEnd='0' thickness='10'/></home>\n"
+
+async function refusal (promise) {
+  try { await promise } catch (e) { return e }
+  return null
+}
+
+// Counts the bytes the reader takes from the inflater's readable side,
+// pulling only when asked, so the count is what the reader read.
+async function withCountingInflater (fn) {
+  const Real = globalThis.DecompressionStream
+  const seen = { bytes: 0, chunk: 0, made: 0 }
+  globalThis.DecompressionStream = class {
+    constructor (format) {
+      const ds = new Real(format)
+      seen.made++
+      this.writable = ds.writable
+      const inner = ds.readable.getReader()
+      this.readable = new ReadableStream({
+        async pull (c) {
+          const r = await inner.read()
+          if (r.done) return c.close()
+          seen.bytes += r.value.length
+          seen.chunk = Math.max(seen.chunk, r.value.length)
+          c.enqueue(r.value)
+        },
+        cancel (why) { return inner.cancel(why) }
+      }, { highWaterMark: 0 })
+    }
+  }
+  try { return await fn(seen) } finally { globalThis.DecompressionStream = Real }
+}
+
+test('read .sh3d: the PowerShell-made fixture gives its Home.xml and 1 embedded file', async () => {
+  const { xml, embedded } = await readSh3d(new Uint8Array(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d'))))
+  assertEqual(xml, read('sh3d/ofp-test-1.xml'), 'Home.xml')
+  assertEqual(embedded, 1, 'embedded')
+})
+
+test('read .sh3d: takes an ArrayBuffer as well as bytes', async () => {
+  const b = zipOf([{ name: 'Home.xml', data: HOME_TEXT }])
+  const { xml } = await readSh3d(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
+  assertEqual(xml, HOME_TEXT, 'Home.xml')
+})
+
+test('read .sh3d: a stored Home.xml is read', async () => {
+  assertEqual((await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT, method: 0 }]))).xml, HOME_TEXT, 'stored')
+})
+
+test('read .sh3d: a bare Home.xml is read; other XML and other bytes are not Sweet Home 3D', async () => {
+  assertEqual(await readSh3d(Buffer.from(HOME_TEXT)), { xml: HOME_TEXT, embedded: 0 }, 'bare Home.xml')
+  const doctype = "\uFEFF<?xml version='1.0'?><!-- c --><!DOCTYPE home [<!ELEMENT home ANY>]>\n<home/>"
+  assertEqual((await readSh3d(Buffer.from(doctype))).embedded, 0, 'BOM, comment and DOCTYPE before <home>')
+  for (const text of ['<?xml version="1.0"?><nothome/>', '<homes/>', '{"openfloorplan":"0.0.1"}', '']) {
+    assert((await refusal(readSh3d(Buffer.from(text)))) instanceof NotSh3d, `${JSON.stringify(text)} is not Sweet Home 3D`)
+  }
+})
+
+test('read .sh3d: the embedded count leaves out Home.xml, Home, ContentDigests and directories, as the command line does', async () => {
+  const zip = zipOf([
+    { name: 'Home.xml', data: HOME_TEXT }, { name: 'Home', data: 'serialised' }, { name: 'ContentDigests', data: 'x' },
+    { name: 'models/', data: '' }, { name: 'models/0', data: 'a' }, { name: 'models/1', data: 'b' }, { name: '2', data: 'c' }
+  ])
+  assertEqual((await readSh3d(zip)).embedded, 3, 'embedded')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    assertEqual(readHomeXml(join(dir, 'a.sh3d')).notes, ['3 embedded files (models, textures, icons) not carried'], 'the command line\'s count')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+  assertEqual(embeddedEntry(3), { kind: 'lost', fileLevel: true, text: '3 embedded files (models, textures, icons) not carried' }, 'entry')
+  assertEqual(embeddedEntry(0), null, 'no entry for none')
+})
+
+test('read .sh3d: marks: Home only is old, a.txt is not Sweet Home 3D, an OFP package is not Sweet Home 3D', async () => {
+  assert((await refusal(readSh3d(zipOf([{ name: 'Home', data: 'serialised' }, { name: '0', data: 'm' }])))) instanceof OldSh3d, 'Home only')
+  assert((await refusal(readSh3d(zipOf([{ name: 'a.txt', data: 'hello' }])))) instanceof NotSh3d, 'a.txt')
+  assert((await refusal(readSh3d(zipOf([{ name: 'plan.ofp.json', data: '{}' }])))) instanceof NotSh3d, 'an OFP package')
+  assert((await refusal(readSh3d(zipOf([{ name: 'home.xml', data: HOME_TEXT }])))) instanceof NotSh3d, 'names are compared exactly')
+  assertEqual(listZip(zipOf([{ name: 'plan.ofp.json', data: '{}' }])).map(e => Buffer.from(e.name).toString()), ['plan.ofp.json'], 'listZip gives the names, for the caller\'s own marks')
+})
+
+test('read .sh3d: damage is refused: a CRC mismatch, zip64, encryption, a cut-short zip, a wrong size, an unknown method', async () => {
+  const cases = {
+    'a CRC mismatch': zipOf([{ name: 'Home.xml', data: HOME_TEXT, crc: (nodeCrc32(Buffer.from(HOME_TEXT)) ^ 1) >>> 0 }]),
+    'zip64 sizes': zipOf([{ name: 'Home.xml', data: HOME_TEXT, size: 0xffffffff }]),
+    'a zip64 extra field': zipOf([{ name: 'Home.xml', data: HOME_TEXT, extra: Buffer.from([1, 0, 0, 0]) }]),
+    'a zip64 end locator': zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { zip64Locator: true }),
+    'an encrypted entry': zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', flags: 1 }]),
+    'a wrong declared size': zipOf([{ name: 'Home.xml', data: HOME_TEXT, size: HOME_TEXT.length - 1 }]),
+    'an unknown method': zipOf([{ name: 'Home.xml', data: HOME_TEXT, method: 12 }]),
+    'no end record': zipOf([{ name: 'Home.xml', data: HOME_TEXT }]).subarray(0, 60)
+  }
+  for (const [what, bytes] of Object.entries(cases)) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Damaged, `${what}: expected Damaged, got ${e?.name ?? 'no error'}`)
+  }
+  const good = zipOf([{ name: 'Home.xml', data: HOME_TEXT }])
+  const at = 30 + 'Home.xml'.length + 2
+  const flipped = Buffer.from(good); flipped[at] ^= 0xff
+  const e = await refusal(readSh3d(flipped))
+  assert(e instanceof Damaged, `a corrupted deflate stream: got ${e?.name ?? 'no error'}`)
+})
+
+test('read .sh3d: the CRC-32 agrees with node:zlib', () => {
+  for (const s of ['', 'a', HOME_TEXT, 'x'.repeat(100000)]) assertEqual(webCrc32(Buffer.from(s)), nodeCrc32(Buffer.from(s)), `crc of ${s.length} bytes`)
+})
+
+test('read .sh3d: the cap stops inflating: deflated over the cap, and a lying declared size', async () => {
+  const cap = 1_000_000
+  const big = 'x'.repeat(5_000_000)
+  for (const [what, entry] of [['deflated over the cap', { name: 'Home.xml', data: big }], ['a lying declared size', { name: 'Home.xml', data: big, size: 1000 }]]) {
+    await withCountingInflater(async seen => {
+      const e = await refusal(readSh3d(zipOf([entry]), { maxHomeBytes: cap }))
+      assert(e instanceof TooLarge, `${what}: expected TooLarge, got ${e?.name ?? 'no error'}`)
+      assert(seen.bytes <= cap + seen.chunk, `${what}: read ${seen.bytes} bytes, cap ${cap}, largest chunk ${seen.chunk}`)
+      // an honest declared size over the cap is refused before inflating; a
+      // lying one is caught while inflating, and must have been inflated
+      if (entry.size !== undefined) assert(seen.made === 1 && seen.bytes > cap, `${what}: precondition: inflating reached the cap (read ${seen.bytes})`)
+      else assertEqual(seen.made, 0, `${what}: inflated although the declared size is over the cap`)
+    })
+  }
+})
+
+test('read .sh3d: a stored entry over the cap is refused without inflating', async () => {
+  await withCountingInflater(async seen => {
+    const e = await refusal(readSh3d(zipOf([{ name: 'Home.xml', data: 'x'.repeat(2000), method: 0, size: 10 }]), { maxHomeBytes: 1000 }))
+    assert(e instanceof TooLarge, `expected TooLarge, got ${e?.name ?? 'no error'}`)
+    assertEqual(seen.made, 0, 'the inflater ran')
+  })
+  assert((await refusal(readSh3d(Buffer.from(HOME_TEXT), { maxHomeBytes: 10 }))) instanceof TooLarge, 'a bare Home.xml over the cap')
+})
+
+test('read .sh3d: the default cap is 20,000,000 bytes: exactly that is read, one more is refused', async () => {
+  assertEqual(MAX_HOME_BYTES, 20_000_000, 'default')
+  const head = "<?xml version='1.0'?><home>", tail = '</home>'
+  const at = n => head + ' '.repeat(n - head.length - tail.length) + tail
+  const ok = await readSh3d(zipOf([{ name: 'Home.xml', data: at(20_000_000) }]))
+  assertEqual(ok.xml.length, 20_000_000, 'at the cap')
+  await withCountingInflater(async seen => {
+    const e = await refusal(readSh3d(zipOf([{ name: 'Home.xml', data: at(20_000_001), size: 1000 }])))
+    assert(e instanceof TooLarge, `one over: expected TooLarge, got ${e?.name ?? 'no error'}`)
+    assert(seen.bytes <= 20_000_000 + seen.chunk, `read ${seen.bytes}`)
+  })
 })
 
 // ---- catalogue pieces ----

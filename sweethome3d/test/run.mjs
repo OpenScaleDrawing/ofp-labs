@@ -19,7 +19,7 @@ import { isZip, readZip, writeZip } from '../bin/zip.mjs'
 import { PIECES } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
-import { readSh3d, listZip, embeddedEntry, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES } from '../src/read-sh3d.mjs'
+import { readSh3d, listZip, embeddedEntry, isHomeXml, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES, INFLATE_SLICE } from '../src/read-sh3d.mjs'
 import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
@@ -138,8 +138,12 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
 // ---- reading .sh3d with web platform APIs only ----
 
 // A zip built by hand, so each case can make one thing wrong. Each entry:
-// { name, data, method (8 deflate, 0 stored), flags, crc, size, extra }.
-function zipOf (entries, { zip64Locator = false } = {}) {
+// { name, data, method (8 deflate, 0 stored), flags, crc, size, extra, and,
+// in the central directory only, localAt, nameLength, packedSize }. The zip:
+// { zip64Locator (a locator pointing nowhere), zip64 (a valid zip64 end
+// record and locator, the end record's fields set to their zip64 markers),
+// comment, end: { disk, count, cdSize } overrides }.
+function zipOf (entries, { zip64Locator = false, zip64 = false, comment = '', end: endOver = {} } = {}) {
   const locals = [], centrals = []
   let offset = 0
   for (const e of entries) {
@@ -154,19 +158,34 @@ function zipOf (entries, { zip64Locator = false } = {}) {
     local.writeUInt32LE(crc, 14); local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(size, 22); local.writeUInt16LE(name.length, 26)
     const central = Buffer.alloc(46)
     central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(e.flags ?? 0, 8); central.writeUInt16LE(method, 10)
-    central.writeUInt32LE(crc, 16); central.writeUInt32LE(packed.length, 20); central.writeUInt32LE(size, 24); central.writeUInt16LE(name.length, 28); central.writeUInt16LE(extra.length, 30)
-    central.writeUInt32LE(offset, 42)
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(e.packedSize ?? packed.length, 20); central.writeUInt32LE(size, 24); central.writeUInt16LE(e.nameLength ?? name.length, 28); central.writeUInt16LE(extra.length, 30)
+    central.writeUInt32LE(e.localAt ?? offset, 42)
     locals.push(local, name, packed)
     centrals.push(central, name, extra)
     offset += 30 + name.length + packed.length
   }
   const dir = Buffer.concat(centrals)
-  const locator = Buffer.alloc(zip64Locator ? 20 : 0)
-  if (zip64Locator) locator.writeUInt32LE(0x07064b50, 0)
+  const parts = []
+  if (zip64) {
+    const record = Buffer.alloc(56)
+    record.writeUInt32LE(0x06064b50, 0); record.writeBigUInt64LE(44n, 4); record.writeUInt16LE(45, 12); record.writeUInt16LE(45, 14)
+    record.writeBigUInt64LE(BigInt(entries.length), 24); record.writeBigUInt64LE(BigInt(entries.length), 32)
+    record.writeBigUInt64LE(BigInt(dir.length), 40); record.writeBigUInt64LE(BigInt(offset), 48)
+    const locator = Buffer.alloc(20)
+    locator.writeUInt32LE(0x07064b50, 0); locator.writeBigUInt64LE(BigInt(offset + dir.length), 8); locator.writeUInt32LE(1, 16)
+    parts.push(record, locator)
+  } else if (zip64Locator) {
+    const locator = Buffer.alloc(20)
+    locator.writeUInt32LE(0x07064b50, 0)
+    parts.push(locator)
+  }
+  const note = Buffer.from(comment, 'latin1')
   const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10)
-  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16)
-  return Buffer.concat([...locals, dir, locator, end])
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(endOver.disk ?? 0, 4)
+  end.writeUInt16LE(zip64 ? 0xffff : endOver.count ?? entries.length, 8); end.writeUInt16LE(zip64 ? 0xffff : endOver.count ?? entries.length, 10)
+  end.writeUInt32LE(zip64 ? 0xffffffff : endOver.cdSize ?? dir.length, 12); end.writeUInt32LE(zip64 ? 0xffffffff : offset, 16)
+  end.writeUInt16LE(note.length, 20)
+  return Buffer.concat([...locals, dir, ...parts, end, note])
 }
 
 const HOME_TEXT = "<?xml version='1.0'?>\n<home version='7000'><wall id='w' xStart='0' yStart='0' xEnd='100' yEnd='0' thickness='10'/></home>\n"
@@ -580,6 +599,160 @@ test('repeatable: each conversion gives the same bytes and entries twice, and fr
     n++
   }
   assert(n >= 10, `precondition: only ${n} fixtures`)
+})
+
+// Watches what the reader writes to the inflater: the largest write, and
+// any write made while the stream had no room (back-pressure not awaited).
+// The inflater's own writable takes many chunks before it has no room (Node
+// allows 16,384), so a one-chunk writable stands in front of it, as an engine
+// that inflates each chunk whole would behave.
+async function withWatchedWriter (fn) {
+  const Real = globalThis.DecompressionStream
+  const seen = { writes: 0, largest: 0, withoutRoom: 0 }
+  globalThis.DecompressionStream = class {
+    constructor (format) {
+      const ds = new Real(format)
+      const inner = ds.writable.getWriter()
+      const front = new WritableStream({ write: c => inner.write(c), close: () => inner.close(), abort: why => inner.abort(why) }, new CountQueuingStrategy({ highWaterMark: 1 }))
+      this.readable = ds.readable
+      this.writable = {
+        getWriter () {
+          const w = front.getWriter()
+          return {
+            get ready () { return w.ready },
+            get closed () { return w.closed },
+            get desiredSize () { return w.desiredSize },
+            write (chunk) {
+              seen.writes++
+              seen.largest = Math.max(seen.largest, chunk.length)
+              if (w.desiredSize !== null && w.desiredSize <= 0) seen.withoutRoom++
+              return w.write(chunk)
+            },
+            close () { return w.close() },
+            abort (why) { return w.abort(why) },
+            releaseLock () { w.releaseLock() }
+          }
+        }
+      }
+    }
+  }
+  try { return await fn(seen) } finally { globalThis.DecompressionStream = Real }
+}
+
+// Bytes that deflate hardly at all, the same every run.
+function noise (n) {
+  const out = Buffer.alloc(n)
+  let x = 2463534242
+  for (let i = 0; i < n; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out[i] = x & 0xff }
+  return out
+}
+
+test('read .sh3d: the inflater is fed in slices, each written only when it has room', async () => {
+  const xml = Buffer.concat([Buffer.from("<?xml version='1.0'?><home><!-- "), Buffer.from(noise(300_000).toString('hex')), Buffer.from(' --></home>')])
+  const zip = zipOf([{ name: 'Home.xml', data: xml }])
+  await withWatchedWriter(async seen => {
+    const r = await readSh3d(zip)
+    assertEqual(r.xml.length, xml.length, 'precondition: read whole')
+    assert(seen.writes >= 3, `precondition: only ${seen.writes} writes`)
+    assert(seen.largest <= INFLATE_SLICE, `a write of ${seen.largest} bytes, over ${INFLATE_SLICE}`)
+    assertEqual(seen.withoutRoom, 0, 'writes made while the stream had no room')
+  })
+  // A bomb, refused at the cap, fed the same way. (Whether feeding stops early
+  // depends on the engine: Node takes the input as fast as it is written and
+  // inflates lazily, so here only the writes themselves are checked.)
+  const bomb = zipOf([{ name: 'Home.xml', data: Buffer.alloc(60_000_000), size: 1000 }])
+  await withWatchedWriter(async seen => {
+    const e = await refusal(readSh3d(bomb, { maxHomeBytes: 1_000_000 }))
+    assert(e instanceof TooLarge, `expected TooLarge, got ${e?.name}`)
+    const slices = Math.ceil(listZip(bomb)[0].packedSize / INFLATE_SLICE)
+    assert(slices >= 3, `precondition: the bomb is ${slices} slices`)
+    assert(seen.largest <= INFLATE_SLICE, `a write of ${seen.largest} bytes, over ${INFLATE_SLICE}`)
+    assertEqual(seen.withoutRoom, 0, 'writes made while the stream had no room')
+  })
+})
+
+test('read .sh3d: whether text is a home is linear, and allows one DOCTYPE', () => {
+  assert(isHomeXml("<!DOCTYPE home [<!ELEMENT home ANY>]><home/>"), 'one DOCTYPE with a subset')
+  assert(isHomeXml('<!DOCTYPE home>\n<home>[not a subset]</home>'), 'a [ after the DOCTYPE')
+  assert(!isHomeXml('<!DOCTYPE home><!DOCTYPE home><home/>'), 'two DOCTYPEs')
+  for (const [what, text] of [['DOCTYPEs', '<!DOCTYPE a>'.repeat(200_000)], ['comments', '<!-- c -->'.repeat(200_000)], ['instructions', '<?p x?>'.repeat(200_000)]]) {
+    const t0 = performance.now()
+    const r = isHomeXml(text + '<home/>')
+    const ms = performance.now() - t0
+    assert(ms < 1000, `${what}: ${Math.round(ms)} ms for ${text.length} characters`)
+    if (what !== 'DOCTYPEs') assert(r, `${what}: not a home`)
+  }
+})
+
+test('read .sh3d: a zip that is not Sweet Home 3D by its marks is NotSh3d even when encrypted or zip64; one that is, is Damaged', async () => {
+  const cases = [
+    ['an encrypted OFP package', zipOf([{ name: 'plan.ofp.json', data: '{}', flags: 1 }]), NotSh3d],
+    ['a strongly encrypted zip', zipOf([{ name: 'a.txt', data: 'x', flags: 0x41 }]), NotSh3d],
+    ['an AES zip', zipOf([{ name: 'a.txt', data: 'x', method: 99 }]), NotSh3d],
+    ['a zip64 zip', zipOf([{ name: 'a.txt', data: 'x' }], { zip64: true }), NotSh3d],
+    ['an encrypted Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT, flags: 1 }]), Damaged],
+    ['strong encryption beside Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', flags: 0x40 }]), Damaged],
+    ['AES beside Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', method: 99 }]), Damaged],
+    ['a zip64 Sweet Home 3D file', zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { zip64: true }), Damaged],
+    ['an old file in a zip64 zip', zipOf([{ name: 'Home', data: 'serialised' }], { zip64: true }), OldSh3d]
+  ]
+  for (const [what, bytes, Want] of cases) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Want, `${what}: expected ${Want.name}, got ${e?.name ?? 'no error'}`)
+  }
+  assertEqual(listZip(zipOf([{ name: 'plan.ofp.json', data: '{}' }], { zip64: true })).map(e => [Buffer.from(e.name).toString(), e.zip64]), [['plan.ofp.json', true]], 'a zip64 directory is listed')
+})
+
+test('read .sh3d: a directory that cannot be read is Damaged, never another error', async () => {
+  const good = [{ name: 'Home.xml', data: HOME_TEXT }]
+  const cases = {
+    'a local header past the end of the file': zipOf([{ ...good[0], localAt: 1_000_000 }]),
+    'a local header that is not one': zipOf([{ ...good[0], localAt: 5 }]),
+    'a name running past the directory': zipOf([{ ...good[0], nameLength: 60_000 }]),
+    'Home.xml cut short': zipOf([{ ...good[0], packedSize: 1_000_000 }]),
+    'a directory larger than the file': zipOf(good, { end: { cdSize: 1_000_000 } }),
+    'zip64 markers with no locator': zipOf(good, { end: { count: 0xffff } }),
+    'a second disk': zipOf(good, { end: { disk: 1 } })
+  }
+  for (const [what, bytes] of Object.entries(cases)) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Damaged, `${what}: expected Damaged, got ${e?.name ?? 'no error'}: ${e?.message}`)
+  }
+})
+
+test('read .sh3d: the end record is the one whose comment reaches the end, even when the comment holds a false one', async () => {
+  const fake = 'PK\x05\x06' + '\0'.repeat(18)
+  const r = await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { comment: `x${fake}y` }))
+  assertEqual(r.xml, HOME_TEXT, 'read through the real end record')
+})
+
+test('read .sh3d: duplicate names: the last Home.xml is read and each embedded name counted once, as the command line does', async () => {
+  const other = HOME_TEXT.replace("id='w'", "id='w2'")
+  const zip = zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'a' }, { name: '0', data: 'b' }, { name: '1', data: 'c' }, { name: 'Home.xml', data: other }])
+  const r = await readSh3d(zip)
+  assertEqual([r.xml, r.embedded], [other, 2], 'readSh3d')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    const cli = readHomeXml(join(dir, 'a.sh3d'))
+    assertEqual([cli.xml, cli.notes], [other, ['2 embedded files (models, textures, icons) not carried']], 'the command line')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('read .sh3d: a byte order mark is kept, as the command line keeps it; a large file that is not a home is NotSh3d', async () => {
+  const bom = '\uFEFF' + HOME_TEXT
+  const zip = zipOf([{ name: 'Home.xml', data: bom }])
+  assertEqual((await readSh3d(zip)).xml, bom, 'in a zip')
+  assertEqual((await readSh3d(Buffer.from(bom))).xml, bom, 'bare')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    assertEqual(readHomeXml(join(dir, 'a.sh3d')).xml, bom, 'the command line')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+  assert((await refusal(readSh3d(Buffer.from('{"a":1}' + ' '.repeat(2000)), { maxHomeBytes: 100 }))) instanceof NotSh3d, 'JSON over the cap')
+  assert((await refusal(readSh3d(Buffer.from(HOME_TEXT + ' '.repeat(2000)), { maxHomeBytes: 100 }))) instanceof TooLarge, 'a home over the cap')
 })
 
 // ---- catalogue pieces ----

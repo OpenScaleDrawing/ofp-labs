@@ -10,7 +10,8 @@
 // Sweet Home 3D is recognised only by a positive mark: a zip with a
 // Home.xml entry, or XML whose root element is <home>. A zip whose only
 // home is the older serialised `Home` entry is an old Sweet Home 3D file,
-// which is not read. Anything else is not Sweet Home 3D.
+// which is not read. Anything else is not Sweet Home 3D. Zip64 and encrypted
+// zips are refused as damaged, but only once their marks say Sweet Home 3D.
 
 export class NotSh3d extends Error { constructor (m = 'not a Sweet Home 3D file') { super(m); this.name = 'NotSh3d' } }
 export class OldSh3d extends Error { constructor (m = 'a Sweet Home 3D file saved only in the older serialised form') { super(m); this.name = 'OldSh3d' } }
@@ -21,7 +22,7 @@ export class TooLarge extends Error {
 
 export const MAX_HOME_BYTES = 20_000_000
 
-const LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50, ZIP64_LOCATOR = 0x07064b50
+const LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50, ZIP64_LOCATOR = 0x07064b50, ZIP64_END = 0x06064b50
 const ascii = s => Uint8Array.from(s, c => c.charCodeAt(0))
 const HOME_XML = ascii('Home.xml'), HOME = ascii('Home'), CONTENT_DIGESTS = ascii('ContentDigests')
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
@@ -30,14 +31,22 @@ const asBytes = b => b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? ne
 
 export const isZip = bytes => bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4
 
-// The zip's central directory: [{ name (bytes), dir, encrypted, method, crc,
-// packedSize, size, localAt }]. Throws Damaged on anything it cannot vouch
-// for, zip64 and multi-disk zips included.
+// The zip's central directory: [{ name (bytes), dir, encrypted, zip64,
+// method, crc, packedSize, size, localAt }], with zip64 directories read too,
+// so the caller can look for its marks first. Encryption and zip64 are
+// flagged on each entry, not refused here: readSh3d refuses them only in a
+// zip that is Sweet Home 3D by its marks. Throws Damaged for a directory it
+// cannot read at all, multi-disk zips included.
 export function listZip (input) {
   const bytes = asBytes(input)
   if (!bytes) throw new TypeError('listZip takes bytes')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = at => view.getUint16(at, true), u32 = at => view.getUint32(at, true)
+  const u64 = at => {
+    const v = view.getBigUint64(at, true)
+    if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Damaged('zip64 value out of range')
+    return Number(v)
+  }
   // the last end record whose comment reaches the end of the file; failing
   // that, the last end record
   let endAt = -1, loose = -1
@@ -48,30 +57,37 @@ export function listZip (input) {
   }
   if (endAt < 0) endAt = loose
   if (endAt < 0) throw new Damaged('no end of central directory')
-  if (endAt >= 20 && u32(endAt - 20) === ZIP64_LOCATOR) throw new Damaged('zip64 is not read')
-  const disk = u16(endAt + 4), cdDisk = u16(endAt + 6), onDisk = u16(endAt + 8), count = u16(endAt + 10)
-  const cdSize = u32(endAt + 12), cdAt = u32(endAt + 16)
-  if (count === 0xffff || cdSize === 0xffffffff || cdAt === 0xffffffff) throw new Damaged('zip64 is not read')
+  let disk = u16(endAt + 4), cdDisk = u16(endAt + 6), onDisk = u16(endAt + 8), count = u16(endAt + 10)
+  let cdSize = u32(endAt + 12), cdAt = u32(endAt + 16)
+  let limit = endAt, zip64 = false
+  if (endAt >= 20 && u32(endAt - 20) === ZIP64_LOCATOR) {
+    const recordAt = u64(endAt - 20 + 8)
+    if (recordAt + 56 > endAt - 20 || u32(recordAt) !== ZIP64_END) throw new Damaged('no zip64 end of central directory')
+    disk = u32(recordAt + 16); cdDisk = u32(recordAt + 20); onDisk = u64(recordAt + 24); count = u64(recordAt + 32)
+    cdSize = u64(recordAt + 40); cdAt = u64(recordAt + 48)
+    limit = recordAt
+    zip64 = true
+  } else if (count === 0xffff || cdSize === 0xffffffff || cdAt === 0xffffffff) throw new Damaged('a zip64 end record with no zip64 locator')
   if (disk !== 0 || cdDisk !== 0 || onDisk !== count) throw new Damaged('multi-disk zips are not read')
-  if (cdAt + cdSize > endAt) throw new Damaged('central directory out of bounds')
+  if (cdAt + cdSize > limit) throw new Damaged('central directory out of bounds')
   const entries = []
   let p = cdAt
   for (let n = 0; n < count; n++) {
-    if (p + 46 > endAt || u32(p) !== CENTRAL) throw new Damaged('bad central directory')
+    if (p + 46 > limit || u32(p) !== CENTRAL) throw new Damaged('bad central directory')
     const flags = u16(p + 8), method = u16(p + 10)
     const crc = u32(p + 16), packedSize = u32(p + 20), size = u32(p + 24)
     const nameLen = u16(p + 28), extraLen = u16(p + 30), commentLen = u16(p + 32)
     const localAt = u32(p + 42)
-    if (p + 46 + nameLen + extraLen + commentLen > endAt) throw new Damaged('bad central directory')
+    if (p + 46 + nameLen + extraLen + commentLen > limit) throw new Damaged('bad central directory')
     const name = bytes.slice(p + 46, p + 46 + nameLen)
+    let entry64 = zip64 || packedSize === 0xffffffff || size === 0xffffffff || localAt === 0xffffffff
     for (let e = p + 46 + nameLen; e + 4 <= p + 46 + nameLen + extraLen; e += 4 + u16(e + 2)) {
-      if (u16(e) === 0x0001) throw new Damaged('zip64 is not read')
+      if (u16(e) === 0x0001) entry64 = true
     }
-    if (packedSize === 0xffffffff || size === 0xffffffff || localAt === 0xffffffff) throw new Damaged('zip64 is not read')
-    entries.push({ name, dir: name.length > 0 && name[name.length - 1] === 0x2f, encrypted: (flags & 0x41) !== 0 || method === 99, method, crc, packedSize, size, localAt })
+    // bit 0: encrypted; bit 6: strong encryption; method 99: AES
+    entries.push({ name, dir: name.length > 0 && name[name.length - 1] === 0x2f, encrypted: (flags & 0x41) !== 0 || method === 99, zip64: entry64, method, crc, packedSize, size, localAt })
     p += 46 + nameLen + extraLen + commentLen
   }
-  if (entries.some(e => e.encrypted)) throw new Damaged('encrypted zips are not read')
   return entries
 }
 
@@ -90,49 +106,77 @@ export function embeddedCount (entries) {
 // file-level loss. None for 0.
 export const embeddedEntry = n => n > 0 ? { kind: 'lost', fileLevel: true, text: `${n} embedded files (models, textures, icons) not carried` } : null
 
-// Whether text is XML whose root element is <home>.
+// Whether text is XML whose root element is <home>: after a byte order
+// mark, whitespace, processing instructions, comments and at most one
+// DOCTYPE. Linear in the text's length.
 export function isHomeXml (text) {
-  let s = text.replace(/^\uFEFF/, '')
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0
+  let doctypes = 0
   for (;;) {
-    s = s.trimStart()
-    if (s.startsWith('<?')) { const at = s.indexOf('?>'); if (at < 0) return false; s = s.slice(at + 2); continue }
-    if (s.startsWith('<!--')) { const at = s.indexOf('-->'); if (at < 0) return false; s = s.slice(at + 3); continue }
-    if (/^<!DOCTYPE/i.test(s)) {
-      const bracket = s.indexOf('['), close = s.indexOf('>')
-      const at = bracket >= 0 && bracket < close ? s.indexOf(']>', bracket) + 1 : close
+    while (i < text.length && /\s/.test(text[i])) i++
+    if (text.startsWith('<?', i)) { const at = text.indexOf('?>', i + 2); if (at < 0) return false; i = at + 2; continue }
+    if (text.startsWith('<!--', i)) { const at = text.indexOf('-->', i + 4); if (at < 0) return false; i = at + 3; continue }
+    if (/^<!DOCTYPE/i.test(text.slice(i, i + 9))) {
+      if (++doctypes > 1) return false
+      const close = text.indexOf('>', i)
+      if (close < 0) return false
+      // an internal subset opens before the declaration's first '>'
+      const bracket = text.lastIndexOf('[', close)
+      const at = bracket > i ? text.indexOf(']>', bracket) + 1 : close
       if (at <= 0) return false
-      s = s.slice(at + 1)
+      i = at + 1
       continue
     }
-    return /^<home[\s/>]/.test(s)
+    return /^<home[\s/>]/.test(text.slice(i, i + 6))
   }
 }
 
 // Inflates raw deflate data, stopping as soon as the output passes cap.
+//
+// The packed data is fed in slices, each written only once the stream has
+// room for it (writer.ready). Some engines inflate a whole written chunk in
+// one step before the reader sees any of it, so a bomb written at once would
+// be inflated whole, whatever the cap. A slice inflates to at most about a
+// thousand times its size, which bounds how far the inflater can run ahead
+// of the cap.
+export const INFLATE_SLICE = 16 * 1024
 async function inflate (packed, cap) {
   const ds = new globalThis.DecompressionStream('deflate-raw')
   const writer = ds.writable.getWriter()
-  // Not awaited: the writer finishes only as the reader drains it, and
-  // rejects when the reader cancels.
-  writer.write(packed).catch(() => {})
-  writer.close().catch(() => {})
+  let stopped = false
+  // Not awaited before reading starts: the writer makes progress only as the
+  // reader drains the stream. Its rejections, once the reader cancels, are
+  // caught.
+  ;(async () => {
+    for (let at = 0; at < packed.length; at += INFLATE_SLICE) {
+      await writer.ready
+      if (stopped) return
+      writer.write(packed.subarray(at, at + INFLATE_SLICE)).catch(() => {})
+    }
+    await writer.ready
+    if (!stopped) await writer.close()
+  })().catch(() => {})
   const reader = ds.readable.getReader()
   const chunks = []
   let total = 0
-  for (;;) {
-    let r
-    try {
-      r = await reader.read()
-    } catch (e) {
-      throw new Damaged(`Home.xml does not inflate (${e.message})`)
+  try {
+    for (;;) {
+      let r
+      try {
+        r = await reader.read()
+      } catch (e) {
+        throw new Damaged(`Home.xml does not inflate (${e.message})`)
+      }
+      if (r.done) break
+      total += r.value.length
+      if (total > cap) {
+        reader.cancel().catch(() => {})
+        throw new TooLarge(cap)
+      }
+      chunks.push(r.value)
     }
-    if (r.done) break
-    total += r.value.length
-    if (total > cap) {
-      reader.cancel().catch(() => {})
-      throw new TooLarge(cap)
-    }
-    chunks.push(r.value)
+  } finally {
+    stopped = true
   }
   const out = new Uint8Array(total)
   let at = 0
@@ -155,16 +199,24 @@ export function crc32 (bytes) {
   return (c ^ 0xffffffff) >>> 0
 }
 
-const utf8 = bytes => new TextDecoder('utf-8').decode(bytes)
+// UTF-8, keeping a byte order mark as the command line's reading does
+const utf8 = bytes => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
+// how much of an over-large bare file is read to see whether it is a home
+const SNIFF_BYTES = 64 * 1024
 
 // bytes: a Uint8Array or ArrayBuffer of a .sh3d or a bare Home.xml.
 // Returns { xml, embedded }: Home.xml's text and the number of embedded
-// files. Throws NotSh3d, OldSh3d, Damaged or TooLarge.
+// files. Throws NotSh3d, OldSh3d, Damaged or TooLarge. A zip is judged by
+// its marks before anything else: one that is not Sweet Home 3D is NotSh3d
+// even when it is encrypted or zip64.
 export async function readSh3d (input, { maxHomeBytes = MAX_HOME_BYTES } = {}) {
   const bytes = asBytes(input)
   if (!bytes) throw new TypeError('readSh3d takes bytes')
   if (!isZip(bytes)) {
-    if (bytes.length > maxHomeBytes) throw new TooLarge(maxHomeBytes)
+    if (bytes.length > maxHomeBytes) {
+      if (!isHomeXml(utf8(bytes.subarray(0, SNIFF_BYTES)))) throw new NotSh3d()
+      throw new TooLarge(maxHomeBytes)
+    }
     const xml = utf8(bytes)
     if (!isHomeXml(xml)) throw new NotSh3d()
     return { xml, embedded: 0 }
@@ -175,6 +227,9 @@ export async function readSh3d (input, { maxHomeBytes = MAX_HOME_BYTES } = {}) {
     if (entries.some(e => sameBytes(e.name, HOME))) throw new OldSh3d()
     throw new NotSh3d()
   }
+  if (entries.some(e => e.encrypted)) throw new Damaged('encrypted zips are not read')
+  if (entries.some(e => e.zip64)) throw new Damaged('zip64 is not read')
+  // the last of two, as the command line's reading keeps it
   const home = homes.at(-1)
   if (home.size > maxHomeBytes) throw new TooLarge(maxHomeBytes)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)

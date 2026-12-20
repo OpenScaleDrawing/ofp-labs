@@ -205,9 +205,16 @@ command line counts them: every entry other than `Home.xml`, `Home`,
   home is `Home` is an older file (`OldSh3d`); anything else is `NotSh3d`.
 - Only `Home.xml` is inflated, and inflating stops as soon as it passes
   `maxHomeBytes` (20,000,000 by default; `TooLarge`), whatever size the zip
-  declares.
-- `Home.xml`'s size and CRC-32 are checked. Zip64, encrypted and multi-disk
-  zips are refused (`Damaged`), as is anything else damaged.
+  declares. The compressed data goes to the inflater 16 KiB at a time, each
+  slice only when it has room, because some browsers inflate a whole written
+  chunk before the reader sees any of it.
+- `Home.xml`'s size and CRC-32 are checked. A zip that is Sweet Home 3D by
+  its marks is refused (`Damaged`) if it is zip64 or encrypted; any other
+  zip64 or encrypted zip is simply not Sweet Home 3D. A directory that cannot
+  be read, or a multi-disk zip, is `Damaged`.
+- Of two `Home.xml` entries the last is read, and each embedded name is
+  counted once, as the command line does. A byte order mark is kept, as the
+  command line keeps it.
 
 ## Tests and checks
 

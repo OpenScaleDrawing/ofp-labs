@@ -41,7 +41,9 @@ class Writer {
   }
 
   // A line of the losses, and the same as report entries (src/entries.mjs):
-  // kind 'lost' or 'changed'; id an element's id, or null for the file.
+  // kind 'lost' (a whole element, or the file's own data, left out) or
+  // 'changed' (an element written, but differently: what it loses is one of
+  // its properties); id an element's id, or null for the file.
   // `elements` gives a file-level line one entry per element it names; `key`
   // names a kind of line a page must recognise.
   entry(kind, id, what, { elements, key } = {}) {
@@ -103,10 +105,10 @@ class Writer {
     const node = { id: this.own(el.id), type, parent, layer: this.layerFor(el, list) }
     if (typeof el.name === 'string' && el.name) node.name = el.name
     const free = (el.tags ?? []).filter((t) => typeof t === 'string' && !t.startsWith('layer:'))
-    if (free.length) this.entry('lost', el.id, `tags ${free.map((t) => JSON.stringify(t)).join(', ')}: OpenCalque has no tags${free.some((t) => t.startsWith('status:')) ? ', so the renovation status is lost' : ''}`)
+    if (free.length) this.entry('changed', el.id, `tags ${free.map((t) => JSON.stringify(t)).join(', ')}: OpenCalque has no tags${free.some((t) => t.startsWith('status:')) ? ', so the renovation status is lost' : ''}`)
     const foreign = Object.keys(el.extensions ?? {}).filter((k) => k !== 'opencalque')
-    if (foreign.length) this.entry('lost', el.id, `extension data of ${foreign.join(', ')}: not converted`, { key: 'other-extensions' })
-    if (el.confidence !== undefined) this.entry('lost', el.id, 'measurement confidence: not converted')
+    if (foreign.length) this.entry('changed', el.id, `extension data of ${foreign.join(', ')}: not converted`, { key: 'other-extensions' })
+    if (el.confidence !== undefined) this.entry('changed', el.id, 'measurement confidence: not converted')
     return node
   }
 
@@ -168,9 +170,9 @@ class Writer {
         if (gap > 0) node.slab = mm(gap)
         else if (gap < 0) this.entry('changed', l.id, 'a level that starts below the top of the one under it: stacked on it')
       }
-      if (l.offset && (l.offset[0] !== 0 || l.offset[1] !== 0)) this.entry('lost', l.id, `level offset [${l.offset.join(', ')}]: OpenCalque draws every level in place, one over the other`)
-      if (l.footprint) this.entry('lost', l.id, 'level footprint: not converted')
-      if (l.cutHeight !== undefined) this.entry('lost', l.id, 'level cut height: not converted')
+      if (l.offset && (l.offset[0] !== 0 || l.offset[1] !== 0)) this.entry('changed', l.id, `level offset [${l.offset.join(', ')}]: OpenCalque draws every level in place, one over the other`)
+      if (l.footprint) this.entry('changed', l.id, 'level footprint: not converted')
+      if (l.cutHeight !== undefined) this.entry('changed', l.id, 'level cut height: not converted')
       this.levelIds.set(l.id, node.id)
       previous = { e, height }
     }
@@ -210,7 +212,7 @@ class Writer {
     const material = this.materialFor(w.material)
     if (material) node.material = material
     if (w.construction === 'open') this.entry('changed', w.id, 'an open wall (a railing or balustrade): drawn as a solid wall')
-    if (w.leftFinish || w.rightFinish) this.entry('lost', w.id, 'finishes on the faces of a wall: OpenCalque gives a wall one material')
+    if (w.leftFinish || w.rightFinish) this.entry('changed', w.id, 'finishes on the faces of a wall: OpenCalque gives a wall one material')
     this.add(node)
     this.walls.set(w.id, { node, ofp: w })
   }
@@ -219,7 +221,7 @@ class Writer {
     const node = { ...this.base(r, 'rooms', this.parentOf(r), 'room'), ...toOcPoint(r.point) }
     const material = this.materialFor(r.floorFinish)
     if (material) node.material = material
-    if (r.use) this.entry('lost', r.id, `room use "${r.use}": OpenCalque rooms have a name only`)
+    if (r.use) this.entry('changed', r.id, `room use "${r.use}": OpenCalque rooms have a name only`)
     this.add(node)
   }
 
@@ -289,7 +291,7 @@ class Writer {
       }
       if (o.glazed && type !== 'Sliding') lost.push('glazed')
     }
-    if (lost.length) this.entry('lost', o.id, `${lost.join(', ')}: not converted`)
+    if (lost.length) this.entry('changed', o.id, `${lost.join(', ')}: not converted`)
     // What only OpenCalque knew (glazing, a double door's split…), kept on the way out.
     const kept = o.extensions?.opencalque?.kind === kind ? o.extensions.opencalque.props ?? {} : {}
     const node = { ...this.base(o, 'openings', wall.parent, 'parametric'), kind, props: { ...validProps(kind, kept, OPENING_DERIVED), ...props } }
@@ -312,7 +314,7 @@ class Writer {
     const height = typeof rise === 'number' && rise > 0 ? mm(rise) : 2700
     if (!(typeof rise === 'number' && rise > 0)) this.entry('changed', s.id, 'a staircase whose rise is unknown: 2.7 m')
     if (s.baseHeight) this.entry('changed', s.id, 'a staircase raised off its floor (baseHeight): drawn from the floor')
-    if (s.finish || s.treadFinish) this.entry('lost', s.id, 'stair finishes: not converted')
+    if (s.finish || s.treadFinish) this.entry('changed', s.id, 'stair finishes: not converted')
 
     const treads = (f) => Math.max(1, f.risers - 1)
     const tread = (f) => roundTo(mm(f.length) / treads(f), 0.1)
@@ -382,7 +384,7 @@ class Writer {
     const parent = this.parentOf(el)
     const outer = el.polygon?.outer ?? []
     const rect = rectangleOf(outer)
-    if (el.polygon?.holes?.length) this.entry('lost', el.id, 'holes in an outline: not converted')
+    if (el.polygon?.holes?.length) this.entry('changed', el.id, 'holes in an outline: not converted')
     if (!rect) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
       return this.entry('changed', el.id, `a ${list === 'worktops' ? 'worktop' : 'floor opening'} that is not a rectangle: drawn as its outline`)
@@ -390,7 +392,7 @@ class Writer {
     const node = this.base(el, list, parent, 'parametric')
     if (list === 'worktops') {
       Object.assign(node, { kind: 'arch.worktop', props: { width: rect.w, depth: rect.d, thickness: mm(el.thickness ?? 0.03), height: mm(el.elevation ?? 0.9) } }, rect.at, rect.rotation ? { rotation: rect.rotation } : {})
-      if (el.finish) this.entry('lost', el.id, 'worktop finish: not converted')
+      if (el.finish) this.entry('changed', el.id, 'worktop finish: not converted')
     } else {
       const centre = place({ x: rect.w / 2, y: rect.d / 2 }, { ...rect.at, rotation: rect.rotation })
       Object.assign(node, { kind: 'arch.slabopening', props: { type: 'Floor opening', width: rect.w, length: rect.d } }, roundPoint(centre), rect.rotation ? { rotation: rect.rotation } : {})
@@ -436,7 +438,7 @@ class Writer {
     if (typeof i.elevation === 'number' && i.elevation !== 0) node.z = mm(i.elevation)
     if (MANY_TO_ONE.has(i.type)) this.entry('changed', i.id, `a ${i.type}: written as ${spec.kind} with ${JSON.stringify(spec.props)}, which comes back as a ${KINDS[spec.kind].type}`)
     if (shape === 'at' && (Math.abs(size.w - w) > 1 || Math.abs(size.d - d) > 1)) this.entry('changed', i.id, `a ${i.type} drawn at ${spec.kind}'s own size, not ${i.width} × ${i.depth} m`)
-    if (i.finish) this.entry('lost', i.id, 'item finish: not converted')
+    if (i.finish) this.entry('changed', i.id, 'item finish: not converted')
     this.add(node)
   }
 
@@ -462,7 +464,7 @@ class Writer {
     const node = { ...this.base(s, 'drawing', parent, 'polyline'), ...this.style(s) }
     if (s.kind === 'polygon') {
       Object.assign(node, { points: (s.outer ?? []).map(toOcPoint), closed: true })
-      if (s.holes?.length) this.entry('lost', s.id, 'holes in a polygon: not converted')
+      if (s.holes?.length) this.entry('changed', s.id, 'holes in a polygon: not converted')
     } else if (s.kind === 'polyline') node.points = s.points.map(toOcPoint)
     else if (s.kind === 'ellipse') {
       delete node.points
@@ -536,7 +538,10 @@ class Writer {
   // A door or window that stood in no wall in OpenCalque, kept whole in the
   // file's extension on the way to OFP: written back as it was.
   unhosted(node) {
-    if (!isPlain(node) || node.type !== 'parametric' || !KINDS[node.kind]) return
+    if (!isPlain(node) || node.type !== 'parametric' || !KINDS[node.kind]) {
+      const id = isPlain(node) && typeof node.id === 'string' ? node.id : null
+      return this.entry('lost', id, "a door or window kept in the file's opencalque extension that this converter cannot read: left out")
+    }
     const layerName = this.ofp.extensions.opencalque.layers?.find((l) => l.id === node.layer)?.name
     const { level, layer, order, parent, id, ...rest } = node
     const el = { id, tags: layerName ? [`layer:${layerName}`] : undefined, level }

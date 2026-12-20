@@ -47,19 +47,26 @@ class Converter {
     this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], floorOpenings: [], worktops: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
     this.metadata = {}
     this.fallbackIds = 0
+    // OpenCalque id → the OFP id written for it, where that is not the same
+    this.ofpIds = new Map()
     this.unhosted = []
     // Each OFP wall's ends, and whether OpenCalque would join them (`joins: free` says not).
     this.wallEnds = new Map()
   }
 
   // A line of the losses, and the same as report entries (src/entries.mjs):
-  // kind 'lost', 'changed' or 'info'; ids an id, a list of ids, or null for
-  // the file.
+  // kind 'lost', 'changed', 'info', or 'appOnly' (kept where only OpenCalque
+  // reads it); ids an OpenCalque id, a list of them, or null for the file.
+  // An element written under another OFP id is entered under that id.
   entry(kind, ids, what) {
     const list = ids === null || ids === undefined || ids === '' ? [] : [].concat(ids)
     this.losses.push(list.length ? `${list.join(', ')}: ${what}` : what)
-    if (!list.length) this.entries.push(entryOf(kind, null, what))
-    for (const id of list) this.entries.push(entryOf(kind, id, what, list.length > 1 ? what : undefined))
+    const one = (id) => {
+      const e = entryOf(kind, id === null ? null : this.ofpIds.get(id) ?? id, what, list.length > 1 ? what : undefined)
+      return kind === 'appOnly' ? { kind, app: 'opencalque', ...Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'kind')) } : e
+    }
+    if (!list.length) this.entries.push(one(null))
+    for (const id of list) this.entries.push(one(id))
   }
 
   run() {
@@ -85,7 +92,11 @@ class Converter {
     ofp.extensions = { opencalque: { documentId: doc.id, formatVersion: doc.version, layers: Object.values(doc.layers).map(({ id, name, color }) => ({ id, name, ...(color ? { color } : {}) })), ...(this.unhosted.length ? { unhosted: this.unhosted } : {}) } }
     // OpenCalque → OFP is never complete: some losses are not listed
     // (README, "What is lost each way").
-    return { ofp, losses: this.losses, entries: [...this.entries, ...appOnlyEntries(ofp, 'opencalque', 'OpenCalque')], complete: false, warnings: [] }
+    // The file's own extension holds the openings entered above (`unhosted`)
+    // and bookkeeping no one loses (`documentId`, `formatVersion`): not
+    // entered again.
+    const entries = [...this.entries, ...appOnlyEntries(ofp, 'opencalque', 'OpenCalque', { fileKeysNotEntered: ['documentId', 'formatVersion', 'unhosted'] })]
+    return { ofp, losses: this.losses, entries, complete: false, warnings: [] }
   }
 
   // One OFP level per OpenCalque level, or one for a page that has none.
@@ -112,7 +123,8 @@ class Converter {
 
   // The properties every element shares: id, name, level, layer tag, style.
   common(node, plan, { level = true, style = true } = {}) {
-    const el = { id: isOfpId(node.id) ? node.id : `oc-${++this.fallbackIds}` }
+    const el = { id: isOfpId(node.id) ? node.id : this.ofpIds.get(node.id) ?? `oc-${++this.fallbackIds}` }
+    if (el.id !== node.id) this.ofpIds.set(node.id, el.id)
     if (typeof node.name === 'string' && node.name) el.name = node.name
     if (level && plan.level) el.level = plan.level
     const layer = node.layer !== undefined ? this.doc.layers[node.layer] : undefined
@@ -469,7 +481,7 @@ class Converter {
       // OpenCalque lets a door or window stand in no wall; an OFP opening needs
       // one. It is kept whole in the file's extension, so it can come back.
       this.unhosted.push({ ...node, ...(plan.level ? { level: plan.level } : {}) })
-      return this.entry('lost', node.id, host ? `${node.kind} in a curved wall: OFP 0.0.1 has none, kept in the file's extension only` : `${node.kind} standing in no wall: OFP openings need one, kept in the file's extension only`)
+      return this.entry('appOnly', node.id, host ? `${node.kind} in a curved wall: OFP 0.0.1 has none, kept in the file's extension only` : `${node.kind} standing in no wall: OFP openings need one, kept in the file's extension only`)
     }
     const props = resolveProps(node.kind, node.props)
     const span = openingSpan(node)

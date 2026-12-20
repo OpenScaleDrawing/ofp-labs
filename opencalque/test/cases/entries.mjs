@@ -23,12 +23,29 @@ export function entryProblems(entries) {
   return problems
 }
 
-// Every line of the losses has its entries, and every entry but the appOnly
-// ones comes from a line.
-function matchesLosses(losses, entries) {
-  const told = entries.filter((e) => e.kind !== 'appOnly')
-  for (const line of losses) ok(told.some((e) => line === e.text || line.endsWith(`: ${e.text}`)), `no entry for "${line}"`)
-  for (const e of told) ok(losses.some((line) => line === e.text || line.endsWith(`: ${e.text}`)), `an entry with no line: ${JSON.stringify(e)}`)
+// Every line of the losses has its entries, one for each element the line
+// names, and every entry but the appOnly ones kept in extensions comes from a
+// line. A line "a, b: what" needs entries for a and b; a file-level line
+// needs one file-level entry, or one per element it lists.
+export function matchesLosses(losses, entries, ofpId = (id) => id) {
+  const left = [...entries]
+  const take = (pred) => {
+    const i = left.findIndex(pred)
+    return i < 0 ? null : left.splice(i, 1)[0]
+  }
+  for (const line of losses) {
+    const listed = left.filter((e) => e.text === line && e.elementId !== undefined && e.group === line)
+    if (take((e) => e.text === line && e.fileLevel)) continue
+    if (listed.length) {
+      for (const e of listed) left.splice(left.indexOf(e), 1)
+      continue
+    }
+    const e = left.find((e) => e.elementId !== undefined && line.endsWith(`: ${e.text}`))
+    ok(e, `no entry for "${line}"`)
+    const ids = line.slice(0, line.length - e.text.length - 2).split(', ')
+    for (const id of ids) ok(take((x) => x.text === e.text && x.elementId === ofpId(id)), `"${line}": no entry for ${id}`)
+  }
+  equal(left.filter((e) => !(e.kind === 'appOnly' && /^OpenCalque data: /.test(e.text))).map((e) => JSON.stringify(e)), [], 'entries with no line')
 }
 
 // house.opencalque with its page's contents moved onto one level that has a slab.
@@ -114,7 +131,7 @@ export default [
     },
   },
   {
-    name: "OFP to OpenCalque: other software's extension data is lost under the key other-extensions; views and images one entry each",
+    name: "OFP to OpenCalque: other software's extension data is changed under the key other-extensions; views and images lost, one entry each",
     run() {
       const ofp = {
         openfloorplan: '0.0.1',
@@ -123,7 +140,7 @@ export default [
         images: [{ id: 'i1', source: 'a.png', position: [0, 0], width: 1, height: 1 }],
       }
       const r = toOpenCalque(ofp)
-      equal(r.entries.filter((e) => e.key === 'other-extensions').map((e) => [e.kind, e.elementId, e.text]), [['lost', 'w', 'extension data of simpledraw, other: not converted']], 'keyed entry')
+      equal(r.entries.filter((e) => e.key === 'other-extensions').map((e) => [e.kind, e.elementId, e.text]), [['changed', 'w', 'extension data of simpledraw, other: not converted']], 'keyed entry')
       equal(r.entries.filter((e) => /^views /.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'v1'], ['lost', 'v2']], 'views')
       equal(r.entries.filter((e) => /image\(s\)/.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'i1']], 'images')
       ok(r.losses.includes('views (One, v2): OpenCalque has no views of this kind'), `the losses line is unchanged\n${r.losses.join('\n')}`)
@@ -134,6 +151,72 @@ export default [
     run() {
       ok(typeof toOfpModule.Refused === 'function' && new toOfpModule.Refused('x') instanceof Error, 'to-ofp Refused')
       ok(typeof toOpenCalqueModule.Refused === 'function' && new toOpenCalqueModule.Refused('x') instanceof Error, 'to-opencalque Refused')
+    },
+  },
+  {
+    name: 'a loss listing several elements needs an entry for each, and an entry with no line is caught',
+    run() {
+      const line = 'a, b: walls laid against each other'
+      const what = 'walls laid against each other'
+      matchesLosses([line], [{ kind: 'changed', elementId: 'a', text: what, group: what }, { kind: 'changed', elementId: 'b', text: what, group: what }])
+      const threw = (fn) => { try { fn() } catch { return true } return false }
+      ok(threw(() => matchesLosses([line], [{ kind: 'changed', elementId: 'a', text: what }])), 'a missing second id was not caught')
+      ok(threw(() => matchesLosses([], [{ kind: 'lost', fileLevel: true, text: 'x' }])), 'an entry with no line was not caught')
+    },
+  },
+  {
+    name: "OFP to OpenCalque: lost names only elements left out; an element written that loses a property is changed",
+    async run() {
+      let lost = 0, changed = 0
+      for (const name of await exampleNames()) {
+        const r = toOpenCalque(await example(name))
+        const written = new Set(r.nodes.map((n) => n.id))
+        for (const e of r.entries.filter((e) => e.elementId !== undefined)) {
+          if (e.kind === 'lost') { lost++; ok(!written.has(e.elementId), `${name}: ${e.elementId} is written, but "${e.text}" is lost`) }
+          if (e.kind === 'changed') { changed++; ok(written.has(e.elementId), `${name}: ${e.elementId} is not written, but "${e.text}" is changed`) }
+        }
+      }
+      const ofp = { openfloorplan: '0.0.1', walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, tags: ['status:new'] }], openings: [{ id: 'o', wall: 'gone', kind: 'door', position: 1, width: 1 }] }
+      const r = toOpenCalque(ofp)
+      equal(r.entries.filter((e) => e.elementId).map((e) => [e.elementId, e.kind]), [['w', 'changed'], ['o', 'lost']], 'tags on a written wall; an opening left out')
+      ok(changed > 0, 'precondition: the examples lose properties of written elements')
+    },
+  },
+  {
+    name: 'OpenCalque to OFP: an opening kept in the extension is appOnly; the file-level entry leaves out what is entered elsewhere and bookkeeping',
+    run() {
+      const doc = clone(sample('house'))
+      const page = Object.values(doc.nodes).find((n) => n.type === 'page')
+      doc.nodes.free = { id: 'free', type: 'parametric', kind: 'arch.window', parent: page.id, order: 'z0', layer: Object.keys(doc.layers)[0], x: 90000, y: 90000, props: {} }
+      const r = toOfp(doc)
+      ok(r.ofp.extensions.opencalque.unhosted.some((n) => n.id === 'free'), 'precondition: kept in the extension')
+      ok(r.losses.includes("free: arch.window standing in no wall: OFP openings need one, kept in the file's extension only"), 'the losses line is unchanged')
+      equal(r.entries.filter((e) => e.elementId === 'free').map((e) => [e.kind, e.app]), [['appOnly', 'opencalque']], 'entry')
+      equal(r.entries.filter((e) => e.fileLevel && e.kind === 'appOnly').map((e) => e.text), ['OpenCalque data: layers'], 'file-level entry')
+      matchesLosses(r.losses, r.entries)
+    },
+  },
+  {
+    name: 'OpenCalque to OFP: an element written under another OFP id is entered under that id',
+    run() {
+      const doc = clone(sample('house'))
+      const page = Object.values(doc.nodes).find((n) => n.type === 'page')
+      doc.nodes['a wall'] = { id: 'a wall', type: 'wall', parent: page.id, order: 'z0', layer: Object.keys(doc.layers)[0], a: { x: 0, y: 60000 }, b: { x: 4000, y: 60000 }, thickness: 100, bulge: 500 }
+      const r = toOfp(doc)
+      const written = r.ofp.walls.find((w) => w.extensions?.opencalque?.bulge === 500)
+      ok(written && written.id !== 'a wall', 'precondition: written under another id')
+      equal(r.entries.filter((e) => e.elementId === written.id).map((e) => e.kind).sort(), ['appOnly', 'changed'], 'entries under the OFP id')
+      ok(!r.entries.some((e) => e.elementId === 'a wall'), 'an entry under the OpenCalque id')
+      matchesLosses(r.losses, r.entries, (id) => (id === 'a wall' ? written.id : id))
+    },
+  },
+  {
+    name: 'OFP to OpenCalque: an unreadable record of a door or window kept in the extension is lost, not dropped silently',
+    run() {
+      const ofp = { openfloorplan: '0.0.1', extensions: { opencalque: { unhosted: [{ id: 'u1', type: 'hologram' }, 'junk'] } } }
+      const r = toOpenCalque(ofp)
+      equal(r.entries.map((e) => [e.kind, e.elementId ?? 'file']), [['lost', 'u1'], ['lost', 'file']], 'entries')
+      matchesLosses(r.losses, r.entries)
     },
   },
 ]

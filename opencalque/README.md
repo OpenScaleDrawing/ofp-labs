@@ -108,11 +108,19 @@ never run OpenCalque's code.
 Each output's `.losses.txt` lists what its own conversion dropped.
 
 Both conversions also return the same facts as `entries`, for a page to count
-and group: each is `lost`, `changed` (written as something else) or
-`appOnly` (kept in the file's, a level's or an element's `opencalque`
-extension, which only OpenCalque reads), about one element (`elementId`) or
-the file (`fileLevel`). A line naming two elements gives an entry for each.
-Lines about other software's extension data carry `key: 'other-extensions'`.
+and group: each is `lost` (a whole element, or the file's own data, is not in
+the output), `changed` (the element is in the output, but different: written
+as something else, or without one of its properties) or `appOnly` (kept in
+the file's, a level's or an element's `opencalque` extension, which only
+OpenCalque reads), about one element (`elementId`, the id it has in the OFP
+file) or the file (`fileLevel`). A line naming two elements gives an entry
+for each. Lines about other software's extension data carry
+`key: 'other-extensions'`. A door or window standing in no wall is `appOnly`:
+it is kept whole in the file's extension and comes back from it. The file's
+own `appOnly` entry leaves out those doors and windows, and the drawing's id
+and format version, which nothing loses. An object of a kind this converter
+does not know (as a newer OpenCalque may write) is written as an "other" item
+and is `changed`, not `lost`.
 OpenCalque → OFP returns `complete: false`, because what is listed below is
 not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 

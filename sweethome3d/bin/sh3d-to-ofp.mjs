@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, counts, serialiseOfp } from '../src/sh3d-to-ofp.mjs'
-import { isZip, readZip } from '../src/zip.mjs'
+import { isZip, readZip } from './zip.mjs'
 
 // The Home.xml text of a .sh3d zip or of a bare XML file.
 export function readHomeXml (path) {

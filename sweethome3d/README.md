@@ -59,15 +59,16 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
 
 ## What is in this folder
 
-- `bin/`: the two converters.
+- `bin/`: the two converters, and `zip.mjs`, the command line's zip reader
+  and writer (`node:zlib`).
 - `src/`: `sh3d-to-ofp.mjs` and `ofp-to-sh3d.mjs` (the conversions),
   `ofp.mjs` (an OFP document read with the spec's defaults applied),
   `entries.mjs` (report entries, below), `room-outline.mjs`,
   `normalise.mjs` (world geometry, for comparisons),
   `catalogue.mjs` (the catalogue pieces the writer names: ids and paths
-  only), `zip.mjs`, `xml.mjs`, `geometry.mjs`, and `read-sh3d.mjs`, which
-  reads a `.sh3d`'s `Home.xml` with web platform APIs only, so it runs in a
-  browser (below).
+  only), `xml.mjs`, `geometry.mjs`, and `read-sh3d.mjs`, which reads a
+  `.sh3d`'s `Home.xml` with web platform APIs only (below). Nothing in `src/`
+  uses Node, so it all runs in a browser; `npm test` checks this.
 - `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
   `local-demo-homes.mjs`, `catalogue-check.mjs`.
 - `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds

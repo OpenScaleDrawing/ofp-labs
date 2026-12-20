@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isZip, readZip } from '../src/zip.mjs'
+import { isZip, readZip } from '../bin/zip.mjs'
 import { PIECES } from '../src/catalogue.mjs'
 import { itemType } from '../src/sh3d-to-ofp.mjs'
 

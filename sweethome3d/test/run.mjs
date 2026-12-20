@@ -15,7 +15,7 @@ import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
-import { isZip, readZip, writeZip } from '../src/zip.mjs'
+import { isZip, readZip, writeZip } from '../bin/zip.mjs'
 import { PIECES } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
@@ -428,6 +428,64 @@ test('commands: the command line writes OFP with serialiseOfp', () => {
     assertEqual(readFileSync(out, 'utf8'), serialiseOfp(convert(read('sh3d/levels-stair.xml')).ofp), 'bytes')
     assert(serialiseOfp({ a: [1] }) === '{\n "a": [\n  1\n ]\n}\n', 'one-space indent and a final newline')
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+// ---- src/ runs in a browser, and gives the same output every time ----
+
+// What would stop a module running in a browser, or make its output differ
+// from run to run: a Node global, a non-relative import, an import leaving
+// the folder, a clock or randomness.
+const NOT_IN_A_BROWSER = [
+  [/\bprocess\s*\./, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
+  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\s*\./, 'a clock (performance)'], [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness']
+]
+export function browserProblems (files, root) {
+  const problems = []
+  for (const [path, text] of files) {
+    for (const [re, what] of NOT_IN_A_BROWSER) if (re.test(text)) problems.push(`${path}: ${what}`)
+    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gm)) {
+      const spec = m[1]
+      if (!spec.startsWith('./') && !spec.startsWith('../')) { problems.push(`${path}: imports ${spec}`); continue }
+      const target = join(dirname(path), spec)
+      if (!target.startsWith(root)) problems.push(`${path}: imports ${spec}, outside ${root}`)
+      else if (!existsSync(target)) problems.push(`${path}: imports ${spec}, which is not there`)
+    }
+  }
+  return problems
+}
+const srcFiles = () => readdirSync(join(ROOT, 'src')).filter(n => /\.m?js$/.test(n)).map(n => [join(ROOT, 'src', n), readFileSync(join(ROOT, 'src', n), 'utf8')])
+
+test('browser: nothing in src/ needs Node, imports a package, reads a clock or uses randomness', () => {
+  const files = srcFiles()
+  assert(files.length >= 9, `precondition: only ${files.length} files in src/`)
+  assertEqual(browserProblems(files, join(ROOT, 'src')), [], 'problems')
+})
+
+test('browser: the check finds each thing it looks for', () => {
+  const planted = [
+    "import { inflateRawSync } from 'node:zlib'", "import x from 'ajv'", "const y = await import('fs')", "import '../bin/zip.mjs'", "import './nowhere.mjs'",
+    'process.env.X', 'Buffer.from(x)', "require('x')", '__dirname', 'new Date()', 'performance.now()', 'Math.random()', 'crypto.getRandomValues(a)'
+  ]
+  for (const line of planted) assertEqual(browserProblems([[join(ROOT, 'src', 'planted.mjs'), line]], join(ROOT, 'src')).length, 1, `not caught: ${line}`)
+})
+
+test('repeatable: each conversion gives the same bytes and entries twice, and from a fresh module', async () => {
+  const fresh = async (name, n) => import(new URL(`../src/${name}?fresh=${n}`, import.meta.url).href)
+  const [a, b] = [await fresh('sh3d-to-ofp.mjs', 1), await fresh('sh3d-to-ofp.mjs', 2)]
+  const [c, d] = [await fresh('ofp-to-sh3d.mjs', 1), await fresh('ofp-to-sh3d.mjs', 2)]
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const runs = [convert, convert, a.convert, b.convert].map(fn => fn(read(`sh3d/${f}`)))
+    for (const r of runs.slice(1)) assertEqual([serialiseOfp(r.ofp), r.entries], [serialiseOfp(runs[0].ofp), runs[0].entries], `${f} -> ofp`)
+    n++
+  }
+  for (const f of readdirSync(join(FIXTURES, 'ofp'))) {
+    const doc = JSON.parse(read(`ofp/${f}`))
+    const runs = [toSh3d, toSh3d, c.convert, d.convert].map(fn => fn(structuredClone(doc)))
+    for (const r of runs.slice(1)) assertEqual([r.xml, r.entries], [runs[0].xml, runs[0].entries], `${f} -> sh3d`)
+    n++
+  }
+  assert(n >= 10, `precondition: only ${n} fixtures`)
 })
 
 // ---- catalogue pieces ----

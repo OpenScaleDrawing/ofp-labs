@@ -53,7 +53,11 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
   const notes = [], entries = []
   // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
+  // Elements left out whole: they get their 'lost' entry and nothing about
+  // their properties, which are not in the output either.
+  const notWritten = new Set()
   const note = (kind, id, text) => {
+    if (kind === 'lost' && id !== null) notWritten.add(id)
     notes.push(text)
     entries.push(entryOf(kind, id, text))
   }
@@ -64,8 +68,11 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   // is 'lost'.
   const lost = new Map() // "what" -> [ids, as the notes show them]
   const lose = (what, ids, { kind = 'changed', suffix } = {}) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)))
+    if (!list.length) return
     if (!lost.has(what)) lost.set(what, [])
-    for (const id of Array.isArray(ids) ? ids : [ids]) {
+    for (const id of list) {
+      if (kind === 'lost' && id !== null) notWritten.add(id)
       lost.get(what).push(id === null ? 'file' : suffix ? `${id} (${suffix})` : id)
       entries.push(entryOf(kind, id, suffix ? `${what} (${suffix})` : what, what))
     }

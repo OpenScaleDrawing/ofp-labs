@@ -97,7 +97,7 @@ export function embeddedCount (entries) {
   const names = new Set()
   for (const e of entries) {
     if (e.dir || sameBytes(e.name, HOME_XML) || sameBytes(e.name, HOME) || sameBytes(e.name, CONTENT_DIGESTS)) continue
-    names.add(String.fromCharCode(...e.name))
+    names.add(e.name.join(','))
   }
   return names.size
 }

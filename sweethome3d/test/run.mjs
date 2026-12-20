@@ -142,8 +142,9 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
 // in the central directory only, localAt, nameLength, packedSize }. The zip:
 // { zip64Locator (a locator pointing nowhere), zip64 (a valid zip64 end
 // record and locator, the end record's fields set to their zip64 markers),
-// comment, end: { disk, count, cdSize } overrides }.
-function zipOf (entries, { zip64Locator = false, zip64 = false, comment = '', end: endOver = {} } = {}) {
+// comment, end: { disk, count, cdSize } overrides, zip64RecordAt (a locator
+// naming that offset for its zip64 end record) }.
+function zipOf (entries, { zip64Locator = false, zip64 = false, zip64RecordAt, comment = '', end: endOver = {} } = {}) {
   const locals = [], centrals = []
   let offset = 0
   for (const e of entries) {
@@ -174,9 +175,10 @@ function zipOf (entries, { zip64Locator = false, zip64 = false, comment = '', en
     const locator = Buffer.alloc(20)
     locator.writeUInt32LE(0x07064b50, 0); locator.writeBigUInt64LE(BigInt(offset + dir.length), 8); locator.writeUInt32LE(1, 16)
     parts.push(record, locator)
-  } else if (zip64Locator) {
+  } else if (zip64Locator || zip64RecordAt !== undefined) {
     const locator = Buffer.alloc(20)
     locator.writeUInt32LE(0x07064b50, 0)
+    if (zip64RecordAt !== undefined) locator.writeBigUInt64LE(zip64RecordAt, 8)
     parts.push(locator)
   }
   const note = Buffer.from(comment, 'latin1')
@@ -434,6 +436,27 @@ test('entries: the note check catches a note with no entry, a missing element an
   assert(threw(() => notesMatchEntries(r.notes, [...r.entries, { kind: 'lost', fileLevel: true, text: 'stray' }])), 'an entry with no note')
 })
 
+// Elements that cannot be placed, each with properties that would otherwise
+// be reported: an opening and an item on a missing wall, a shape of a kind
+// no one draws, a dimension and a label whose element is missing.
+const UNPLACEABLE = { openfloorplan: '0.0.1', walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1 }],
+  openings: [{ id: 'o', wall: 'gone', kind: 'door', position: 1, width: 0.9, tags: ['status:new'], style: { stroke: '#000' } }],
+  items: [{ id: 'i', type: 'sofa', position: [1, 1], host: { wall: 'gone', position: 1 }, tags: ['x'], width: 1, depth: 1 }],
+  shapes: [{ id: 's', kind: 'blob', tags: ['y'], confidence: 'low', extensions: { foo: { a: 1 } } }],
+  dimensions: [{ id: 'd', of: { element: 'gone', edge: 'left' }, offset: 0.2, tags: ['z'] }],
+  labels: [{ id: 'l', text: 'hi', size: 0.2, attachment: { element: 'gone' }, tags: ['q'] }] }
+
+test('entries: an element that is not written gets only its lost entry, both ways', () => {
+  const r = toSh3d(structuredClone(UNPLACEABLE))
+  for (const id of ['o', 'i', 's', 'd', 'l']) assertEqual(r.entries.filter(e => e.elementId === id).map(e => e.kind), ['lost'], `ofp -> sh3d: ${id}`)
+  notesMatchEntries(r.notes, r.entries)
+  assert(!r.notes.some(n => /^not written: (tags|style): /.test(n)), `a note lists properties of elements not written: ${r.notes.join(' | ')}`)
+  const xml = "<home><room id='r' name='Spike'><point x='0' y='0'/><point x='100' y='0'/><point x='200' y='0'/></room><polyline id='p' dashStyle='CUSTOMIZED' startArrowStyle='DELTA'><point x='0' y='0'/><point x='1' y='1'/></polyline></home>"
+  const back = convert(xml)
+  assertEqual(back.entries.filter(e => e.elementId === 'r').map(e => e.kind), ['lost'], 'sh3d -> ofp: a degenerate room')
+  notesMatchEntries(back.notes, back.entries)
+})
+
 test('entries: lost names only elements not written; an element written that loses a property is changed', () => {
   const idsIn = xml => {
     const ids = new Set()
@@ -442,7 +465,7 @@ test('entries: lost names only elements not written; an element written that los
     return ids
   }
   let lost = 0, changed = 0
-  for (const doc of [...readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`))), COUNTED]) {
+  for (const doc of [...readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`))), COUNTED, structuredClone(UNPLACEABLE)]) {
     const r = toSh3d(doc)
     const written = idsIn(r.xml)
     for (const e of r.entries.filter(e => e.elementId !== undefined)) {
@@ -727,7 +750,9 @@ test('read .sh3d: a directory that cannot be read is Damaged, never another erro
     'Home.xml cut short': zipOf([{ ...good[0], packedSize: 1_000_000 }]),
     'a directory larger than the file': zipOf(good, { end: { cdSize: 1_000_000 } }),
     'zip64 markers with no locator': zipOf(good, { end: { count: 0xffff } }),
-    'a second disk': zipOf(good, { end: { disk: 1 } })
+    'a second disk': zipOf(good, { end: { disk: 1 } }),
+    'a zip64 locator naming a record past the file': zipOf(good, { zip64RecordAt: 2n ** 40n }),
+    'a zip64 locator naming a record that overlaps it': zipOf(good, { zip64RecordAt: BigInt(zipOf(good).length - 22 - 40) })
   }
   for (const [what, bytes] of Object.entries(cases)) {
     const e = await refusal(readSh3d(bytes))
@@ -739,6 +764,16 @@ test('read .sh3d: the end record is the one whose comment reaches the end, even 
   const fake = 'PK\x05\x06' + '\0'.repeat(18)
   const r = await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { comment: `x${fake}y` }))
   assertEqual(r.xml, HOME_TEXT, 'read through the real end record')
+})
+
+test('read .sh3d: an embedded file with the longest name a zip allows is counted, on a small stack', async () => {
+  const r = await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: 'm'.repeat(65_535), data: 'x' }]))
+  assertEqual(r.embedded, 1, 'embedded')
+  // a browser worker's stack is smaller than Node's: run the count on one that size
+  const code = `import { embeddedCount } from ${JSON.stringify(new URL('../src/read-sh3d.mjs', import.meta.url).href)}
+console.log(embeddedCount([{ name: new Uint8Array(65535).fill(109), dir: false }]))`
+  const run = spawnSync(process.execPath, ['--stack-size=200', '--input-type=module', '-e', code], { encoding: 'utf8' })
+  assertEqual([run.status, run.stdout.trim()], [0, '1'], `on a small stack: ${run.stderr.split('\n').find(l => /Error/.test(l)) ?? ''}`)
 })
 
 test('read .sh3d: duplicate names: the last Home.xml is read and each embedded name counted once, as the command line does', async () => {

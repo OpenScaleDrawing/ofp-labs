@@ -77,6 +77,7 @@ SKIPPED, with the reason, and do not fail the run.
 | `src/adapter.mjs` | What OpenCalque works out from geometry: which wall an opening is in, an object's size, a wall's faces, whether an old drawing needs a migration |
 | `src/to-ofp.mjs` | OpenCalque → OFP, and the losses |
 | `src/to-opencalque.mjs` | OFP → OpenCalque, as ordered lists of layers, materials and nodes, then `assemble` gives them order keys |
+| `src/entries.mjs` | Report entries: the losses as data a page can count and group (below) |
 | `src/checks.mjs` | The OFP checks; OpenCalque's schema, its document integrity rules, and each object's parameters against its kind |
 | `bin/` | The command line: files, the spec checkout, the renderer |
 
@@ -94,6 +95,15 @@ never run OpenCalque's code.
 ## What is lost each way
 
 Each output's `.losses.txt` lists what its own conversion dropped.
+
+Both conversions also return the same facts as `entries`, for a page to count
+and group: each is `lost`, `changed` (written as something else) or
+`appOnly` (kept in the file's, a level's or an element's `opencalque`
+extension, which only OpenCalque reads), about one element (`elementId`) or
+the file (`fileLevel`). A line naming two elements gives an entry for each.
+Lines about other software's extension data carry `key: 'other-extensions'`.
+OpenCalque → OFP returns `complete: false`, because what is listed below is
+not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 
 **OpenCalque → OFP:**
 

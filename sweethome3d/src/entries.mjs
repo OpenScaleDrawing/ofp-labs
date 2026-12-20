@@ -7,12 +7,15 @@
 //   elementId the element it is about, or fileLevel: true for the file as a
 //             whole;
 //   group     the shared text of entries split from one list, so a page can
-//             show them together.
+//             show them together;
+//   key       a fixed name for a kind of entry a page must recognise without
+//             reading its text.
 // The notes stay as they were; entries are a second view of the same facts.
 
-export function entryOf (kind, elementId, text, group) {
+export function entryOf (kind, elementId, text, group, key) {
   const e = elementId == null ? { kind, fileLevel: true, text } : { kind, elementId: String(elementId), text }
   if (group !== undefined) e.group = group
+  if (key !== undefined) e.key = key
   return e
 }
 

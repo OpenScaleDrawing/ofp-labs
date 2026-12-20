@@ -7,6 +7,7 @@
 
 import { DOOR_OPERATIONS, KINDS, NAMED_MATERIALS, PATTERN_MATERIALS, SLIDING_DOORS, WINDOW_OPERATIONS, itemTypeOf } from './tables.mjs'
 import { childrenOf, course, hostOf, leavesOf, migrationNeeded, openingSpan, resolveProps, sizeOf, wallSides } from './adapter.mjs'
+import { entryOf, appOnlyEntries } from './entries.mjs'
 import { BASELINE_DROP, angle, cross, hexColour, isOfpId, mmToM, place, rotate, roundTo, textCentreOffset, toOfpPoint, unit, sub } from './frame.mjs'
 
 export class Refused extends Error {}
@@ -25,6 +26,7 @@ class Converter {
   constructor(doc) {
     this.doc = doc
     this.losses = []
+    this.entries = []
     this.lists = { levels: [], walls: [], separators: [], openings: [], rooms: [], stairs: [], floorOpenings: [], worktops: [], items: [], shapes: [], labels: [], dimensions: [], compasses: [], scaleBars: [] }
     this.metadata = {}
     this.fallbackIds = 0
@@ -33,8 +35,14 @@ class Converter {
     this.wallEnds = new Map()
   }
 
-  lose(id, what) {
-    this.losses.push(id ? `${id}: ${what}` : what)
+  // A line of the losses, and the same as report entries (src/entries.mjs):
+  // kind 'lost', 'changed' or 'info'; ids an id, a list of ids, or null for
+  // the file.
+  entry(kind, ids, what) {
+    const list = ids === null || ids === undefined || ids === '' ? [] : [].concat(ids)
+    this.losses.push(list.length ? `${list.join(', ')}: ${what}` : what)
+    if (!list.length) this.entries.push(entryOf(kind, null, what))
+    for (const id of list) this.entries.push(entryOf(kind, id, what, list.length > 1 ? what : undefined))
   }
 
   run() {
@@ -42,12 +50,12 @@ class Converter {
     const pages = Object.values(doc.nodes).filter((n) => n.type === 'page').sort((a, b) => (a.order < b.order ? -1 : 1))
     const drawn = pages.filter((p) => leavesOf(doc, p.id).length > 0)
     const page = drawn[0] ?? pages[0]
-    for (const other of pages) if (other !== page) this.lose(other.id, `page "${other.name ?? other.id}" not converted: an OFP file holds one plan, so each page would be a file of its own`)
+    for (const other of pages) if (other !== page) this.entry('lost', other.id, `page "${other.name ?? other.id}" not converted: an OFP file holds one plan, so each page would be a file of its own`)
 
     const name = doc.name ?? page?.name
     if (name) this.metadata.name = name
     for (const key of ['author', 'client', 'project']) if (typeof doc.info?.[key] === 'string') this.metadata[key] = doc.info[key]
-    if (doc.info?.address) this.lose(null, 'the site address: OFP has no field for one')
+    if (doc.info?.address) this.entry('lost', null, 'the site address: OFP has no field for one')
     if (typeof page?.north === 'number' && page.north !== 0) this.metadata.northAngle = angle(page.north)
 
     const plans = this.levels(page)
@@ -58,7 +66,9 @@ class Converter {
     const ofp = { openfloorplan: '0.0.1', metadata: { ...this.metadata, generator: { tool: 'ofp-labs opencalque converter (proof of concept)' } }, displayUnits: 'mm' }
     for (const [list, elements] of Object.entries(this.lists)) if (elements.length > 0) ofp[list] = elements
     ofp.extensions = { opencalque: { documentId: doc.id, formatVersion: doc.version, layers: Object.values(doc.layers).map(({ id, name, color }) => ({ id, name, ...(color ? { color } : {}) })), ...(this.unhosted.length ? { unhosted: this.unhosted } : {}) } }
-    return { ofp, losses: this.losses }
+    // OpenCalque → OFP is never complete: some losses are not listed
+    // (README, "What is lost each way").
+    return { ofp, losses: this.losses, entries: [...this.entries, ...appOnlyEntries(ofp, 'opencalque', 'OpenCalque')], complete: false, warnings: [] }
   }
 
   // One OFP level per OpenCalque level, or one for a page that has none.
@@ -78,7 +88,7 @@ class Converter {
       const level = { id: node.id, ...(node.name ? { name: node.name } : {}), elevation: m(elevation), height: m(node.height) }
       if (i === 0 && node.slab) level.extensions = { opencalque: { slab: node.slab } }
       this.lists.levels.push(level)
-      for (const other of childrenOf(doc, page.id)) if (i === 0 && other.type !== 'level') this.lose(other.id, 'on a page that holds levels: left out')
+      for (const other of childrenOf(doc, page.id)) if (i === 0 && other.type !== 'level') this.entry('lost', other.id, 'on a page that holds levels: left out')
       return { root: node, level: node.id }
     })
   }
@@ -112,7 +122,7 @@ class Converter {
       case 'text': return this.text(node, plan)
       case 'dimension': return this.dimension(node, plan)
       case 'annotation': return this.annotation(node, plan)
-      default: return this.lose(node.id, `${UNMAPPED[node.type] ?? `a ${node.type}`}: OFP has no equivalent, left out`)
+      default: return this.entry('lost', node.id, `${UNMAPPED[node.type] ?? `a ${node.type}`}: OFP has no equivalent, left out`)
     }
   }
 
@@ -129,7 +139,7 @@ class Converter {
     const points = node.bulge ? arcPoints(node.a, node.b, node.bulge) : [node.a, node.b]
     if (node.bulge) {
       ext.bulge = node.bulge
-      this.lose(node.id, `a curved wall (bulge ${node.bulge} mm): drawn as ${points.length - 1} straight walls along its arc`)
+      this.entry('changed', node.id, `a curved wall (bulge ${node.bulge} mm): drawn as ${points.length - 1} straight walls along its arc`)
     }
     for (let i = 0; i < points.length - 1; i++) {
       const el = { ...common, id: i === 0 ? common.id : `${common.id}-${i + 1}`, start: toOfpPoint(points[i]), end: toOfpPoint(points[i + 1]), leftWidth: m(left), rightWidth: m(right) }
@@ -207,7 +217,7 @@ class Converter {
           const qRight = sameWay ? qa.across + qs.right : qa.across + qs.left
           if (Math.abs(qLeft - ps.right) <= 0.5 || Math.abs(qRight + ps.left) <= 0.5) {
             const through = leavesOf(this.doc, plan.root.id).filter((n) => [p.id, q.id].includes(hostOf(this.doc, n)?.id)).map((n) => n.id)
-            this.lose(`${p.id}, ${q.id}`, `walls laid against each other, one built-up wall in OpenCalque: kept as separate walls${through.length ? `; ${through.join(', ')} cut${through.length === 1 ? 's' : ''} both in OpenCalque, only its own wall in OFP` : ''}`)
+            this.entry('changed', [p.id, q.id], `walls laid against each other, one built-up wall in OpenCalque: kept as separate walls${through.length ? `; ${through.join(', ')} cut${through.length === 1 ? 's' : ''} both in OpenCalque, only its own wall in OFP` : ''}`)
           }
         }
       }
@@ -216,7 +226,7 @@ class Converter {
 
   divider(node, plan) {
     this.lists.separators.push({ ...this.common(node, plan, { style: false }), start: toOfpPoint(node.a), end: toOfpPoint(node.b) })
-    if (node.through?.length) this.lose(node.id, 'a curved divider, drawn straight')
+    if (node.through?.length) this.entry('changed', node.id, 'a curved divider, drawn straight')
   }
 
   room(node, plan) {
@@ -261,7 +271,7 @@ class Converter {
       el.position = toOfpPoint(node)
       el.width = 0.5
       el.depth = 0.5
-      this.lose(node.id, `${node.kind}: a kind this converter does not know; written as an "other" item, 0.5 × 0.5 m, at its insertion point`)
+      this.entry('changed', node.id, `${node.kind}: a kind this converter does not know; written as an "other" item, 0.5 × 0.5 m, at its insertion point`)
     } else {
       const props = resolveProps(node.kind, node.props)
       el.type = itemTypeOf(node.kind, props)
@@ -271,7 +281,7 @@ class Converter {
       el.depth = m(size.d)
       if (row.height) el.height = m(props[row.height])
       const parts = node.kind === 'arch.baseunit' ? baseUnitParts(props) : []
-      if (parts.length) this.lose(node.id, `a base unit with its ${parts.join(' and ')}: written as a kitchen cabinet only`)
+      if (parts.length) this.entry('changed', node.id, `a base unit with its ${parts.join(' and ')}: written as a kitchen cabinet only`)
     }
     this.placement(el, node)
     el.vendor = 'opencalque'
@@ -298,7 +308,7 @@ class Converter {
       el.thickness = m(props.thickness)
       this.lists.worktops.push(el)
     } else {
-      if (props.type !== 'Floor opening') this.lose(node.id, `a "${props.type}": written as a floor opening in this plan's floor`)
+      if (props.type !== 'Floor opening') this.entry('changed', node.id, `a "${props.type}": written as a floor opening in this plan's floor`)
       this.lists.floorOpenings.push(el)
     }
     el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
@@ -309,7 +319,7 @@ class Converter {
     const el = { ...this.common(node, plan), position: toOfpPoint(node), size: m(props.size) }
     const r = angle(node.rotation ?? 0)
     if (this.metadata.northAngle === undefined && r !== 0) this.metadata.northAngle = r
-    else if ((this.metadata.northAngle ?? 0) !== r) this.lose(node.id, "a north arrow turned otherwise than the page's north: OFP compasses point to the file's north")
+    else if ((this.metadata.northAngle ?? 0) !== r) this.entry('changed', node.id, "a north arrow turned otherwise than the page's north: OFP compasses point to the file's north")
     el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
     this.lists.compasses.push(el)
   }
@@ -318,7 +328,7 @@ class Converter {
     const props = resolveProps(node.kind, node.props)
     const length = Math.max(1, props.length)
     const el = { ...this.common(node, plan), position: toOfpPoint(place({ x: length / 2, y: -50 }, node)), length: m(length), divisions: Math.max(1, Math.round(props.divisions)) }
-    if (node.rotation) this.lose(node.id, 'a turned scale bar: OFP scale bars are horizontal')
+    if (node.rotation) this.entry('changed', node.id, 'a turned scale bar: OFP scale bars are horizontal')
     el.extensions = { opencalque: { props: node.props ?? {} } }
     this.lists.scaleBars.push(el)
   }
@@ -334,17 +344,17 @@ class Converter {
     if (node.rotation) el.rotation = angle(node.rotation)
     el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
     this.lists.labels.push(el)
-    this.lose(node.id, 'a level mark: its text kept as a label, its symbol left out')
+    this.entry('changed', node.id, 'a level mark: its text kept as a label, its symbol left out')
   }
 
   // A placed component: an "other" item of the component's name, the size of
   // what the component draws. Its drawing is not carried.
   instance(node, plan) {
     const component = this.doc.nodes[node.component]
-    if (component?.type !== 'component') return this.lose(node.id, 'a placement of a missing component: left out')
-    if (node.of !== undefined) return this.lose(node.id, 'a door or window tag: left out')
+    if (component?.type !== 'component') return this.entry('lost', node.id, 'a placement of a missing component: left out')
+    if (node.of !== undefined) return this.entry('lost', node.id, 'a door or window tag: left out')
     const box = componentBounds(this.doc, component.id)
-    if (!box) return this.lose(node.id, `a placement of "${component.name ?? component.id}", which draws nothing: left out`)
+    if (!box) return this.entry('lost', node.id, `a placement of "${component.name ?? component.id}", which draws nothing: left out`)
     const k = node.scale ?? 1
     const [sx, sy] = [k * (node.scaleX ?? 1), k * (node.scaleY ?? 1)]
     const centre = { x: ((box.x0 + box.x1) / 2) * sx, y: ((box.y0 + box.y1) / 2) * sy }
@@ -356,7 +366,7 @@ class Converter {
     this.placement(el, node)
     el.extensions = { opencalque: { component: component.id } }
     this.lists.items.push(el)
-    this.lose(node.id, `a placement of the component "${component.name ?? component.id}": written as an "other" item of its size; its drawing is left out`)
+    this.entry('changed', node.id, `a placement of the component "${component.name ?? component.id}": written as an "other" item of its size; its drawing is left out`)
   }
 
   shape(node, plan, geometry) {
@@ -367,14 +377,14 @@ class Converter {
     let points = node.points
     if (node.smooth) {
       if (node.smooth === true) points = catmullRom(points, !!node.closed)
-      this.lose(node.id, node.smooth === true ? 'a smooth curve: flattened into straight segments' : 'a spline: drawn through its control points')
+      this.entry('changed', node.id, node.smooth === true ? 'a smooth curve: flattened into straight segments' : 'a spline: drawn through its control points')
     }
     const pts = points.map(toOfpPoint).filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
     if (node.closed && pts.length >= 3) {
       if (pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop()
       return this.shape(node, plan, { kind: 'polygon', outer: pts })
     }
-    if (pts.length < 2) return this.lose(node.id, 'a line of fewer than two distinct points: left out')
+    if (pts.length < 2) return this.entry('lost', node.id, 'a line of fewer than two distinct points: left out')
     this.shape(node, plan, { kind: 'polyline', points: pts })
   }
 
@@ -407,7 +417,7 @@ class Converter {
     const ext = { anchor: 'baselineStart', at: toOfpPoint(node) }
     for (const key of ['align', 'font', 'bold', 'spans']) if (node[key] !== undefined) ext[key] = node[key]
     el.extensions = { opencalque: ext }
-    if (/\{(date|page|pages|document)\}/.test(node.text)) this.lose(node.id, 'a text with placeholders: written as it stands, not filled in')
+    if (/\{(date|page|pages|document)\}/.test(node.text)) this.entry('changed', node.id, 'a text with placeholders: written as it stands, not filled in')
     this.lists.labels.push(el)
   }
 
@@ -417,7 +427,7 @@ class Converter {
     const ext = {}
     for (const key of ['text', 'dimensionStyle', 'size', 'unit', 'decimals', 'showUnit', 'decimal', 'textPosition']) if (node[key] !== undefined) ext[key] = node[key]
     if (Object.keys(ext).length) el.extensions = { opencalque: ext }
-    if (node.text !== undefined) this.lose(node.id, 'a dimension with text of its own: OFP dimensions show the measured value')
+    if (node.text !== undefined) this.entry('changed', node.id, 'a dimension with text of its own: OFP dimensions show the measured value')
     this.lists.dimensions.push(el)
   }
 
@@ -430,7 +440,7 @@ class Converter {
     const leftward = node.b.x < node.a.x
     const anchor = { x: node.b.x + (leftward ? -1 : 1) * size * 0.3, y: node.b.y + BASELINE_DROP * size }
     this.lists.labels.push(this.label(node, plan, node.text ?? '', size, anchor, 0, leftward ? 'right' : 'left', colour))
-    this.lose(node.id, 'a leader note: its leader drawn as a straight line with no arrow, its text as a label')
+    this.entry('changed', node.id, 'a leader note: its leader drawn as a straight line with no arrow, its text as a label')
   }
 
   opening(node, plan) {
@@ -439,7 +449,7 @@ class Converter {
       // OpenCalque lets a door or window stand in no wall; an OFP opening needs
       // one. It is kept whole in the file's extension, so it can come back.
       this.unhosted.push({ ...node, ...(plan.level ? { level: plan.level } : {}) })
-      return this.lose(node.id, host ? `${node.kind} in a curved wall: OFP 0.0.1 has none, kept in the file's extension only` : `${node.kind} standing in no wall: OFP openings need one, kept in the file's extension only`)
+      return this.entry('lost', node.id, host ? `${node.kind} in a curved wall: OFP 0.0.1 has none, kept in the file's extension only` : `${node.kind} standing in no wall: OFP openings need one, kept in the file's extension only`)
     }
     const props = resolveProps(node.kind, node.props)
     const span = openingSpan(node)
@@ -468,7 +478,7 @@ class Converter {
         el.swingSide = side
         if (op.operation === 'swing' && props.angle !== 90) el.openAngle = props.angle
         if (op.operation === 'sliding') el.openFraction = roundTo(Math.min(100, Math.max(0, props.opened)) / 100, 0.001)
-        if (props.type === 'Double' && props.split !== 50) this.lose(node.id, 'a double door with unequal leaves: drawn with equal leaves')
+        if (props.type === 'Double' && props.split !== 50) this.entry('changed', node.id, 'a double door with unequal leaves: drawn with equal leaves')
       }
       el.height = m(props.height)
       if (props.sillHeight !== 0) el.sillHeight = m(props.sillHeight)
@@ -509,9 +519,9 @@ class Converter {
       const n1 = count(p.steps / 2)
       const gap = Math.max(0, p.gap)
       segments = [flight(n1), { type: 'landing', turn, angle: 90 }, { type: 'landing', turn, angle: 90, ...(gap > 0 ? { width: m(w + gap) } : {}) }, flight(count(p.steps - n1))]
-      if (gap > 0) this.lose(node.id, `a U stair with a ${gap} mm gap between its flights: OFP does not say where its second flight sits on the wider landing, so a reader may draw it centred`)
+      if (gap > 0) this.entry('changed', node.id, `a U stair with a ${gap} mm gap between its flights: OFP does not say where its second flight sits on the wider landing, so a reader may draw it centred`)
     }
-    if (p.goes === 'Down') this.lose(node.id, 'a stair drawn going down: written going up from this plan')
+    if (p.goes === 'Down') this.entry('changed', node.id, 'a stair drawn going down: written going up from this plan')
     const el = { ...this.common(node, plan, { level: false, style: false }) }
     if (plan.level) {
       el.from = plan.level

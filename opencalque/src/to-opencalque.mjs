@@ -9,6 +9,7 @@
 import { generateNKeysBetween } from '../vendor/fractional-indexing/index.js'
 import { ITEM_KINDS, KINDS, MANY_TO_ONE, MATERIAL_PATTERNS, SLIDING_DOORS, doorTypeOf, windowTypeOf } from './tables.mjs'
 import { FORMAT_VERSION, middleAcross, sizeOf } from './adapter.mjs'
+import { entryOf } from './entries.mjs'
 import { add, angle, cross, directionOf, length, mToMm, ofpAngleOf, place, rightOf, rotate, roundTo, scale, sub, textCentreOffset, toOcPoint, unit } from './frame.mjs'
 
 export class Refused extends Error {}
@@ -28,6 +29,7 @@ class Writer {
   constructor(ofp) {
     this.ofp = ofp
     this.losses = []
+    this.entries = []
     this.nodes = []
     this.layers = new Map()
     this.materials = new Map()
@@ -38,8 +40,14 @@ class Writer {
     for (const value of Object.values(ofp)) if (Array.isArray(value)) for (const el of value) if (typeof el?.id === 'string') this.reserved.add(el.id)
   }
 
-  lose(id, what) {
+  // A line of the losses, and the same as report entries (src/entries.mjs):
+  // kind 'lost' or 'changed'; id an element's id, or null for the file.
+  // `elements` gives a file-level line one entry per element it names; `key`
+  // names a kind of line a page must recognise.
+  entry(kind, id, what, { elements, key } = {}) {
     this.losses.push(id ? `${id}: ${what}` : what)
+    if (elements) for (const e of elements) this.entries.push(entryOf(kind, e, what, what, key))
+    else this.entries.push(entryOf(kind, id || null, what, undefined, key))
   }
 
   fresh(base) {
@@ -95,10 +103,10 @@ class Writer {
     const node = { id: this.own(el.id), type, parent, layer: this.layerFor(el, list) }
     if (typeof el.name === 'string' && el.name) node.name = el.name
     const free = (el.tags ?? []).filter((t) => typeof t === 'string' && !t.startsWith('layer:'))
-    if (free.length) this.lose(el.id, `tags ${free.map((t) => JSON.stringify(t)).join(', ')}: OpenCalque has no tags${free.some((t) => t.startsWith('status:')) ? ', so the renovation status is lost' : ''}`)
+    if (free.length) this.entry('lost', el.id, `tags ${free.map((t) => JSON.stringify(t)).join(', ')}: OpenCalque has no tags${free.some((t) => t.startsWith('status:')) ? ', so the renovation status is lost' : ''}`)
     const foreign = Object.keys(el.extensions ?? {}).filter((k) => k !== 'opencalque')
-    if (foreign.length) this.lose(el.id, `extension data of ${foreign.join(', ')}: not converted`)
-    if (el.confidence !== undefined) this.lose(el.id, 'measurement confidence: not converted')
+    if (foreign.length) this.entry('lost', el.id, `extension data of ${foreign.join(', ')}: not converted`, { key: 'other-extensions' })
+    if (el.confidence !== undefined) this.entry('lost', el.id, 'measurement confidence: not converted')
     return node
   }
 
@@ -109,9 +117,10 @@ class Writer {
     const info = {}
     for (const key of ['author', 'client', 'project']) if (typeof meta[key] === 'string') info[key] = meta[key]
     const other = Object.keys(meta).filter((k) => !KNOWN_METADATA.includes(k))
-    if (other.length) this.lose(null, `metadata ${other.join(', ')}: OpenCalque keeps only a name, author, client and project`)
-    if (ofp.views?.length) this.lose(null, `views (${ofp.views.map((v) => v.name ?? v.id).join(', ')}): OpenCalque has no views of this kind`)
-    if (ofp.images?.length) this.lose(null, `${ofp.images.length} image(s): not converted`)
+    if (other.length) this.entry('lost', null, `metadata ${other.join(', ')}: OpenCalque keeps only a name, author, client and project`)
+    const ids = (list) => list.map((e, i) => (typeof e?.id === 'string' ? e.id : `${i}`))
+    if (ofp.views?.length) this.entry('lost', null, `views (${ofp.views.map((v) => v.name ?? v.id).join(', ')}): OpenCalque has no views of this kind`, { elements: ids(ofp.views) })
+    if (ofp.images?.length) this.entry('lost', null, `${ofp.images.length} image(s): not converted`, { elements: ids(ofp.images) })
 
     this.page = this.add({ id: this.fresh('page_1'), type: 'page', parent: null, name })
     if (typeof meta.northAngle === 'number' && meta.northAngle !== 0) this.page.north = meta.northAngle
@@ -135,7 +144,8 @@ class Writer {
 
     // OpenCalque needs a layer even in a drawing with nothing on it.
     if (this.layers.size === 0) this.layerFor({}, 'walls')
-    return { name, info, layers: [...this.layers.values()], materials: [...this.materials.values()], nodes: this.nodes, losses: this.losses }
+    // complete: every loss of OFP → OpenCalque is listed.
+    return { name, info, layers: [...this.layers.values()], materials: [...this.materials.values()], nodes: this.nodes, losses: this.losses, entries: this.entries, complete: true, warnings: [] }
   }
 
   // OFP levels become level nodes on the one page, in elevation order, and the
@@ -156,15 +166,15 @@ class Writer {
       if (previous) {
         const gap = e - (previous.e + previous.height)
         if (gap > 0) node.slab = mm(gap)
-        else if (gap < 0) this.lose(l.id, 'a level that starts below the top of the one under it: stacked on it')
+        else if (gap < 0) this.entry('changed', l.id, 'a level that starts below the top of the one under it: stacked on it')
       }
-      if (l.offset && (l.offset[0] !== 0 || l.offset[1] !== 0)) this.lose(l.id, `level offset [${l.offset.join(', ')}]: OpenCalque draws every level in place, one over the other`)
-      if (l.footprint) this.lose(l.id, 'level footprint: not converted')
-      if (l.cutHeight !== undefined) this.lose(l.id, 'level cut height: not converted')
+      if (l.offset && (l.offset[0] !== 0 || l.offset[1] !== 0)) this.entry('lost', l.id, `level offset [${l.offset.join(', ')}]: OpenCalque draws every level in place, one over the other`)
+      if (l.footprint) this.entry('lost', l.id, 'level footprint: not converted')
+      if (l.cutHeight !== undefined) this.entry('lost', l.id, 'level cut height: not converted')
       this.levelIds.set(l.id, node.id)
       previous = { e, height }
     }
-    if (sorted[0].e !== 0) this.lose(sorted[0].l.id, `the lowest level is at ${sorted[0].e} m: OpenCalque stacks levels from 0`)
+    if (sorted[0].e !== 0) this.entry('changed', sorted[0].l.id, `the lowest level is at ${sorted[0].e} m: OpenCalque stacks levels from 0`)
     this.firstLevel = this.levelIds.get(sorted[0].l.id)
   }
 
@@ -189,18 +199,18 @@ class Writer {
       a = roundPoint(add(a, shift))
       b = roundPoint(add(b, shift))
       node.thickness = left + right
-      this.lose(w.id, 'a wall whose widths differ either side of its line: its line moved to its middle')
+      this.entry('changed', w.id, 'a wall whose widths differ either side of its line: its line moved to its middle')
     }
     if (!(node.thickness > 0)) {
       node.thickness = 1
-      this.lose(w.id, 'a wall of no thickness: drawn 1 mm thick')
+      this.entry('changed', w.id, 'a wall of no thickness: drawn 1 mm thick')
     }
     Object.assign(node, { a, b })
     if (typeof w.height === 'number') node.height = mm(w.height)
     const material = this.materialFor(w.material)
     if (material) node.material = material
-    if (w.construction === 'open') this.lose(w.id, 'an open wall (a railing or balustrade): drawn as a solid wall')
-    if (w.leftFinish || w.rightFinish) this.lose(w.id, 'finishes on the faces of a wall: OpenCalque gives a wall one material')
+    if (w.construction === 'open') this.entry('changed', w.id, 'an open wall (a railing or balustrade): drawn as a solid wall')
+    if (w.leftFinish || w.rightFinish) this.entry('lost', w.id, 'finishes on the faces of a wall: OpenCalque gives a wall one material')
     this.add(node)
     this.walls.set(w.id, { node, ofp: w })
   }
@@ -209,7 +219,7 @@ class Writer {
     const node = { ...this.base(r, 'rooms', this.parentOf(r), 'room'), ...toOcPoint(r.point) }
     const material = this.materialFor(r.floorFinish)
     if (material) node.material = material
-    if (r.use) this.lose(r.id, `room use "${r.use}": OpenCalque rooms have a name only`)
+    if (r.use) this.entry('lost', r.id, `room use "${r.use}": OpenCalque rooms have a name only`)
     this.add(node)
   }
 
@@ -218,13 +228,13 @@ class Writer {
     const node = { ...this.base(a, 'areas', this.parentOf(a), 'polyline'), points: outer.map(toOcPoint), closed: true }
     if (a.floorFinish?.color) node.style = { fill: a.floorFinish.color }
     this.add(node)
-    this.lose(a.id, 'an area: drawn as an outline, its name as a text')
+    this.entry('changed', a.id, 'an area: drawn as an outline, its name as a text')
     if (a.name) this.textAt(a, 'areas', this.parentOf(a), a.name, 250, centreOf(outer), 0)
   }
 
   opening(o) {
     const host = this.walls.get(o.wall)
-    if (!host) return this.lose(o.id, `in "${o.wall}", which is not a converted wall: left out`)
+    if (!host) return this.entry('lost', o.id, `in "${o.wall}", which is not a converted wall: left out`)
     const wall = host.node
     const d = unit(sub(wall.b, wall.a))
     const wallLength = length(sub(wall.b, wall.a))
@@ -245,7 +255,7 @@ class Writer {
     if (o.kind === 'window') {
       kind = 'arch.window'
       const { type, nearest } = windowTypeOf(o.operation)
-      if (nearest) this.lose(o.id, `window operation "${o.operation}": OpenCalque has no such window, drawn as a fixed one (shut)`)
+      if (nearest) this.entry('changed', o.id, `window operation "${o.operation}": OpenCalque has no such window, drawn as a fixed one (shut)`)
       props.type = type
       props.panes = Math.max(1, Math.round(o.leaves ?? 1))
       if (type === 'Casement' || type === 'Tilt and turn') {
@@ -263,9 +273,9 @@ class Writer {
         Object.assign(props, { height: mm(o.height ?? 2), sillHeight: sill })
       } else Object.assign(props, { type: 'Opening only', height: mm(o.height ?? 2) })
     } else {
-      if (o.kind === 'gate') this.lose(o.id, 'a gate: drawn as a door')
+      if (o.kind === 'gate') this.entry('changed', o.id, 'a gate: drawn as a door')
       const { type, nearest } = doorTypeOf(o.operation, o.leaves ?? 1)
-      if (nearest) this.lose(o.id, `door operation "${o.operation}": drawn as a ${type.toLowerCase()} swing door`)
+      if (nearest) this.entry('changed', o.id, `door operation "${o.operation}": drawn as a ${type.toLowerCase()} swing door`)
       props.type = type
       props.height = mm(o.height ?? 2)
       if (o.sillHeight) props.sillHeight = mm(o.sillHeight)
@@ -279,7 +289,7 @@ class Writer {
       }
       if (o.glazed && type !== 'Sliding') lost.push('glazed')
     }
-    if (lost.length) this.lose(o.id, `${lost.join(', ')}: not converted`)
+    if (lost.length) this.entry('lost', o.id, `${lost.join(', ')}: not converted`)
     // What only OpenCalque knew (glazing, a double door's split…), kept on the way out.
     const kept = o.extensions?.opencalque?.kind === kind ? o.extensions.opencalque.props ?? {} : {}
     const node = { ...this.base(o, 'openings', wall.parent, 'parametric'), kind, props: { ...validProps(kind, kept, OPENING_DERIVED), ...props } }
@@ -291,7 +301,7 @@ class Writer {
 
   stair(s) {
     const parent = typeof s.from === 'string' ? this.levelIds.get(s.from) ?? this.parentOf({}) : this.parentOf({})
-    if (isPlain(s.from)) this.lose(s.id, 'a staircase starting on a landing of another: placed on the first level')
+    if (isPlain(s.from)) this.entry('changed', s.id, 'a staircase starting on a landing of another: placed on the first level')
     const w = mm(s.width)
     const segments = s.segments ?? []
     const flights = segments.filter((g) => g.type === 'flight')
@@ -300,9 +310,9 @@ class Writer {
     const toLevel = this.ofp.levels?.find((l) => l.id === s.to)
     const rise = toLevel ? (toLevel.elevation ?? 0) - (fromLevel?.elevation ?? 0) - (s.baseHeight ?? 0) : s.rise
     const height = typeof rise === 'number' && rise > 0 ? mm(rise) : 2700
-    if (!(typeof rise === 'number' && rise > 0)) this.lose(s.id, 'a staircase whose rise is unknown: 2.7 m')
-    if (s.baseHeight) this.lose(s.id, 'a staircase raised off its floor (baseHeight): drawn from the floor')
-    if (s.finish || s.treadFinish) this.lose(s.id, 'stair finishes: not converted')
+    if (!(typeof rise === 'number' && rise > 0)) this.entry('changed', s.id, 'a staircase whose rise is unknown: 2.7 m')
+    if (s.baseHeight) this.entry('changed', s.id, 'a staircase raised off its floor (baseHeight): drawn from the floor')
+    if (s.finish || s.treadFinish) this.entry('lost', s.id, 'stair finishes: not converted')
 
     const treads = (f) => Math.max(1, f.risers - 1)
     const tread = (f) => roundTo(mm(f.length) / treads(f), 0.1)
@@ -317,12 +327,12 @@ class Writer {
     } else if (segments.length === 3 && segments[0].type === 'flight' && quarter(segments[1]) && segments[2].type === 'flight' && segments.every(sameWidth)) {
       kind = 'arch.stair.l'
       props = { width: w, steps: treads(segments[0]) + treads(segments[2]), before: treads(segments[0]), tread: tread(segments[0]), turn: turnOf(segments[1]) }
-      if (tread(segments[2]) !== props.tread) this.lose(s.id, 'flights of different tread depths: drawn with the first flight\'s')
+      if (tread(segments[2]) !== props.tread) this.entry('changed', s.id, 'flights of different tread depths: drawn with the first flight\'s')
     } else if (segments.length === 4 && segments[0].type === 'flight' && quarter(segments[1]) && quarter(segments[2]) && segments[1].turn === segments[2].turn && segments[3].type === 'flight' && sameWidth(segments[0]) && sameWidth(segments[1]) && sameWidth(segments[3]) && treads(segments[0]) === Math.round((treads(segments[0]) + treads(segments[3])) / 2)) {
       kind = 'arch.stair.u'
       const gap = segments[2].width === undefined ? 0 : Math.max(0, mm(segments[2].width) - w)
       props = { width: w, steps: treads(segments[0]) + treads(segments[3]), tread: tread(segments[0]), gap, turn: turnOf(segments[1]) }
-      if (tread(segments[3]) !== props.tread) this.lose(s.id, 'flights of different tread depths: drawn with the first flight\'s')
+      if (tread(segments[3]) !== props.tread) this.entry('changed', s.id, 'flights of different tread depths: drawn with the first flight\'s')
     }
     const base = this.base(s, 'stairs', parent, 'parametric')
     if (kind) {
@@ -333,7 +343,7 @@ class Writer {
     }
     // Any other staircase: each flight a straight stair of its own, where the
     // segments before it put it.
-    this.lose(s.id, `a staircase of ${segments.map((g) => g.type).join(', ')}: drawn as ${flights.length} straight flight(s)${turns.some((g) => g.type === 'winder') ? ', its winders left out' : ''}`)
+    this.entry('changed', s.id, `a staircase of ${segments.map((g) => g.type).join(', ')}: drawn as ${flights.length} straight flight(s)${turns.some((g) => g.type === 'winder') ? ', its winders left out' : ''}`)
     const totalRisers = flights.reduce((n, f) => n + f.risers, 0) + segments.filter((g) => g.type === 'winder').reduce((n, g) => n + (g.risers ?? 0), 0)
     let at = [...s.start]
     let dir = s.direction ?? 0
@@ -372,15 +382,15 @@ class Writer {
     const parent = this.parentOf(el)
     const outer = el.polygon?.outer ?? []
     const rect = rectangleOf(outer)
-    if (el.polygon?.holes?.length) this.lose(el.id, 'holes in an outline: not converted')
+    if (el.polygon?.holes?.length) this.entry('lost', el.id, 'holes in an outline: not converted')
     if (!rect) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
-      return this.lose(el.id, `a ${list === 'worktops' ? 'worktop' : 'floor opening'} that is not a rectangle: drawn as its outline`)
+      return this.entry('changed', el.id, `a ${list === 'worktops' ? 'worktop' : 'floor opening'} that is not a rectangle: drawn as its outline`)
     }
     const node = this.base(el, list, parent, 'parametric')
     if (list === 'worktops') {
       Object.assign(node, { kind: 'arch.worktop', props: { width: rect.w, depth: rect.d, thickness: mm(el.thickness ?? 0.03), height: mm(el.elevation ?? 0.9) } }, rect.at, rect.rotation ? { rotation: rect.rotation } : {})
-      if (el.finish) this.lose(el.id, 'worktop finish: not converted')
+      if (el.finish) this.entry('lost', el.id, 'worktop finish: not converted')
     } else {
       const centre = place({ x: rect.w / 2, y: rect.d / 2 }, { ...rect.at, rotation: rect.rotation })
       Object.assign(node, { kind: 'arch.slabopening', props: { type: 'Floor opening', width: rect.w, length: rect.d } }, roundPoint(centre), rect.rotation ? { rotation: rect.rotation } : {})
@@ -395,11 +405,11 @@ class Writer {
     if (i.host) {
       const host = this.walls.get(i.host.wall)
       const placed = host && hostedPlace(host.ofp, i)
-      if (!placed) return this.lose(i.id, `hosted on "${i.host.wall}", which is not a converted wall: left out`)
+      if (!placed) return this.entry('lost', i.id, `hosted on "${i.host.wall}", which is not a converted wall: left out`)
       ;[position, rotation] = placed
       parent = host.node.parent
     }
-    if (!Array.isArray(position)) return this.lose(i.id, 'an item with no position: left out')
+    if (!Array.isArray(position)) return this.entry('lost', i.id, 'an item with no position: left out')
     const spec = i.vendor === 'opencalque' && KINDS[i.catalogId]?.role === 'item'
       ? { kind: i.catalogId, props: validProps(i.catalogId, i.extensions?.opencalque?.props ?? {}, new Set()) }
       : ITEM_KINDS[i.type]
@@ -424,9 +434,9 @@ class Writer {
     if (t.rotation) node.rotation = t.rotation
     if (i.mirror) node.flipX = true
     if (typeof i.elevation === 'number' && i.elevation !== 0) node.z = mm(i.elevation)
-    if (MANY_TO_ONE.has(i.type)) this.lose(i.id, `a ${i.type}: written as ${spec.kind} with ${JSON.stringify(spec.props)}, which comes back as a ${KINDS[spec.kind].type}`)
-    if (shape === 'at' && (Math.abs(size.w - w) > 1 || Math.abs(size.d - d) > 1)) this.lose(i.id, `a ${i.type} drawn at ${spec.kind}'s own size, not ${i.width} × ${i.depth} m`)
-    if (i.finish) this.lose(i.id, 'item finish: not converted')
+    if (MANY_TO_ONE.has(i.type)) this.entry('changed', i.id, `a ${i.type}: written as ${spec.kind} with ${JSON.stringify(spec.props)}, which comes back as a ${KINDS[spec.kind].type}`)
+    if (shape === 'at' && (Math.abs(size.w - w) > 1 || Math.abs(size.d - d) > 1)) this.entry('changed', i.id, `a ${i.type} drawn at ${spec.kind}'s own size, not ${i.width} × ${i.depth} m`)
+    if (i.finish) this.entry('lost', i.id, 'item finish: not converted')
     this.add(node)
   }
 
@@ -437,7 +447,7 @@ class Writer {
     const node = { ...this.base(i, 'items', parent, 'rect'), ...roundPoint(corner), width: w, height: d, ...(r ? { rotation: r } : {}) }
     this.add(node)
     this.textAt(i, 'items', parent, i.name ?? i.type, Math.min(200, Math.max(60, d / 4)), centre, r)
-    this.lose(i.id, `a ${i.type}: OpenCalque has no kind for it, drawn as a rectangle and its name`)
+    this.entry('changed', i.id, `a ${i.type}: OpenCalque has no kind for it, drawn as a rectangle and its name`)
   }
 
   textAt(el, list, parent, text, size, centre, rotation) {
@@ -452,7 +462,7 @@ class Writer {
     const node = { ...this.base(s, 'drawing', parent, 'polyline'), ...this.style(s) }
     if (s.kind === 'polygon') {
       Object.assign(node, { points: (s.outer ?? []).map(toOcPoint), closed: true })
-      if (s.holes?.length) this.lose(s.id, 'holes in a polygon: not converted')
+      if (s.holes?.length) this.entry('lost', s.id, 'holes in a polygon: not converted')
     } else if (s.kind === 'polyline') node.points = s.points.map(toOcPoint)
     else if (s.kind === 'ellipse') {
       delete node.points
@@ -466,8 +476,8 @@ class Writer {
       }
     } else if (s.kind === 'curve') {
       Object.assign(node, { points: flattenCurve(s.points ?? [], !!s.closed).map(toOcPoint), ...(s.closed ? { closed: true } : {}) })
-      this.lose(s.id, 'a curve: drawn as straight segments')
-    } else return this.lose(s.id, `a shape of kind "${s.kind}": not converted`)
+      this.entry('changed', s.id, 'a curve: drawn as straight segments')
+    } else return this.entry('lost', s.id, `a shape of kind "${s.kind}": not converted`)
     this.add(node)
   }
 
@@ -478,9 +488,9 @@ class Writer {
       const wall = this.walls.get(dim.of.element)?.ofp ?? (this.ofp.separators ?? []).find((s) => s.id === dim.of.element)
       from = dim.derived?.from ?? wall?.start
       to = dim.derived?.to ?? wall?.end
-      if ((dim.of.edge ?? 'reference') !== 'reference' && !dim.derived) this.lose(dim.id, 'a dimension of a wall face: measured along the wall\'s line')
+      if ((dim.of.edge ?? 'reference') !== 'reference' && !dim.derived) this.entry('changed', dim.id, 'a dimension of a wall face: measured along the wall\'s line')
     }
-    if (!Array.isArray(from) || !Array.isArray(to)) return this.lose(dim.id, 'a dimension whose ends cannot be found: left out')
+    if (!Array.isArray(from) || !Array.isArray(to)) return this.entry('lost', dim.id, 'a dimension whose ends cannot be found: left out')
     const parent = dim.of ? this.walls.get(dim.of.element)?.node.parent ?? this.parentOf(dim) : this.parentOf(dim)
     // OFP's offset is positive to the left of from→to, OpenCalque's to the right.
     this.add({ ...this.base(dim, 'drawing', parent, 'dimension'), ...this.style(dim), a: toOcPoint(from), b: toOcPoint(to), offset: mm(-(dim.offset ?? 0)) })
@@ -489,8 +499,8 @@ class Writer {
   label(l) {
     let position = l.position
     if (!position && l.attachment) position = l.derived?.position ?? this.attachedPosition(l.attachment)
-    if (!Array.isArray(position)) return this.lose(l.id, 'a label whose position cannot be found: left out')
-    if (l.attachment) this.lose(l.id, 'a label attached to an element: placed where it is, not attached')
+    if (!Array.isArray(position)) return this.entry('lost', l.id, 'a label whose position cannot be found: left out')
+    if (l.attachment) this.entry('changed', l.id, 'a label attached to an element: placed where it is, not attached')
     const size = mm(l.size)
     const rotation = angle(l.rotation ?? 0)
     const at = sub(toOcPoint(position), rotate(textCentreOffset(l.text, size), rotation))
@@ -519,7 +529,7 @@ class Writer {
     const node = { ...this.base(c, 'drawing', this.parentOf(c), 'parametric'), kind: 'note.north', props: { size: mm(c.size) }, ...toOcPoint(c.position) }
     const north = this.ofp.metadata?.northAngle
     if (typeof north === 'number' && north !== 0) node.rotation = angle(north)
-    if (c.symbol) this.lose(c.id, `compass symbol "${c.symbol}": drawn as OpenCalque's north arrow`)
+    if (c.symbol) this.entry('changed', c.id, `compass symbol "${c.symbol}": drawn as OpenCalque's north arrow`)
     this.add(node)
   }
 
@@ -537,7 +547,7 @@ class Writer {
     const length = mm(b.length)
     const centre = toOcPoint(b.position)
     const node = { ...this.base(b, 'drawing', this.parentOf(b), 'parametric'), kind: 'note.scalebar', props: { length, divisions: Math.max(1, Math.round(b.divisions ?? 4)) }, ...roundPoint(sub(centre, { x: length / 2, y: -50 })) }
-    if (b.units) this.lose(b.id, `scale bar units "${b.units}": OpenCalque labels it in metres`)
+    if (b.units) this.entry('changed', b.id, `scale bar units "${b.units}": OpenCalque labels it in metres`)
     this.add(node)
   }
 }

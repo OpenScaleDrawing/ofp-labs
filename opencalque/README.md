@@ -55,6 +55,14 @@ change it as it opens it (a desk from before format 5, a sink from before
 format 14, wall types…). Open it in OpenCalque and save it, then convert the
 saved file. Drawings newer than format 18 are refused too.
 
+`toOfp(doc, { bestEffort: true })` reads such a drawing anyway, as format 18:
+each reason it would have been refused is a warning (`{ kind: 'migration',
+reason }`, or `{ kind: 'newer-format', version, known: 18 }`), and the output
+still passes OFP's checks. A wall that takes its thickness from an older
+format's wall type has none of its own, so it is left out and listed as lost.
+A version that is not a whole number from 1 up is refused either way. The
+command line does not offer best effort.
+
 `outreach` regenerates everything in `outreach/` from the samples and OFP's
 examples. Without a renderer, or if a render fails, it still writes and checks
 the converted files, says the renders did not run, and exits 2. `--check`

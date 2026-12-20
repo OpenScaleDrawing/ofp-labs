@@ -1,12 +1,15 @@
 // OpenCalque drawing → OFP file, and what could not be carried over.
 //
 // Only what OpenCalque's example drawings hold is converted; everything else
-// is reported (README, "What is lost each way"). A drawing of an older format
-// that OpenCalque would migrate as it opens is refused: open and save it there
-// first.
+// is reported (README, "What is lost each way"). By default a drawing of an
+// older format that OpenCalque would migrate as it opens, or of a newer
+// format, is refused: open and save it there first. With `bestEffort` it is
+// read as format 18 instead, with a warning for each reason it would have
+// been refused; a version that is not a whole number from 1 up is still
+// refused.
 
 import { DOOR_OPERATIONS, KINDS, NAMED_MATERIALS, PATTERN_MATERIALS, SLIDING_DOORS, WINDOW_OPERATIONS, itemTypeOf } from './tables.mjs'
-import { childrenOf, course, hostOf, leavesOf, migrationNeeded, openingSpan, resolveProps, sizeOf, wallSides } from './adapter.mjs'
+import { FORMAT_VERSION, childrenOf, course, hostOf, leavesOf, migrationNeeded, migrationReasons, newerFormat, openingSpan, resolveProps, sizeOf, versionProblem, wallSides } from './adapter.mjs'
 import { entryOf, appOnlyEntries } from './entries.mjs'
 import { BASELINE_DROP, angle, cross, hexColour, isOfpId, mmToM, place, rotate, roundTo, textCentreOffset, toOfpPoint, unit, sub } from './frame.mjs'
 
@@ -15,11 +18,21 @@ export class Refused extends Error {}
 const isPlain = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const m = mmToM
 
-export function toOfp(doc) {
+export function toOfp(doc, { bestEffort = false } = {}) {
   if (!isPlain(doc) || doc.format !== 'opencalque' || !isPlain(doc.nodes) || !isPlain(doc.layers)) throw new Refused('this is not an OpenCalque drawing')
-  const why = migrationNeeded(doc)
-  if (why) throw new Refused(`refused: ${why}. Open the drawing in OpenCalque and save it, then convert the saved file.`)
-  return new Converter(doc).run()
+  const refuse = (why) => new Refused(`refused: ${why}. Open the drawing in OpenCalque and save it, then convert the saved file.`)
+  const unreadable = versionProblem(doc)
+  if (unreadable) throw refuse(unreadable)
+  if (!bestEffort) {
+    const why = migrationNeeded(doc)
+    if (why) throw refuse(why)
+    return new Converter(doc).run()
+  }
+  const warnings = []
+  if (newerFormat(doc)) warnings.push({ kind: 'newer-format', version: doc.version, known: FORMAT_VERSION })
+  for (const reason of migrationReasons(doc)) warnings.push({ kind: 'migration', reason })
+  const result = new Converter(doc).run()
+  return { ...result, warnings }
 }
 
 class Converter {
@@ -127,6 +140,9 @@ class Converter {
   }
 
   wall(node, plan) {
+    // A wall of an older format can take its thickness from a wall type, which
+    // this converter does not read: with none of its own it has no faces.
+    if (!(typeof node.thickness === 'number' && Number.isFinite(node.thickness))) return this.entry('lost', node.id, 'a wall with no thickness of its own (from a wall type of an older format): left out')
     const { left, right } = wallSides(node)
     const common = this.common(node, plan, { style: false })
     const finish = this.finish(node.material)
@@ -201,7 +217,7 @@ class Converter {
   // them all. OFP has no such wall, so they stay separate, and are reported.
   wallsLaidAgainst(plans) {
     for (const plan of plans) {
-      const walls = leavesOf(this.doc, plan.root.id).filter((n) => n.type === 'wall' && !n.bulge)
+      const walls = leavesOf(this.doc, plan.root.id).filter((n) => n.type === 'wall' && !n.bulge && Number.isFinite(n.thickness))
       for (let i = 0; i < walls.length; i++) {
         for (let j = i + 1; j < walls.length; j++) {
           const [p, q] = [walls[i], walls[j]]

@@ -308,6 +308,22 @@ test('consistency: a writer that puts every leaf on the wrong side fails it', ()
   assert(/swingSide/.test(r.stdout), 'no swingSide difference reported')
 })
 
+test('ofp -> sh3d: flipSash is an option, and the environment does not set it', () => {
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  const plain = toSh3d(doc).xml
+  const flipped = toSh3d(doc, { flipSash: true }).xml
+  assert(/<sash /.test(plain), 'precondition: example 01 writes a sash')
+  assert(plain !== flipped, 'flipSash changed nothing')
+  const saved = process.env.OFP_SH3D_TEST_FLIP_SASH
+  process.env.OFP_SH3D_TEST_FLIP_SASH = '1'
+  try {
+    assertEqual(toSh3d(doc).xml, plain, 'the writer read the environment')
+  } finally {
+    if (saved === undefined) delete process.env.OFP_SH3D_TEST_FLIP_SASH
+    else process.env.OFP_SH3D_TEST_FLIP_SASH = saved
+  }
+})
+
 test('consistency: a missing or empty input folder did not run', () => {
   assertEqual(consistency(['--ofp', join(FIXTURES, 'no-such-folder')]).status, 2, 'missing folder')
   assertEqual(consistency(['--sh3d', join(FIXTURES, 'invalid')]).status, 2, 'folder with no SH3D inputs')

@@ -44,7 +44,9 @@ const argb = c => {
 }
 const DASH = { solid: 'SOLID', dotted: 'DOT', dashed: 'DASH', dashDot: 'DASH_DOT', dashDotDot: 'DASH_DOT_DOT' }
 
-export function convert (doc, { roomOutline = findOutline } = {}) {
+// flipSash writes every leaf on the wrong side: a fault injected on purpose,
+// so a test can show the consistency check catches it.
+export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
   const notes = []
   const lost = new Map() // "what" -> [ids]
@@ -230,9 +232,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (SASH_OPS.has(operation)) {
       const n = Math.max(1, Math.round(op.leaves ?? 1))
       const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
-      // OFP_SH3D_TEST_FLIP_SASH=1 writes every leaf on the wrong side: a fault
-      // injected on purpose, so the test can show the consistency check fails
-      const front = ((op.swingSide ?? 'left') === 'right') !== (process.env.OFP_SH3D_TEST_FLIP_SASH === '1')
+      const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
       const hingeAtStart = (op.hingeEnd ?? 'start') === 'start'
       for (let k = 0; k < n; k++) {
         // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs

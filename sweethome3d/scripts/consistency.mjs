@@ -4,6 +4,9 @@
 // one normaliser (src/normalise.mjs) and compared within 1 mm, 0.01 degrees
 // and 1% for areas; what the writer cannot carry is not compared.
 //
+// OFP_SH3D_TEST_FLIP_SASH=1 makes the writer put every leaf on the wrong
+// side (its flipSash option), so a test can show this check fails.
+//
 //   OFP inputs:  OFP -> SH3D -> OFP, comparing the two OFP documents.
 //   SH3D inputs: SH3D -> OFP -> SH3D -> OFP, comparing the two OFP documents.
 //
@@ -23,6 +26,7 @@ import { readHomeXml } from '../bin/sh3d-to-ofp.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export class DidNotRun extends Error {}
+const writeOptions = () => ({ flipSash: process.env.OFP_SH3D_TEST_FLIP_SASH === '1' })
 
 function inputs (dir, pattern) {
   let names
@@ -44,7 +48,7 @@ export function checkOfp (file) {
   } catch (e) {
     throw new DidNotRun(`${file}: ${e.message}`)
   }
-  const b = toOfp(toSh3d(a).xml).ofp
+  const b = toOfp(toSh3d(a, writeOptions()).xml).ofp
   return { file, direction: 'OFP -> SH3D -> OFP', diffs: compare(normalise(a), normalise(b)) }
 }
 
@@ -56,7 +60,7 @@ export function checkSh3d (file) {
     throw new DidNotRun(`${file}: ${e.message}`)
   }
   const first = toOfp(xml).ofp
-  const second = toOfp(toSh3d(first).xml).ofp
+  const second = toOfp(toSh3d(first, writeOptions()).xml).ofp
   return { file, direction: 'SH3D -> OFP -> SH3D -> OFP', diffs: compare(normalise(first), normalise(second)) }
 }
 

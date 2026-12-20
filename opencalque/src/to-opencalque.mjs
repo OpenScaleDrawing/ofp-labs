@@ -642,10 +642,15 @@ function flattenCurve(points, closed) {
   return out
 }
 
-// A document id from a hash (hex) of something that names the input, such as
-// its file name, so the same input gives the same id on every run:
-// OpenCalque's ids are any string, and its own start "doc_".
-export const docIdFromHash = (hex) => `doc_${hex.slice(0, 10)}`
+// A document id from a hash of something that names the input, such as its
+// file name, so the same input gives the same id on every run: OpenCalque's
+// ids are any string, and its own start "doc_". The hash is lowercase hex,
+// as the command line writes it; anything else would give another id, so it
+// is refused.
+export function docIdFromHash(hex) {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{10,}$/.test(hex)) throw new TypeError('docIdFromHash takes a hash as lowercase hex, at least 10 digits')
+  return `doc_${hex.slice(0, 10)}`
+}
 
 // A drawing's text as the command line writes it: two-space indent and a
 // final newline.

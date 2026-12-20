@@ -12,9 +12,18 @@ import { SAMPLES_DIR, equal, example, ok, sample, spec } from '../lib.mjs'
 
 export default [
   {
-    name: 'a document id is "doc_" and the first ten hex digits of the hash',
+    name: 'a document id is "doc_" and the first ten hex digits of the hash, which must be lowercase hex',
     run() {
       equal(docIdFromHash('0123456789abcdef'), 'doc_0123456789', 'id')
+      for (const bad of ['0123456789ABCDEF', '0123abc', 'not hex at all!', undefined]) {
+        let threw = false
+        try {
+          docIdFromHash(bad)
+        } catch (e) {
+          threw = e instanceof TypeError
+        }
+        ok(threw, `${JSON.stringify(bad)} was taken as a hash`)
+      }
       equal(serialiseOfp({ a: [1] }), '{\n  "a": [\n    1\n  ]\n}\n', 'serialiseOfp')
       equal(serialiseOpenCalque({ a: [1] }), '{\n  "a": [\n    1\n  ]\n}\n', 'serialiseOpenCalque')
     },

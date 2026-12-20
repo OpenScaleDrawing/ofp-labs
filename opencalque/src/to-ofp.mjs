@@ -15,6 +15,10 @@ import { BASELINE_DROP, angle, cross, hexColour, isOfpId, mmToM, place, rotate, 
 
 export class Refused extends Error {}
 
+// An OFP file's text as the command line writes it: two-space indent and a
+// final newline.
+export const serialiseOfp = (ofp) => `${JSON.stringify(ofp, null, 2)}\n`
+
 const isPlain = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const m = mmToM
 

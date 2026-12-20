@@ -91,6 +91,9 @@ SKIPPED, with the reason, and do not fail the run.
 
 `src/` reads no files and imports no packages, so the mapping could move into
 OpenCalque itself, with the adapter replaced by OpenCalque's own functions.
+`serialiseOfp`, `serialiseOpenCalque` and `docIdFromHash` (the drawing's id
+from a hash of the input's file name) are there too, so a page converting in
+a browser writes the same bytes as the command line.
 
 **What the checks cannot see.** The OpenCalque checks are partial copies of
 OpenCalque's reader. They cannot see how a drawing looks, or what else

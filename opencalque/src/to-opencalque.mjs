@@ -637,6 +637,15 @@ function flattenCurve(points, closed) {
   return out
 }
 
+// A document id from a hash (hex) of something that names the input, such as
+// its file name, so the same input gives the same id on every run:
+// OpenCalque's ids are any string, and its own start "doc_".
+export const docIdFromHash = (hex) => `doc_${hex.slice(0, 10)}`
+
+// A drawing's text as the command line writes it: two-space indent and a
+// final newline.
+export const serialiseOpenCalque = (doc) => `${JSON.stringify(doc, null, 2)}\n`
+
 // The ordered lists as a document of format 18: each group of siblings, and
 // the layers, given order keys in list order.
 export function assemble(lists, docId) {

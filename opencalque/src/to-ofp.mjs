@@ -21,6 +21,9 @@ export const serialiseOfp = (ofp) => `${JSON.stringify(ofp, null, 2)}\n`
 
 const isPlain = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const m = mmToM
+// OFP's default level height, in millimetres, for a level whose own is unusable
+const DEFAULT_LEVEL_HEIGHT = 2400
+const isLength = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 export function toOfp(doc, { bestEffort = false } = {}) {
   if (!isPlain(doc) || doc.format !== 'opencalque' || !isPlain(doc.nodes) || !isPlain(doc.layers)) throw new Refused('this is not an OpenCalque drawing')
@@ -104,17 +107,26 @@ class Converter {
     const { doc } = this
     if (!page) return []
     const levelNodes = childrenOf(doc, page.id).filter((n) => n.type === 'level')
+    // A height or slab that is not a number (as a drawing of another format
+    // might hold) is left out, and OFP's default height applies.
+    const unusable = (id, what) => this.entry('changed', id, `a ${what} that is not a number of millimetres: left out`)
     if (levelNodes.length === 0) {
-      this.lists.levels.push({ id: page.id, name: page.name ?? 'Plan', height: m(page.wallHeight ?? 2500) })
+      const wallHeight = page.wallHeight ?? 2500
+      if (!isLength(wallHeight)) unusable(page.id, 'wall height')
+      this.lists.levels.push({ id: page.id, name: page.name ?? 'Plan', ...(isLength(wallHeight) ? { height: m(wallHeight) } : {}) })
       return [{ root: page, level: undefined }]
     }
     let elevation = 0
-    let previous
+    let previousHeight
     return levelNodes.map((node, i) => {
-      if (previous) elevation += previous.height + (node.slab ?? 0)
-      previous = node
-      const level = { id: node.id, ...(node.name ? { name: node.name } : {}), elevation: m(elevation), height: m(node.height) }
-      if (i === 0 && node.slab) level.extensions = { opencalque: { slab: node.slab } }
+      const height = isLength(node.height) ? node.height : undefined
+      if (height === undefined) unusable(node.id, 'level height')
+      const slab = node.slab === undefined || (typeof node.slab === 'number' && Number.isFinite(node.slab)) ? node.slab : undefined
+      if (node.slab !== undefined && slab === undefined) unusable(node.id, 'level slab')
+      if (previousHeight !== undefined) elevation += previousHeight + (slab ?? 0)
+      previousHeight = height ?? DEFAULT_LEVEL_HEIGHT
+      const level = { id: node.id, ...(node.name ? { name: node.name } : {}), elevation: m(elevation), ...(height !== undefined ? { height: m(height) } : {}) }
+      if (i === 0 && slab) level.extensions = { opencalque: { slab } }
       this.lists.levels.push(level)
       for (const other of childrenOf(doc, page.id)) if (i === 0 && other.type !== 'level') this.entry('lost', other.id, 'on a page that holds levels: left out')
       return { root: node, level: node.id }

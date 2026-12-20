@@ -57,9 +57,14 @@ saved file. Drawings newer than format 18 are refused too.
 
 `toOfp(doc, { bestEffort: true })` reads such a drawing anyway, as format 18:
 each reason it would have been refused is a warning (`{ kind: 'migration',
-reason }`, or `{ kind: 'newer-format', version, known: 18 }`), and the output
-still passes OFP's checks. A wall that takes its thickness from an older
-format's wall type has none of its own, so it is left out and listed as lost.
+reason }`, or `{ kind: 'newer-format', version, known: 18 }`). In every case
+the tests try (format 19, each older-format change alone and two together,
+wall types in use, levels whose height or slab is not a number), the output
+passes OFP's checks; a drawing of another format may hold what no test has
+seen. A wall that takes its thickness from an older format's wall type has
+none of its own, so it is left out and listed as lost; a level height or slab
+that is not a number is left out (OFP's default height then applies) and
+listed as changed.
 A version that is not a whole number from 1 up is refused either way. The
 command line does not offer best effort.
 

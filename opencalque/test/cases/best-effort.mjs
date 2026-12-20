@@ -162,4 +162,36 @@ export default [
       }
     },
   },
+  {
+    name: 'best effort: a level height, slab or page wall height that is not a number is left out as changed, and the output passes',
+    async run() {
+      // house on two levels, the second with the given height and slab
+      const twoLevels = (height, slab) => {
+        const doc = { ...clone(sample('house')), version: 19 }
+        const page = pageOf(doc)
+        for (const n of Object.values(doc.nodes)) if (n.parent === page.id) n.parent = 'l1'
+        doc.nodes.l1 = { id: 'l1', type: 'level', parent: page.id, order: 'a0', height: 2700 }
+        doc.nodes.l2 = { id: 'l2', type: 'level', parent: page.id, order: 'a1', height, slab }
+        return doc
+      }
+      const cases = [
+        ['an object slab', twoLevels(2700, { thickness: 200, openings: [] }), 'level slab', [2.7, 2.7]],
+        ['a string slab', twoLevels(2700, '200'), 'level slab', [2.7, 2.7]],
+        ['a string height', twoLevels('2700', 200), 'level height', [2.9, undefined]],
+      ]
+      for (const [label, doc, what, [elevation, height]] of cases) {
+        const r = toOfp(doc, { bestEffort: true })
+        const l2 = r.ofp.levels.find((l) => l.id === 'l2')
+        equal([l2.elevation, l2.height], [elevation, height], `${label}: level 2`)
+        equal(r.entries.filter((e) => e.elementId === 'l2' && e.kind !== 'appOnly').map((e) => [e.kind, e.text]), [['changed', `a ${what} that is not a number of millimetres: left out`]], `${label}: entry`)
+        await passesChecks(r, label)
+      }
+      const doc = clone(sample('house'))
+      pageOf(doc).wallHeight = 'tall'
+      const r = toOfp(doc, { bestEffort: true })
+      equal(r.ofp.levels[0].height, undefined, 'page wall height')
+      ok(r.entries.some((e) => e.elementId === pageOf(doc).id && e.kind === 'changed' && /wall height that is not a number/.test(e.text)), 'page wall height entry')
+      await passesChecks(r, 'page wall height')
+    },
+  },
 ]

@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { convert, convert as toOfp, counts, itemType, serialiseOfp } from '../src/sh3d-to-ofp.mjs'
 import { parseCatalogue } from '../scripts/catalogue-check.mjs'
@@ -546,11 +546,14 @@ test('commands: the command line writes OFP with serialiseOfp', () => {
 // ---- src/ runs in a browser, and gives the same output every time ----
 
 // What would stop a module running in a browser, or make its output differ
-// from run to run: a Node global, a non-relative import, an import leaving
-// the folder, a clock or randomness.
+// from run to run: a Node global (however it is reached), a non-relative or
+// computed import, an import leaving the folder, a clock, a timer,
+// randomness, or output that depends on the locale.
 const NOT_IN_A_BROWSER = [
-  [/\bprocess\s*\./, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
-  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\s*\./, 'a clock (performance)'], [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness']
+  [/\bprocess\b/, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
+  [/\bimport\s*\(\s*(?!['"])/, 'a computed import'],
+  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\b/, 'a clock (performance)'], [/\b(setTimeout|setInterval|setImmediate|queueMicrotask)\b/, 'a timer'],
+  [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness'], [/\bIntl\b|\btoLocale\w*|\blocaleCompare\b/, 'the locale']
 ]
 export function browserProblems (files, root) {
   const problems = []
@@ -566,7 +569,7 @@ export function browserProblems (files, root) {
   }
   return problems
 }
-const srcFiles = () => readdirSync(join(ROOT, 'src')).filter(n => /\.m?js$/.test(n)).map(n => [join(ROOT, 'src', n), readFileSync(join(ROOT, 'src', n), 'utf8')])
+const srcFiles = (dir = join(ROOT, 'src')) => readdirSync(dir, { recursive: true }).filter(n => /\.m?js$/.test(n)).map(n => [join(dir, n), readFileSync(join(dir, n), 'utf8')])
 
 test('browser: nothing in src/ needs Node, imports a package, reads a clock or uses randomness', () => {
   const files = srcFiles()
@@ -574,10 +577,22 @@ test('browser: nothing in src/ needs Node, imports a package, reads a clock or u
   assertEqual(browserProblems(files, join(ROOT, 'src')), [], 'problems')
 })
 
+test('browser: the check reads subfolders of src/', () => {
+  const root = mkdtempSync(join(tmpdir(), 'src-'))
+  try {
+    mkdirSync(join(root, 'deeper'))
+    writeFileSync(join(root, 'a.mjs'), "import { t } from './deeper/p.mjs'\nexport const u = t\n")
+    writeFileSync(join(root, 'deeper', 'p.mjs'), 'export const t = Date.now()\n')
+    assertEqual(browserProblems(srcFiles(root), root).map(p => p.slice(root.length + 1)), [`deeper${sep}p.mjs: a clock (Date)`], 'found')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('browser: the check finds each thing it looks for', () => {
   const planted = [
     "import { inflateRawSync } from 'node:zlib'", "import x from 'ajv'", "const y = await import('fs')", "import '../bin/zip.mjs'", "import './nowhere.mjs'",
-    'process.env.X', 'Buffer.from(x)', "require('x')", '__dirname', 'new Date()', 'performance.now()', 'Math.random()', 'crypto.getRandomValues(a)'
+    'process.env.X', 'Buffer.from(x)', "require('x')", '__dirname', 'new Date()', 'performance.now()', 'Math.random()', 'crypto.getRandomValues(a)',
+    'process?.env.X', "typeof process !== 'undefined'", "globalThis['process']", 'const m = await import(name)', 'setTimeout(f, 1)', 'queueMicrotask(f)',
+    'new Intl.NumberFormat()', 'n.toLocaleString()', 'a.localeCompare(b)'
   ]
   for (const line of planted) assertEqual(browserProblems([[join(ROOT, 'src', 'planted.mjs'), line]], join(ROOT, 'src')).length, 1, `not caught: ${line}`)
 })

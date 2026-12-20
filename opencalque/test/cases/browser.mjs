@@ -1,8 +1,9 @@
 // src/ (and the vendored code it imports) runs in a browser as it is, and
 // each conversion gives the same output every time.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serialiseOfp, toOfp } from '../../src/to-ofp.mjs'
 import { assemble, docIdFromHash, serialiseOpenCalque, toOpenCalque } from '../../src/to-opencalque.mjs'
@@ -12,14 +13,17 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const ALLOWED = [join(ROOT, 'src'), join(ROOT, 'vendor')]
 
 // What would stop a module running in a browser, or make its output differ
-// from run to run: a Node global, a non-relative import, an import leaving
-// src/ and vendor/, a clock or randomness.
+// from run to run: a Node global (however it is reached), a non-relative or
+// computed import, an import leaving src/ and vendor/, a clock, a timer,
+// randomness, or output that depends on the locale.
 const NOT_IN_A_BROWSER = [
-  [/\bprocess\s*\./, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
-  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\s*\./, 'a clock (performance)'], [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness'],
+  [/\bprocess\b/, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
+  [/\bimport\s*\(\s*(?!['"])/, 'a computed import'],
+  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\b/, 'a clock (performance)'], [/\b(setTimeout|setInterval|setImmediate|queueMicrotask)\b/, 'a timer'],
+  [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness'], [/\bIntl\b|\btoLocale\w*|\blocaleCompare\b/, 'the locale'],
 ]
 
-export function browserProblems(files) {
+export function browserProblems(files, allowed = ALLOWED) {
   const problems = []
   for (const [path, text] of files) {
     for (const [re, what] of NOT_IN_A_BROWSER) if (re.test(text)) problems.push(`${path}: ${what}`)
@@ -30,7 +34,7 @@ export function browserProblems(files) {
         continue
       }
       const target = join(dirname(path), spec)
-      if (!ALLOWED.some((root) => target.startsWith(root))) problems.push(`${path}: imports ${spec}, outside src/ and vendor/`)
+      if (!allowed.some((root) => target.startsWith(root))) problems.push(`${path}: imports ${spec}, outside src/ and vendor/`)
       else if (!existsSync(target)) problems.push(`${path}: imports ${spec}, which is not there`)
     }
   }
@@ -38,10 +42,8 @@ export function browserProblems(files) {
 }
 
 const read = (path) => [path, readFileSync(path, 'utf8')]
-const codeFiles = () => [
-  ...readdirSync(join(ROOT, 'src')).filter((n) => /\.m?js$/.test(n)).map((n) => read(join(ROOT, 'src', n))),
-  read(join(ROOT, 'vendor', 'fractional-indexing', 'index.js')),
-]
+const codeIn = (dir) => readdirSync(dir, { recursive: true }).filter((n) => /\.m?js$/.test(n)).map((n) => read(join(dir, n)))
+const codeFiles = () => [...codeIn(join(ROOT, 'src')), ...codeIn(join(ROOT, 'vendor'))]
 
 export default [
   {
@@ -53,11 +55,26 @@ export default [
     },
   },
   {
+    name: 'the browser check reads subfolders of src/',
+    run() {
+      const root = mkdtempSync(join(tmpdir(), 'src-'))
+      try {
+        mkdirSync(join(root, 'deeper'))
+        writeFileSync(join(root, 'deeper', 'p.mjs'), 'export const t = Date.now()\n')
+        equal(browserProblems(codeIn(root), [root]).map((p) => p.slice(root.length + 1)), [`deeper${sep}p.mjs: a clock (Date)`], 'found')
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    },
+  },
+  {
     name: 'the browser check finds each thing it looks for',
     run() {
       const planted = [
         "import { createHash } from 'node:crypto'", "import x from 'ajv'", "const y = await import('fs')", "import '../bin/spec.mjs'", "import './nowhere.mjs'",
         'process.env.X', 'Buffer.from(x)', "require('x')", '__dirname', 'new Date()', 'performance.now()', 'Math.random()', 'crypto.getRandomValues(a)',
+        'process?.env.X', "typeof process !== 'undefined'", "globalThis['process']", 'const m = await import(name)', 'setTimeout(f, 1)', 'queueMicrotask(f)',
+        'new Intl.NumberFormat()', 'n.toLocaleString()', 'a.localeCompare(b)',
       ]
       for (const line of planted) equal(browserProblems([[join(ROOT, 'src', 'planted.mjs'), line]]).length, 1, `not caught: ${line}`)
     },

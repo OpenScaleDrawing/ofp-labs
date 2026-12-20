@@ -1,7 +1,9 @@
 // Sweet Home 3D Home.xml -> OpenFloorPlan 0.0.1.
 //
-// convert(xmlText) returns { ofp, notes }: the OFP document and a list of
-// what was approximated or left out. Throws if the text has no <home> root.
+// convert(xmlText) returns { ofp, notes, entries, complete, warnings }: the
+// OFP document, a list of what was approximated or left out, and the same
+// as report entries (see src/entries.mjs). Throws if the text has no <home>
+// root.
 //
 // Units and frames: Sweet Home 3D works in centimetres with y down the
 // screen and angles in radians clockwise on screen; OFP in metres with y up
@@ -12,8 +14,13 @@
 
 import { parseXml, children as kids } from './xml.mjs'
 import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
+import { entryOf, appOnlyEntries } from './entries.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
+
+// The OFP file's text, as the command line writes it: one-space indent and a
+// final newline, so a page and the command line give the same bytes.
+export const serialiseOfp = ofp => JSON.stringify(ofp, null, 1) + '\n'
 
 const f = (v, d) => (v === undefined ? d : parseFloat(v))
 const P = (x, y) => [r4(x / 100), r4(-y / 100)]
@@ -96,7 +103,12 @@ export function convert (xmlText) {
   const home = parseXml(xmlText).children.find(c => c.name === 'home')
   if (!home) throw new Error('no <home> root element')
 
-  const notes = []
+  const notes = [], entries = []
+  // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
+  const note = (kind, id, text) => {
+    notes.push(text)
+    entries.push(entryOf(kind, id, text))
+  }
   const used = new Set()
   const uid = base => {
     const clean = String(base).replace(/[^A-Za-z0-9_$.-]/g, '_') || 'e'
@@ -144,7 +156,8 @@ export function convert (xmlText) {
       id: a.id, heightAtStart: a.heightAtEnd !== undefined ? h : undefined, heightAtEnd: he, arcExtent: a.arcExtent !== undefined ? f(a.arcExtent) : undefined,
       pattern: a.pattern, topColor: a.topColor, baseboards: kids(w, 'baseboard').length || undefined
     }
-    if (he !== undefined && he !== h) notes.push(`wall ${a.id}: sloped top ${h}->${he} cm, written at the higher height`)
+    const wallNotes = [] // noted once the wall's first OFP id is known
+    if (he !== undefined && he !== h) wallNotes.push(`wall ${a.id}: sloped top ${h}->${he} cm, written at the higher height`)
     let pts = [[xs, ys], [xe, ye]]
     const ae = a.arcExtent !== undefined ? f(a.arcExtent) : 0
     if (ae) {
@@ -165,7 +178,7 @@ export function convert (xmlText) {
       pts = Array.from({ length: n + 1 }, (_, i) => [cx + R * Math.cos(a0 + sweep * i / n), cy + R * Math.sin(a0 + sweep * i / n)])
       pts[0] = [xs, ys]
       pts[n] = [xe, ye]
-      notes.push(`wall ${a.id}: round wall (arcExtent ${ae} rad, radius ${R.toFixed(1)} cm) written as ${n} straight walls`)
+      wallNotes.push(`wall ${a.id}: round wall (arcExtent ${ae} rad, radius ${R.toFixed(1)} cm) written as ${n} straight walls`)
     }
     const segs = []
     for (let i = 0; i < pts.length - 1; i++) {
@@ -175,6 +188,7 @@ export function convert (xmlText) {
       ofp.walls.push(wall)
       segs.push({ ofpId: id, a: pts[i], b: pts[i + 1], t, wall })
     }
+    for (const text of wallNotes) note('changed', segs[0].ofpId, text)
     wallInfo[a.id] = { segs, el: w }
   }
   // Joins: Sweet Home 3D mitres two walls only when each names the other.
@@ -198,7 +212,7 @@ export function convert (xmlText) {
       ;(seg.wall.connections ||= []).push({ at: at.toLowerCase(), to: oseg.ofpId, toEnd })
     }
   }
-  if (oneSided) notes.push(`${oneSided} one-sided wallAtStart/wallAtEnd references (Sweet Home 3D draws no join for them): no connection written`)
+  if (oneSided) note('lost', null, `${oneSided} one-sided wallAtStart/wallAtEnd references (Sweet Home 3D draws no join for them): no connection written`)
 
   // ---- furniture, doors and windows (groups flattened, group name as a tag) ----
   const pieces = []
@@ -215,6 +229,7 @@ export function convert (xmlText) {
   const segAll = Object.values(wallInfo).flatMap(w => w.segs.map(s => ({ ...s, level: w.el.attrs.level })))
   let hosted = 0, unhosted = 0
   for (const { el, group, level } of pieces) {
+    let asItem // a door or window with no host wall, noted once it has its item id
     const a = el.attrs
     const x = f(a.x), y = f(a.y), w = f(a.width), d = f(a.depth), h = f(a.height), angle = f(a.angle, 0)
     if (el.name === 'doorOrWindow') {
@@ -240,7 +255,8 @@ export function convert (xmlText) {
       const isDoorway = /frame/i.test(a.name || '') && !sashes.length && !/window/i.test(name)
       if (!best) {
         unhosted++
-        notes.push(`doorOrWindow "${a.name}" at (${x}, ${y}): no host wall found, written as an item`)
+        asItem = `doorOrWindow "${a.name}" at (${x}, ${y}): no host wall found, written as an item`
+        notes.push(asItem)
       } else {
         hosted++
         const ww = f(a.wallWidth, 1), wl = f(a.wallLeft, 0), wh = f(a.wallHeight, 1), wt = f(a.wallTop, 0)
@@ -263,7 +279,7 @@ export function convert (xmlText) {
           if (m) {
             op.shape = 'arched'
             op.archRise = r4(h * wh * f(m[2]) / 100)
-          } else notes.push(`opening ${op.id}: cut-out "${cut}" has no OFP outline; written rectangular`)
+          } else note('changed', op.id, `opening ${op.id}: cut-out "${cut}" has no OFP outline; written rectangular`)
         }
         if (op.kind !== 'doorway') {
           if (sashes.length) {
@@ -286,12 +302,12 @@ export function convert (xmlText) {
             if (Math.abs(open - 90) > 0.5 && !isWindow) op.openAngle = r3(Math.min(open, 180))
           } else if (/slid/i.test(name)) op.operation = 'sliding'
           else if (/double-hung|hung/i.test(name)) op.operation = 'verticalSliding'
-          else if (!isWindow) notes.push(`door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
+          else if (!isWindow) note('lost', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
         }
         if (color(a.color)) op.finish = { color: color(a.color) }
         if (group) op.tags = group
         op.extensions = ext({ catalogId: a.catalogId, name: a.name, angle: f(a.angle), depth: d, wallThickness: a.wallThickness, wallDistance: a.wallDistance, cutOutShape: cut, sashes: sashes.length || undefined, boundToWall: a.boundToWall, modelMirrored: a.modelMirrored })
-        if (op.position - op.width / 2 < -0.0001 || op.position + op.width / 2 > L / 100 + 0.0001) notes.push(`opening ${op.id}: overhangs its wall segment ${s.ofpId}`)
+        if (op.position - op.width / 2 < -0.0001 || op.position + op.width / 2 > L / 100 + 0.0001) note('changed', op.id, `opening ${op.id}: overhangs its wall segment ${s.ofpId}`)
         ofp.openings.push(op)
         continue
       }
@@ -306,6 +322,7 @@ export function convert (xmlText) {
       }
       if (group) wall.tags = group
       ofp.walls.push(wall)
+      if (asItem) entries.push(entryOf('changed', wall.id, asItem))
       continue
     }
     const item = {
@@ -320,6 +337,7 @@ export function convert (xmlText) {
     if (!item.catalogId) delete item.catalogId
     item.extensions = ext({ model: a.model, doorOrWindow: el.name === 'doorOrWindow' || undefined, creator: a.creator, visible: a.visible, pitch: a.pitch, roll: a.roll, power: a.power, staircaseCutOutShape: a.staircaseCutOutShape, materials: kids(el, 'material').length || undefined })
     ofp.items.push(item)
+    if (asItem) entries.push(entryOf('changed', item.id, asItem))
     if (a.staircaseCutOutShape) {
       // The cut-out is cut in the floor of each level the stair's top
       // reaches; written here for the level directly above.
@@ -335,11 +353,11 @@ export function convert (xmlText) {
           return P(x + lx * c - ly * sn, y + lx * sn + ly * c)
         }
         ofp.floorOpenings.push({ id: uid(`${item.id}-hole`), level: levelMap[above.attrs.id], polygon: { outer: ring.map(corner) } })
-      } else notes.push(`stair ${item.id}: floor opening not written (${above ? `cut-out "${a.staircaseCutOutShape}" is not made of straight lines` : 'no level above within the stair\'s reach'})`)
-      notes.push(`stair ${item.id} "${a.name}": written as an item of type ${item.type} (an OFP staircase needs flights the file does not give)`)
+      } else note('lost', item.id, `stair ${item.id}: floor opening not written (${above ? `cut-out "${a.staircaseCutOutShape}" is not made of straight lines` : 'no level above within the stair\'s reach'})`)
+      note('changed', item.id, `stair ${item.id} "${a.name}": written as an item of type ${item.type} (an OFP staircase needs flights the file does not give)`)
     }
   }
-  notes.push(`openings: ${hosted} hosted, ${unhosted} with no host wall`)
+  note('info', null, `openings: ${hosted} hosted, ${unhosted} with no host wall`)
 
   // ---- rooms: named -> room (outline kept as derived.polygon); unnamed -> area ----
   ofp.rooms = []
@@ -351,12 +369,12 @@ export function convert (xmlText) {
       const q = ring[(i + 1) % ring.length]
       return p[0] !== q[0] || p[1] !== q[1]
     })
-    if (ring.length < 3 || Math.abs(ringArea(ring)) < 1e-6) { notes.push(`room ${a.id || a.name}: degenerate polygon, dropped`); continue }
+    if (ring.length < 3 || Math.abs(ringArea(ring)) < 1e-6) { note('lost', a.id || null, `room ${a.id || a.name}: degenerate polygon, dropped`); continue }
     const roomExt = ext({ id: a.id, floorVisible: a.floorVisible, ceilingVisible: a.ceilingVisible, ceilingColor: a.ceilingColor, ceilingFlat: a.ceilingFlat, areaVisible: a.areaVisible, nameXOffset: a.nameXOffset, nameYOffset: a.nameYOffset })
     const floorFinish = color(a.floorColor) ? { color: color(a.floorColor) } : undefined
     // Sweet Home 3D allows a room outline that touches itself; OFP does not
     const touches = ringTouchesItself(ring)
-    if (touches && !a.name) { notes.push(`area ${a.id || ''}: its outline crosses or touches itself, which an OFP ring may not; dropped`); continue }
+    if (touches && !a.name) { note('lost', a.id || null, `area ${a.id || ''}: its outline crosses or touches itself, which an OFP ring may not; dropped`); continue }
     if (a.name) {
       const use = USE.find(([re]) => re.test(a.name))?.[1]
       // the name is drawn at the centre of the polygon's bounding box plus
@@ -366,7 +384,7 @@ export function convert (xmlText) {
       const namePt = P((Math.min(...xs) + Math.max(...xs)) / 2 + f(a.nameXOffset, 0), (Math.min(...ys) + Math.max(...ys)) / 2 + f(a.nameYOffset, -40))
       const pt = insideRing(namePt, ring) ? namePt : interiorPoint(ring)
       const id = uid(a.id || `room-${ofp.rooms.length}`)
-      if (touches) notes.push(`room ${id}: its outline crosses or touches itself, which an OFP ring may not; written without derived.polygon (its outline is found from the walls)`)
+      if (touches) note('changed', id, `room ${id}: its outline crosses or touches itself, which an OFP ring may not; written without derived.polygon (its outline is found from the walls)`)
       ofp.rooms.push({ id, name: a.name, use, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
     } else {
       ofp.areas.push({ id: uid(a.id || `area-${ofp.areas.length}`), level: lvl(a.level), polygon: { outer: ring }, floorFinish, extensions: roomExt })
@@ -379,7 +397,7 @@ export function convert (xmlText) {
     const o = { id: uid(a.id || `dim-${i}`), level: lvl(a.level), from: P(f(a.xStart), f(a.yStart)), to: P(f(a.xEnd), f(a.yEnd)) }
     const off = -f(a.offset, 0) / 100 // Sweet Home 3D: positive is right of start->end on screen; OFP: left
     if (off) o.offset = r4(off)
-    if (f(a.elevationStart, 0) || f(a.elevationEnd, 0)) notes.push(`dimension ${o.id}: has elevations (a 3D or vertical dimension), drawn on plan only`)
+    if (f(a.elevationStart, 0) || f(a.elevationEnd, 0)) note('changed', o.id, `dimension ${o.id}: has elevations (a 3D or vertical dimension), drawn on plan only`)
     return o
   })
   ofp.labels = kids(home, 'label').map((lb, i) => {
@@ -396,8 +414,9 @@ export function convert (xmlText) {
   })
   ofp.shapes = kids(home, 'polyline').map((pl, i) => {
     const a = pl.attrs, pts = kids(pl, 'point').map(p => [f(p.attrs.x), f(p.attrs.y)])
+    const id = uid(a.id || `polyline-${i}`)
     const style = { stroke: color(a.color), width: r4(f(a.thickness, 1) / 100), dash: DASH[a.dashStyle || 'SOLID'] }
-    if (!style.dash) { notes.push(`polyline ${i}: custom dash pattern, drawn solid`); delete style.dash }
+    if (!style.dash) { note('changed', id, `polyline ${i}: custom dash pattern, drawn solid`); delete style.dash }
     let shape
     if (a.joinStyle === 'CURVED') {
       // cubic segments whose handles are (next - previous) / 3.625
@@ -414,19 +433,20 @@ export function convert (xmlText) {
       shape = { kind: 'curve', points: cp, closed: closed || undefined }
     } else if (a.closedPath === 'true' && pts.length >= 3) shape = { kind: 'polygon', outer: pts.map(p => P(...p)) }
     else shape = { kind: 'polyline', points: pts.map(p => P(...p)) }
-    if ((a.startArrowStyle && a.startArrowStyle !== 'NONE') || (a.endArrowStyle && a.endArrowStyle !== 'NONE')) notes.push(`polyline ${i}: arrowheads lost`)
-    return { id: uid(a.id || `polyline-${i}`), level: lvl(a.level), ...shape, style, extensions: ext({ capStyle: a.capStyle, joinStyle: a.joinStyle, startArrowStyle: a.startArrowStyle, endArrowStyle: a.endArrowStyle }) }
+    if ((a.startArrowStyle && a.startArrowStyle !== 'NONE') || (a.endArrowStyle && a.endArrowStyle !== 'NONE')) note('lost', id, `polyline ${i}: arrowheads lost`)
+    return { id, level: lvl(a.level), ...shape, style, extensions: ext({ capStyle: a.capStyle, joinStyle: a.joinStyle, startArrowStyle: a.startArrowStyle, endArrowStyle: a.endArrowStyle }) }
   })
   const cmp = kids(home, 'compass')[0]
   if (cmp) {
     const a = cmp.attrs
     ofp.metadata.northAngle = deg(f(a.northDirection, 0))
     if (a.visible !== 'false') ofp.compasses = [{ id: uid('compass'), position: P(f(a.x), f(a.y)), size: r4(f(a.diameter) / 100) }]
-    notes.push('compass latitude and longitude not written: Sweet Home 3D fills them from the time zone, so they are not known to be a choice')
+    note('info', null, 'compass latitude and longitude not written: Sweet Home 3D fills them from the time zone, so they are not known to be a choice')
   }
 
   for (const k of Object.keys(ofp)) if (Array.isArray(ofp[k]) && !ofp[k].length) delete ofp[k]
-  return { ofp: clean(ofp), notes }
+  const out = clean(ofp)
+  return { ofp: out, notes, entries: [...entries, ...appOnlyEntries(out, 'sweethome3d', 'Sweet Home 3D')], complete: false, warnings: [] }
 }
 
 // Sweet Home 3D anchors a label at the baseline of its last line; OFP at the

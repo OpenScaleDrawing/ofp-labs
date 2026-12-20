@@ -62,7 +62,8 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
 - `bin/`: the two converters.
 - `src/`: `sh3d-to-ofp.mjs` and `ofp-to-sh3d.mjs` (the conversions),
   `ofp.mjs` (an OFP document read with the spec's defaults applied),
-  `room-outline.mjs`, `normalise.mjs` (world geometry, for comparisons),
+  `entries.mjs` (report entries, below), `room-outline.mjs`,
+  `normalise.mjs` (world geometry, for comparisons),
   `catalogue.mjs` (the catalogue pieces the writer names: ids and paths
   only), `zip.mjs`, `xml.mjs`, `geometry.mjs`, and `read-sh3d.mjs`, which
   reads a `.sh3d`'s `Home.xml` with web platform APIs only, so it runs in a
@@ -175,6 +176,18 @@ Whatever OFP has no place for is kept per element in
 - arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
   and longitude (which Sweet Home 3D fills from the time zone) are not
   written.
+
+## Report entries
+
+Both conversions return, besides `notes`, the same facts as `entries`
+(`src/entries.mjs`), which a page can count and group: each is `lost`,
+`changed`, `appOnly` (Sweet Home 3D data kept in `extensions.sweethome3d`,
+one per element and level) or `info`, about one element (`elementId`) or the
+file (`fileLevel`). A note that lists elements gives one entry per element; a
+note that only counts (T-junctions, crowded corners) gives one file-level
+entry with the number in its text. `complete` is always `false`: the tables
+below say what is lost, but the converters do not list every loss.
+`serialiseOfp` gives the OFP text the command line writes.
 
 ## Reading `.sh3d` in a browser
 

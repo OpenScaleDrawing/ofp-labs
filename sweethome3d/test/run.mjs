@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { convert, convert as toOfp, counts, itemType } from '../src/sh3d-to-ofp.mjs'
+import { convert, convert as toOfp, counts, itemType, serialiseOfp } from '../src/sh3d-to-ofp.mjs'
 import { parseCatalogue } from '../scripts/catalogue-check.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
@@ -313,6 +313,121 @@ test('read .sh3d: the default cap is 20,000,000 bytes: exactly that is read, one
     assert(e instanceof TooLarge, `one over: expected TooLarge, got ${e?.name ?? 'no error'}`)
     assert(seen.bytes <= 20_000_000 + seen.chunk, `read ${seen.bytes}`)
   })
+})
+
+// ---- report entries ----
+
+const KINDS = new Set(['lost', 'changed', 'appOnly', 'info'])
+function entryProblems (entries) {
+  const problems = []
+  for (const e of entries) {
+    const at = JSON.stringify(e)
+    if (!KINDS.has(e.kind)) problems.push(`kind: ${at}`)
+    if (typeof e.text !== 'string' || !e.text) problems.push(`text: ${at}`)
+    if ((e.fileLevel === true) === (typeof e.elementId === 'string')) problems.push(`exactly one of elementId and fileLevel: ${at}`)
+    if ((e.kind === 'appOnly') !== (e.app === 'sweethome3d')) problems.push(`app: ${at}`)
+    for (const k of Object.keys(e)) if (!['kind', 'app', 'elementId', 'fileLevel', 'text', 'group', 'key'].includes(k)) problems.push(`field ${k}: ${at}`)
+  }
+  return problems
+}
+
+test('entries: every fixture, both ways, gives well-formed entries, complete: false and no warnings', () => {
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    assertEqual(entryProblems(r.entries), [], `${f} -> ofp`)
+    assertEqual([r.complete, r.warnings], [false, []], `${f} -> ofp: complete and warnings`)
+    const back = toSh3d(r.ofp)
+    assertEqual(entryProblems(back.entries), [], `${f} -> ofp -> sh3d`)
+    n += r.entries.length + back.entries.length
+  }
+  for (const f of readdirSync(join(FIXTURES, 'ofp'))) {
+    const r = toSh3d(JSON.parse(read(`ofp/${f}`)))
+    assertEqual(entryProblems(r.entries), [], `${f} -> sh3d`)
+    assertEqual([r.complete, r.warnings], [false, []], `${f} -> sh3d: complete and warnings`)
+    n += r.entries.length
+  }
+  assert(n > 50, `precondition: only ${n} entries in all`)
+})
+
+test('entries: lists are split into one entry per element; the file is fileLevel, never an id', () => {
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  assertEqual(r.entries.filter(e => e.group === 'views').map(e => e.elementId), ['view-all', 'view-empty', 'view-no-appliances'], 'views')
+  assertEqual(r.entries.filter(e => e.group === 'room use (the name is kept)').map(e => e.elementId), ['room-kitchen', 'room-living'], 'room use')
+  assertEqual(r.entries.filter(e => e.group === 'tags').length, 9, 'tags')
+  assert(r.entries.every(e => !/, /.test(e.elementId ?? '')), 'an elementId holds a list')
+  assert(r.entries.some(e => e.fileLevel && e.text === 'displayUnits'), 'precondition: a file-level loss')
+  assert(r.entries.every(e => e.elementId !== 'file'), 'an entry names "file" as its element')
+})
+
+test('entries: count-only notes give one file-level entry each, with the number in the text', () => {
+  const doc = { openfloorplan: '0.0.1', walls: [
+    { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }, { at: 'start', to: 'sep' }] },
+    { id: 'b', start: [4, 0], end: [4, 3], leftWidth: 0.1, rightWidth: 0.1 },
+    { id: 'c', start: [2, 3], end: [2, 0.1], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'a' }] },
+    { id: 'd', start: [8, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] }
+  ] }
+  const { notes, entries } = toSh3d(doc)
+  const counted = [/^T-junction connections \(coordinates kept\): 1$/, /^connections to separators: 1$/, /^1 corner connections not written/]
+  for (const re of counted) {
+    const hits = entries.filter(e => re.test(e.text))
+    assertEqual(hits.map(e => [e.kind, e.fileLevel]), [['lost', true]], `${re}: ${notes.join(' | ')}`)
+  }
+  assert(entries.every(e => !/^\d+$/.test(e.elementId ?? '')), 'a count became an elementId')
+})
+
+test('entries: a suffixed id comes out bare, its suffix in the text', () => {
+  const doc = JSON.parse(read('ofp/02-open-plan-flat.json'))
+  doc.items.find(i => i.id === 'cab-1').height = 1.2
+  const { notes, entries } = toSh3d(doc)
+  assert(notes.some(n => /trimmed to it\): .*cab-1 \(under worktop-1\)/.test(n)), `precondition: the note names cab-1 with its suffix: ${notes.join(' | ')}`)
+  const e = entries.find(e => e.elementId === 'cab-1' && /underside/.test(e.text))
+  assertEqual(e && [e.kind, e.text], ['changed', 'item height above a worktop\'s underside (trimmed to it) (under worktop-1)'], 'entry')
+  assert(entries.every(e => !/[ (]/.test(e.elementId ?? '')), 'an elementId carries a suffix')
+})
+
+test('entries: a nearly parallel corner gives one entry for each of its walls', () => {
+  const doc = { openfloorplan: '0.0.1', walls: [
+    { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
+    { id: 'b', start: [4, 0], end: [8, 0.05], leftWidth: 0.1, rightWidth: 0.1 }
+  ] }
+  assertEqual(toSh3d(doc).entries.filter(e => e.group === 'corner ends left apart').map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
+})
+
+test('entries: the hosted count, the compass note and a renamed id are information', () => {
+  const { entries } = convert(read('sh3d/drawing.xml'))
+  assertEqual(entries.filter(e => /^openings: |^compass latitude/.test(e.text)).map(e => e.kind), ['info', 'info'], 'sh3d -> ofp')
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  doc.walls[0].id = '1 wall'
+  for (const w of doc.walls) for (const c of w.connections ?? []) if (c.to === JSON.parse(read('ofp/01-single-room.json')).walls[0].id) c.to = '1 wall'
+  const renamed = toSh3d(doc).entries.filter(e => /^id "1 wall" written as/.test(e.text))
+  assertEqual(renamed.map(e => [e.kind, e.elementId]), [['info', '1 wall']], 'renamed id')
+})
+
+test('entries: Sweet Home 3D data kept in OFP is appOnly, per element and per level', () => {
+  const { entries } = convert(read('sh3d/levels-stair.xml'))
+  const app = entries.filter(e => e.kind === 'appOnly')
+  assert(app.some(e => e.elementId === 'lvl0') && app.some(e => e.elementId === 'lvl1'), 'per level')
+  assert(app.some(e => e.elementId === 'win1') && app.some(e => e.elementId === 'stair1'), 'per element')
+  assertEqual(new Set(app.map(e => e.elementId)).size, app.length, 'one per element')
+})
+
+test('entries: a door with no host wall is changed, under its item\'s id', () => {
+  const xml = "<home><doorOrWindow id='dw1' name='Door' catalogId='eTeks#door' x='900' y='900' width='90' depth='10' height='210'/></home>"
+  const { ofp, entries } = convert(xml)
+  assertEqual(ofp.items.map(i => i.id), ['dw1'], 'precondition: written as an item')
+  assertEqual(entries.filter(e => /no host wall found/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'dw1']], 'entry')
+})
+
+test('commands: the command line writes OFP with serialiseOfp', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'serialise-'))
+  try {
+    const out = join(dir, 'a.ofp.json')
+    const r = spawnSync(process.execPath, [join(ROOT, 'bin/sh3d-to-ofp.mjs'), join(FIXTURES, 'sh3d/levels-stair.xml'), '-o', out], { encoding: 'utf8' })
+    assertEqual(r.status, 0, r.stderr)
+    assertEqual(readFileSync(out, 'utf8'), serialiseOfp(convert(read('sh3d/levels-stair.xml')).ofp), 'bytes')
+    assert(serialiseOfp({ a: [1] }) === '{\n "a": [\n  1\n ]\n}\n', 'one-space indent and a final newline')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
 // ---- catalogue pieces ----

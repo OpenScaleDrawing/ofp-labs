@@ -1,0 +1,34 @@
+// Report entries: the converters' notes as data a page can count and group.
+//
+// Each entry is { kind, app?, elementId?, fileLevel?, text, group?, key? }:
+//   kind      'lost' (left out), 'changed' (written as something else),
+//             'appOnly' (kept, but only the app named in `app` can use it),
+//             or 'info' (worth saying, not a loss);
+//   elementId the element it is about, or fileLevel: true for the file as a
+//             whole;
+//   group     the shared text of entries split from one list, so a page can
+//             show them together.
+// The notes stay as they were; entries are a second view of the same facts.
+
+export function entryOf (kind, elementId, text, group) {
+  const e = elementId == null ? { kind, fileLevel: true, text } : { kind, elementId: String(elementId), text }
+  if (group !== undefined) e.group = group
+  return e
+}
+
+// One appOnly entry for each element, level and view that keeps data in
+// extensions[app], and one for the file's own extensions[app].
+export function appOnlyEntries (ofp, app, appName) {
+  const out = []
+  const one = (ext, id) => {
+    const data = ext?.[app]
+    if (!data || typeof data !== 'object') return
+    out.push({ kind: 'appOnly', app, ...(id == null ? { fileLevel: true } : { elementId: String(id) }), text: `${appName} data: ${Object.keys(data).join(', ')}` })
+  }
+  one(ofp.extensions, null)
+  for (const list of Object.values(ofp)) {
+    if (!Array.isArray(list)) continue
+    for (const el of list) if (el && typeof el === 'object' && typeof el.id === 'string') one(el.extensions, el.id)
+  }
+  return out
+}

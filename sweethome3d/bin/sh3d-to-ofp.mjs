@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { convert, counts } from '../src/sh3d-to-ofp.mjs'
+import { convert, counts, serialiseOfp } from '../src/sh3d-to-ofp.mjs'
 import { isZip, readZip } from '../src/zip.mjs'
 
 // The Home.xml text of a .sh3d zip or of a bare XML file.
@@ -43,7 +43,7 @@ export function convertFile (inPath, outPath) {
   const { xml, notes: readNotes } = readHomeXml(inPath)
   const result = convert(xml)
   const notes = [...readNotes, ...result.notes]
-  writeFileSync(outPath, JSON.stringify(result.ofp, null, 1) + '\n')
+  writeFileSync(outPath, serialiseOfp(result.ofp))
   writeFileSync(notesPath(outPath), `${basename(inPath)}\n${notes.map(n => n + '\n').join('')}`)
   return { ofp: result.ofp, notes }
 }

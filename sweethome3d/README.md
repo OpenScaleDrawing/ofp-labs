@@ -59,12 +59,16 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
 
 ## What is in this folder
 
-- `bin/`: the two converters.
+- `bin/`: the two converters, and `zip.mjs`, the command line's zip reader
+  and writer (`node:zlib`).
 - `src/`: `sh3d-to-ofp.mjs` and `ofp-to-sh3d.mjs` (the conversions),
   `ofp.mjs` (an OFP document read with the spec's defaults applied),
-  `room-outline.mjs`, `normalise.mjs` (world geometry, for comparisons),
+  `entries.mjs` (report entries, below), `room-outline.mjs`,
+  `normalise.mjs` (world geometry, for comparisons),
   `catalogue.mjs` (the catalogue pieces the writer names: ids and paths
-  only), `zip.mjs`, `xml.mjs`, `geometry.mjs`.
+  only), `xml.mjs`, `geometry.mjs`, and `read-sh3d.mjs`, which reads a
+  `.sh3d`'s `Home.xml` with web platform APIs only (below). Nothing in `src/`
+  uses Node, so it all runs in a browser; `npm test` checks this.
 - `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
   `local-demo-homes.mjs`, `catalogue-check.mjs`.
 - `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
@@ -173,6 +177,44 @@ Whatever OFP has no place for is kept per element in
 - arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
   and longitude (which Sweet Home 3D fills from the time zone) are not
   written.
+
+## Report entries
+
+Both conversions return, besides `notes`, the same facts as `entries`
+(`src/entries.mjs`), which a page can count and group: each is `lost` (a
+whole element, or the file's own data, is not in the output), `changed` (the
+element is in the output, but different: a property it loses is a change to
+it), `appOnly` (Sweet Home 3D data kept in `extensions.sweethome3d`, one per
+element and level) or `info`, about one element (`elementId`) or the file
+(`fileLevel`). A note that lists elements gives one entry per element; a
+note that only counts (T-junctions, crowded corners) gives one file-level
+entry with the number in its text. `complete` is always `false`: the tables
+below say what is lost, but the converters do not list every loss.
+`serialiseOfp` gives the OFP text the command line writes.
+
+## Reading `.sh3d` in a browser
+
+`src/read-sh3d.mjs` reads a `.sh3d` (or a bare `Home.xml`) from bytes, with
+`DecompressionStream` and nothing from Node. `readSh3d(bytes, { maxHomeBytes })`
+returns `Home.xml`'s text and the number of embedded files, counted as the
+command line counts them: every entry other than `Home.xml`, `Home`,
+`ContentDigests` and directories.
+
+- Sweet Home 3D is recognised only by a positive mark: a zip with a
+  `Home.xml` entry, or XML whose root element is `<home>`. A zip whose only
+  home is `Home` is an older file (`OldSh3d`); anything else is `NotSh3d`.
+- Only `Home.xml` is inflated, and inflating stops as soon as it passes
+  `maxHomeBytes` (20,000,000 by default; `TooLarge`), whatever size the zip
+  declares. The compressed data goes to the inflater 16 KiB at a time, each
+  slice only when it has room, because some browsers inflate a whole written
+  chunk before the reader sees any of it.
+- `Home.xml`'s size and CRC-32 are checked. A zip that is Sweet Home 3D by
+  its marks is refused (`Damaged`) if it is zip64 or encrypted; any other
+  zip64 or encrypted zip is simply not Sweet Home 3D. A directory that cannot
+  be read, or a multi-disk zip, is `Damaged`.
+- Of two `Home.xml` entries the last is read, and each embedded name is
+  counted once, as the command line does. A byte order mark is kept, as the
+  command line keeps it.
 
 ## Tests and checks
 

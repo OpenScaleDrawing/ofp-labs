@@ -6,8 +6,8 @@ import { spawnSync } from 'node:child_process'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkOfp, checkOpenCalque } from '../src/checks.mjs'
-import { Refused as RefusedOfp, toOfp } from '../src/to-ofp.mjs'
-import { Refused as RefusedOpenCalque, assemble, toOpenCalque } from '../src/to-opencalque.mjs'
+import { Refused as RefusedOfp, serialiseOfp, toOfp } from '../src/to-ofp.mjs'
+import { Refused as RefusedOpenCalque, assemble, docIdFromHash, serialiseOpenCalque, toOpenCalque } from '../src/to-opencalque.mjs'
 import { SPEC_COMMIT, lfBytes, sha256 } from './spec.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -37,19 +37,18 @@ function readJson(path) {
   }
 }
 
-// A document id that is the same on every run for the same input: OpenCalque's
-// ids are any string, and its own start "doc_".
-const documentId = (inputPath) => `doc_${sha256(Buffer.from(basename(inputPath), 'utf8')).slice(0, 10)}`
+// A document id that is the same on every run for the same input file name.
+const documentId = (inputPath) => docIdFromHash(sha256(Buffer.from(basename(inputPath), 'utf8')))
 
 function convertToOfp(path) {
   const { ofp, losses } = toOfp(readJson(path))
-  return { text: json(ofp), ofp, losses }
+  return { text: serialiseOfp(ofp), ofp, losses }
 }
 
 function convertToOpenCalque(path) {
   const lists = toOpenCalque(readJson(path))
   const doc = assemble(lists, documentId(path))
-  return { text: json(doc), doc, losses: lists.losses }
+  return { text: serialiseOpenCalque(doc), doc, losses: lists.losses }
 }
 
 function report(label, { ok, errors, warnings = [] }) {

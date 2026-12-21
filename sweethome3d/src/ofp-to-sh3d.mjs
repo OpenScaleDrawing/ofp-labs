@@ -1,7 +1,8 @@
 // OpenFloorPlan 0.0.1 -> Sweet Home 3D.
 //
-// convert(doc) returns { xml, notes }: the Home.xml text and a list of what
-// was approximated or left out.
+// convert(doc) returns { xml, notes, entries, complete, warnings }: the
+// Home.xml text, a list of what was approximated or left out, and the same
+// as report entries (see src/entries.mjs).
 //
 // The .sh3d written is that Home.xml alone, not a zip. Every piece names a
 // piece of Sweet Home 3D's default catalogue (its catalogId and the path of its
@@ -19,6 +20,7 @@ import {
 } from './ofp.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
+import { entryOf } from './entries.mjs'
 
 export const FORMAT_VERSION = '7400'
 const FRAME = 0.01 // how far a door or window frame reaches past its hole, m
@@ -42,15 +44,44 @@ const argb = c => {
   if (h.length === 3) h = h.split('').map(x => x + x).join('')
   return /^[0-9a-fA-F]{6}$/.test(h) ? 'FF' + h.toUpperCase() : undefined
 }
+const UNMOVED = 'corner ends left apart (walls nearly parallel, or their centre lines cross too far away)'
 const DASH = { solid: 'SOLID', dotted: 'DOT', dashed: 'DASH', dashDot: 'DASH_DOT', dashDotDot: 'DASH_DOT_DOT' }
 
-export function convert (doc, { roomOutline = findOutline } = {}) {
+// flipSash writes every leaf on the wrong side: a fault injected on purpose,
+// so a test can show the consistency check catches it.
+export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
-  const notes = []
-  const lost = new Map() // "what" -> [ids]
-  const lose = (what, id) => {
+  const notes = [], entries = []
+  // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
+  // Elements left out whole: they get their 'lost' entry and nothing about
+  // their properties, which are not in the output either.
+  const notWritten = new Set()
+  const note = (kind, id, text) => {
+    if (kind === 'lost' && id !== null) notWritten.add(id)
+    notes.push(text)
+    entries.push(entryOf(kind, id, text))
+  }
+  // Listed together in the notes, one entry per element: ids is an id, null
+  // for the file, or a list; suffix says more about each. Most say what an
+  // element that is still written loses, so they are 'changed' (in the
+  // output, but different); a whole element or the file's own data left out
+  // is 'lost'.
+  const lost = new Map() // "what" -> [ids, as the notes show them]
+  const lose = (what, ids, { kind = 'changed', suffix } = {}) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)))
+    if (!list.length) return
     if (!lost.has(what)) lost.set(what, [])
-    lost.get(what).push(id)
+    for (const id of list) {
+      if (kind === 'lost' && id !== null) notWritten.add(id)
+      lost.get(what).push(id === null ? 'file' : suffix ? `${id} (${suffix})` : id)
+      entries.push(entryOf(kind, id, suffix ? `${what} (${suffix})` : what, what))
+    }
+  }
+  // Listed as a number: one entry for the file
+  const loseCount = (what, n) => {
+    if (!lost.has(what)) lost.set(what, [])
+    lost.get(what).push(`${n}`)
+    entries.push(entryOf('lost', null, `${what}: ${n}`, what))
   }
   const levels = levelIndex(doc)
   const walls = wallById(doc)
@@ -64,7 +95,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     while (taken.has(x)) x = `${base}-${i++}`
     taken.add(x)
     idMap.set(id, x)
-    if (x !== id) notes.push(`id "${id}" written as "${x}" (not a valid XML name, or taken)`)
+    if (x !== id) note('info', id, `id "${id}" written as "${x}" (not a valid XML name, or taken)`)
     return x
   }
   for (const list of ['levels', 'walls', 'openings', 'rooms', 'areas', 'items', 'worktops', 'stairs', 'floorOpenings', 'shapes', 'labels', 'dimensions']) {
@@ -83,7 +114,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (below) {
       const gap = l.elevation - (below.elevation + below.height)
       floorThickness = Math.max(0, gap)
-      if (gap < 0) notes.push(`level ${l.id}: starts ${fmt(-gap * 100)} cm below the top of the level under it; floor thickness written as 0`)
+      if (gap < 0) note('changed', l.id, `level ${l.id}: starts ${fmt(-gap * 100)} cm below the top of the level under it; floor thickness written as 0`)
     }
     if (l.cutHeight !== undefined) lose('level cutHeight', l.id)
     if (l.footprint) lose('level footprint', l.id)
@@ -99,10 +130,19 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   // Ends of joined walls are moved to where their centre lines cross.
   const { join, tJunctions, otherJoins, crowded } = cornerJoins(doc)
   const { centres, unmoved } = joinedCentres(doc, join)
-  if (unmoved.length) lose('corner ends left apart (walls nearly parallel, or their centre lines cross too far away)', unmoved.join(', '))
-  if (tJunctions) lose('T-junction connections (coordinates kept)', `${tJunctions}`)
-  if (otherJoins) lose('connections to separators', `${otherJoins}`)
-  if (crowded) notes.push(`${crowded} corner connections not written: Sweet Home 3D joins only two walls at an end`)
+  // each pair "a:end b:start" is one entry for each of its walls
+  for (const pair of unmoved) {
+    for (const end of pair.split(' ')) {
+      entries.push(entryOf('changed', end.slice(0, end.lastIndexOf(':')), `corner ends left apart (${pair})`, UNMOVED))
+    }
+  }
+  if (unmoved.length) {
+    if (!lost.has(UNMOVED)) lost.set(UNMOVED, [])
+    lost.get(UNMOVED).push(...unmoved)
+  }
+  if (tJunctions) loseCount('T-junction connections (coordinates kept)', tJunctions)
+  if (otherJoins) loseCount('connections to separators', otherJoins)
+  if (crowded) note('lost', null, `${crowded} corner connections not written: Sweet Home 3D joins only two walls at an end`)
 
   // An open wall (a balustrade or railing) is the catalogue's railing piece
   // along its centre line, not a wall: Sweet Home 3D's walls are solid.
@@ -140,18 +180,18 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       leftSideColor: argb(w.leftFinish?.color), rightSideColor: argb(w.rightFinish?.color)
     })
   }).filter(Boolean)
-  if (doc.separators?.length) lose('separators (they bound rooms only)', doc.separators.map(s => s.id).join(', '))
+  if (doc.separators?.length) lose('separators (they bound rooms only)', doc.separators.map(s => s.id), { kind: 'lost' })
 
   // ---- pieces: items and worktops ----
   const pieceEls = [...railingEls]
   for (const it of doc.items || []) {
     const place = itemPlacement(it, walls)
-    if (!place) { notes.push(`item ${it.id}: hosted on a missing wall, not written`); continue }
-    if (it.host && !walls.has(it.host.wall)) notes.push(`item ${it.id}: its host wall ${it.host.wall} is missing; written at its derived position on the lowest level`)
+    if (!place) { note('lost', it.id, `item ${it.id}: hosted on a missing wall, not written`); continue }
+    if (it.host && !walls.has(it.host.wall)) note('changed', it.id, `item ${it.id}: its host wall ${it.host.wall} is missing; written at its derived position on the lowest level`)
     if (it.host) lose('item host (resolved position written)', it.id)
-    if (itemHeightDefaulted(it)) notes.push(`item ${it.id}: no height, written ${fmt(itemHeight(it) * 100)} cm`)
+    if (itemHeightDefaulted(it)) note('changed', it.id, `item ${it.id}: no height, written ${fmt(itemHeight(it) * 100)} cm`)
     const { height: itHeight, under } = itemHeightUnderWorktops(it, doc, place)
-    if (under) lose('item height above a worktop\'s underside (trimmed to it)', `${it.id} (under ${under})`)
+    if (under) lose('item height above a worktop\'s underside (trimmed to it)', it.id, { suffix: `under ${under}` })
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('item vendor and catalogId of other vendors', it.id)
     if (it.finish?.material) lose('item finish.material', it.id)
     // An item read from Sweet Home 3D's default catalogue goes back as that
@@ -162,7 +202,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     const original = it.vendor === 'sweethome3d' && it.catalogId && !it.extensions?.sweethome3d?.doorOrWindow &&
       typeof own === 'string' && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(own)
       ? { catalogId: it.catalogId, model: own } : undefined
-    if (it.vendor === 'sweethome3d' && it.catalogId && !original) notes.push(`item ${it.id}: catalogue piece ${it.catalogId} is not in the default catalogue; written as the piece for its type`)
+    if (it.vendor === 'sweethome3d' && it.catalogId && !original) note('changed', it.id, `item ${it.id}: catalogue piece ${it.catalogId} is not in the default catalogue; written as the piece for its type`)
     const p = original ?? forType(it.type)
     if (!p) boxed.push(it.id)
     pieceEls.push(el('pieceOfFurniture', {
@@ -194,7 +234,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   const SASH_OPS = new Set(['swing', 'sideHung'])
   for (const op of doc.openings || []) {
     const w = walls.get(op.wall)
-    if (!w) { notes.push(`opening ${op.id}: its wall ${op.wall} is missing, not written`); continue }
+    if (!w) { note('lost', op.id, `opening ${op.id}: its wall ${op.wall} is missing, not written`); continue }
     const c = wallCentre(w)
     const centre = [c.start[0] + c.dir[0] * alongFromStart(op, c.length), c.start[1] + c.dir[1] * alongFromStart(op, c.length)]
     const height = openingHeight(op, w, levels), sill = openingSill(op)
@@ -216,7 +256,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       // a half-ellipse head of rise b over a straight part a, in the unit square
       const b = Math.min(1, (op.archRise ?? op.width / 2) / height), a = 1 - b
       cutOutShape = a > 1e-9 ? `M0,1 v-${fine(a)} a0.5,${fine(b)} 0 1,1 1,0 v${fine(a)} z` : `M0,1 a0.5,${fine(b)} 0 1,1 1,0 z`
-      if (Math.abs((op.archRise ?? op.width / 2) - op.width / 2) > 1e-9) notes.push(`opening ${op.id}: arch written as a half ellipse (OFP's is a circular arc through the same three points)`)
+      if (Math.abs((op.archRise ?? op.width / 2) - op.width / 2) > 1e-9) note('changed', op.id, `opening ${op.id}: arch written as a half ellipse (OFP's is a circular arc through the same three points)`)
     }
     // The piece is the hole plus FRAME on each side, above, below a window,
     // and in front of and behind the wall: the frame's outer faces then lie
@@ -230,9 +270,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (SASH_OPS.has(operation)) {
       const n = Math.max(1, Math.round(op.leaves ?? 1))
       const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
-      // OFP_SH3D_TEST_FLIP_SASH=1 writes every leaf on the wrong side: a fault
-      // injected on purpose, so the test can show the consistency check fails
-      const front = ((op.swingSide ?? 'left') === 'right') !== (process.env.OFP_SH3D_TEST_FLIP_SASH === '1')
+      const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
       const hingeAtStart = (op.hingeEnd ?? 'start') === 'start'
       for (let k = 0; k < n; k++) {
         // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs
@@ -261,22 +299,22 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   const linked = new Set()
   for (const st of doc.stairs || []) {
     const fp = stairFootprint(st)
-    if (!fp) { notes.push(`stair ${st.id}: no segments, not written`); continue }
+    if (!fp) { note('lost', st.id, `stair ${st.id}: no segments, not written`); continue }
     const { rise, base, from } = stairRise(st, levels)
     const height = rise ?? (from?.height ?? 2.4)
-    if (rise === null) notes.push(`stair ${st.id}: no rise given (no "to" level, no "rise"); written ${fmt(height * 100)} cm high`)
-    if (typeof st.from === 'object') notes.push(`stair ${st.id}: starts on a landing of another stair; written from its own level`)
+    if (rise === null) note('changed', st.id, `stair ${st.id}: no rise given (no "to" level, no "rise"); written ${fmt(height * 100)} cm high`)
+    if (typeof st.from === 'object') note('changed', st.id, `stair ${st.id}: starts on a landing of another stair; written from its own level`)
     lose('stair segments, risers and landings (comes back as an item and a floor opening)', st.id)
     if (st.treadFinish) lose('stair treadFinish', st.id)
     const risers = (st.segments || []).reduce((s, g) => s + (g.type === 'flight' || g.type === 'winder' ? g.risers ?? 0 : 0), 0)
     const mdl = fp.straight && risers > 0 ? STAIRCASE : BOX
-    if (!fp.straight) notes.push(`stair ${st.id}: not one straight run; written as a box over its bounding box`)
+    if (!fp.straight) note('changed', st.id, `stair ${st.id}: not one straight run; written as a box over its bounding box`)
     const cx = fp.centre[0] * 100, cy = -fp.centre[1] * 100, a = fp.rotation * Math.PI / 180
     const wcm = fp.width * 100, dcm = fp.depth * 100
     // the floor opening's bounding box in the piece's unit square
     let cut
     const holes = (doc.floorOpenings || []).filter(f => f.stair === st.id)
-    if (holes.length > 1) notes.push(`stair ${st.id}: ${holes.length} floor openings; only ${holes[0].id} written as its cut-out`)
+    if (holes.length > 1) note('changed', st.id, `stair ${st.id}: ${holes.length} floor openings; only ${holes[0].id} written as its cut-out`)
     if (holes.length) {
       linked.add(holes[0].id)
       const uv = holes[0].polygon.outer.map(p => {
@@ -285,10 +323,10 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       })
       const us = uv.map(p => p[0]), vs = uv.map(p => p[1])
       const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs)
-      if (u0 < -1e-6 || v0 < -1e-6 || u1 > 1 + 1e-6 || v1 > 1 + 1e-6) notes.push(`stair ${st.id}: floor opening ${holes[0].id} reaches beyond the stair's footprint`)
+      if (u0 < -1e-6 || v0 < -1e-6 || u1 > 1 + 1e-6 || v1 > 1 + 1e-6) note('changed', holes[0].id, `stair ${st.id}: floor opening ${holes[0].id} reaches beyond the stair's footprint`)
       if (holes[0].polygon.outer.length !== 4 || holes[0].polygon.holes?.length) lose('floor opening outline (written as its bounding box in the stair\'s frame)', holes[0].id)
       cut = `M${fine(u0)},${fine(v0)} L${fine(u1)},${fine(v0)} L${fine(u1)},${fine(v1)} L${fine(u0)},${fine(v1)} z`
-    } else notes.push(`stair ${st.id}: no floor opening names it; no cut-out written`)
+    } else note('info', st.id, `stair ${st.id}: no floor opening names it; no cut-out written`)
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(st.id), level: from ? idFor(from.id) : levelAttr({}), name: st.name ?? 'Staircase',
       x: fmt(cx), y: fmt(cy), elevation: cm(base), angle: fp.rotation ? fine(a) : undefined,
@@ -298,8 +336,8 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   for (const f of doc.floorOpenings || []) {
     if (linked.has(f.id)) continue
     if (f.stair && (doc.stairs || []).some(s => s.id === f.stair)) continue
-    if ((doc.items || []).some(i => i.extensions?.sweethome3d?.staircaseCutOutShape)) notes.push(`floor opening ${f.id}: no stair; not written itself (an item's Sweet Home 3D cut-out may recreate it)`)
-    else lose('floor opening with no stair', f.id)
+    if ((doc.items || []).some(i => i.extensions?.sweethome3d?.staircaseCutOutShape)) note('lost', f.id, `floor opening ${f.id}: no stair; not written itself (an item's Sweet Home 3D cut-out may recreate it)`)
+    else lose('floor opening with no stair', f.id, { kind: 'lost' })
   }
 
   // ---- rooms and areas ----
@@ -310,8 +348,8 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     if (!ring && roomOutline) {
       const found = roomOutline(r, doc)
       if (found.ring) ring = found.ring
-      else notes.push(`room ${r.id}: ${found.reason}; not written`)
-    } else if (!ring) notes.push(`room ${r.id}: no derived.polygon and no outline finder; not written`)
+      else note('lost', r.id, `room ${r.id}: ${found.reason}; not written`)
+    } else if (!ring) note('lost', r.id, `room ${r.id}: no derived.polygon and no outline finder; not written`)
     if (!ring) continue
     if (r.use) lose('room use (the name is kept)', r.id)
     if (r.floorFinish?.material) lose('room floorFinish.material', r.id)
@@ -322,7 +360,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       nameXOffset: fmt(r.point[0] * 100 - cx), nameYOffset: fmt(-r.point[1] * 100 - cy),
       floorColor: argb(r.floorFinish?.color)
     }, ringPoints(ring)))
-    if (r.name === undefined) notes.push(`room ${r.id}: no name, written as "Room" (a room with no name reads back as an area)`)
+    if (r.name === undefined) note('changed', r.id, `room ${r.id}: no name, written as "Room" (a room with no name reads back as an area)`)
   }
   for (const a of doc.areas || []) {
     if (a.polygon.holes?.length) lose('area holes', a.id)
@@ -335,7 +373,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   const polylineEls = []
   for (const s of doc.shapes || []) {
     const flat = flattenShape(s)
-    if (!flat) { notes.push(`shape ${s.id}: kind "${s.kind}" not written`); continue }
+    if (!flat) { note('lost', s.id, `shape ${s.id}: kind "${s.kind}" not written`); continue }
     if (s.kind === 'ellipse' || s.kind === 'curve') lose(`shape ${s.kind} (flattened to straight lines)`, s.id)
     if (s.kind === 'polygon' && s.holes?.length) lose('shape polygon holes', s.id)
     if (s.style?.fill) lose('shape fill', s.id)
@@ -350,7 +388,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   const dimensionEls = []
   for (const d of doc.dimensions || []) {
     const ends = dimensionEnds(doc, d)
-    if (!ends) { notes.push(`dimension ${d.id}: its ends cannot be found, not written`); continue }
+    if (!ends) { note('lost', d.id, `dimension ${d.id}: its ends cannot be found, not written`); continue }
     if (d.of) lose('dimension "of" (written free, at its ends)', d.id)
     dimensionEls.push(el('dimensionLine', {
       id: idFor(d.id), level: levelAttr(d.of ? walls.get(d.of.element) ?? d : d),
@@ -361,7 +399,7 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   const labelEls = []
   for (const lb of doc.labels || []) {
     const pos = labelPosition(doc, lb)
-    if (!pos) { notes.push(`label ${lb.id}: its position cannot be found, not written`); continue }
+    if (!pos) { note('lost', lb.id, `label ${lb.id}: its position cannot be found, not written`); continue }
     if (lb.attachment) lose('label attachment (resolved position written)', lb.id)
     // Sweet Home 3D anchors the last line's baseline; OFP the block's centre
     const size = lb.size * 100, up = labelRaise(lb.text, size), a = (lb.rotation ?? 0) * Math.PI / 180
@@ -374,18 +412,18 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
   // ---- compass ----
   const compassEls = []
   const [first, ...more] = doc.compasses || []
-  if (more.length) lose('compasses after the first', more.map(c => c.id).join(', '))
+  if (more.length) lose('compasses after the first', more.map(c => c.id), { kind: 'lost' })
   if (first || doc.metadata?.northAngle !== undefined) {
     if (first?.level !== undefined) lose('compass level', first.id)
     compassEls.push(el('compass', {
       x: first ? X(first.position) : '-100.0', y: first ? Y(first.position) : '50.0', diameter: first ? cm(first.size) : '100.0',
       northDirection: rad(mod360(doc.metadata?.northAngle ?? 0)), visible: first ? 'true' : 'false'
     }))
-    if (doc.metadata?.northAngle === undefined) notes.push('northAngle absent (north unknown): written as 0')
+    if (doc.metadata?.northAngle === undefined) note('changed', null, 'northAngle absent (north unknown): written as 0')
   }
 
   // ---- what has no place in Sweet Home 3D ----
-  for (const list of ['views', 'images', 'scaleBars']) if (doc[list]?.length) lose(list, doc[list].map(e => e.id).join(', '))
+  for (const list of ['views', 'images', 'scaleBars']) if (doc[list]?.length) lose(list, doc[list].map(e => e.id), { kind: 'lost' })
   const tagged = [], styled = []
   for (const list of ['walls', 'openings', 'rooms', 'areas', 'items', 'worktops', 'shapes', 'labels', 'dimensions', 'stairs']) {
     for (const e of doc[list] || []) {
@@ -393,12 +431,16 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
       if (e.style && list !== 'shapes' && list !== 'labels') styled.push(e.id)
     }
   }
-  if (tagged.length) lose('tags', tagged.join(', '))
-  if (styled.length) lose('style', styled.join(', '))
-  for (const k of ['description', 'client', 'project', 'revision', 'created', 'modified', 'location']) if (doc.metadata?.[k] !== undefined) lose(`metadata.${k}`, 'file')
-  if (doc.displayUnits) lose('displayUnits', 'file')
+  if (tagged.length) lose('tags', tagged)
+  if (styled.length) lose('style', styled)
+  for (const k of ['description', 'client', 'project', 'revision', 'created', 'modified', 'location']) if (doc.metadata?.[k] !== undefined) lose(`metadata.${k}`, null, { kind: 'lost' })
+  if (doc.displayUnits) lose('displayUnits', null, { kind: 'lost' })
 
-  if (boxed.length) notes.push(`items written as the catalogue's plain box (no catalogue piece for their type): ${boxed.join(', ')}`)
+  if (boxed.length) {
+    const what = 'written as the catalogue\'s plain box (no catalogue piece for their type)'
+    notes.push(`items ${what}: ${boxed.join(', ')}`)
+    for (const id of boxed) entries.push(entryOf('changed', id, what, what))
+  }
   for (const [what, ids] of lost) notes.push(`not written: ${what}: ${ids.join(', ')}`)
 
   const firstLevel = levels.levels[0]
@@ -412,5 +454,5 @@ export function convert (doc, { roomOutline = findOutline } = {}) {
     ...compassEls, ...levelEls, ...pieceEls, ...wallEls, ...roomEls, ...polylineEls, ...dimensionEls, ...labelEls
   ])
   const xml = xmlDocument(home)
-  return { xml, notes }
+  return { xml, notes, entries, complete: false, warnings: [] }
 }

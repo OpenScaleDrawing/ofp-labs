@@ -81,6 +81,8 @@ export function openingSpan(node) {
 // The part of a wall's line a span lying inside the wall covers (OpenCalque's
 // `overlap`): null unless both ends lie between its faces.
 export function overlap(wall, span) {
+  // a wall with no thickness of its own (an older format's wall type) holds nothing
+  if (!Number.isFinite(wall.thickness)) return null
   const c = course(wall)
   if (c.length < 1e-6) return null
   const { left, right } = wallSides(wall)
@@ -138,26 +140,45 @@ export function sizeOf(kind, props) {
 }
 
 // What OpenCalque's reader would change in a drawing of an older format, as it
-// brings it up to 18 (`migrations.ts`), as far as this converter reads it. A
-// drawing that needs any of it is refused: opening and saving it in OpenCalque
-// does the migration properly. Returns the reason, or null.
+// brings it up to 18 (`migrations.ts`), as far as this converter reads it. By
+// default a drawing that needs any of it is refused: opening and saving it in
+// OpenCalque does the migration properly. Read with best effort, it is
+// converted as it stands, and each reason is reported.
 //
 // Not checked: the repairs to view lines (format 6), which touch only
 // elevations and views, and this converter leaves those out anyway.
 export const FORMAT_VERSION = 18
 const FORMER_KINDS = ['arch.sink', 'arch.hob', 'arch.dishwasher']
 
-export function migrationNeeded(doc) {
+// Why a drawing's format version cannot be read at all, or null.
+export function versionProblem(doc) {
   const v = doc.version
   if (!Number.isInteger(v) || v < 1) return `its format version (${JSON.stringify(v)}) is not one OpenCalque writes`
-  if (v > FORMAT_VERSION) return `it is format ${v}, newer than ${FORMAT_VERSION}, the newest this converter knows`
-  const nodes = Object.values(doc.nodes)
-  if (v < 2 && nodes.some((n) => n.type === 'instance' && n.style !== undefined)) return 'it is format 1 and places a component with a style of its own'
-  if (v < 2 && nodes.some((n) => n.layer !== undefined && n.type !== 'component' && rootOf(doc, n.parent)?.type === 'component')) return 'it is format 1 and has something inside a component on a layer'
-  if ('wallTypes' in doc || nodes.some((n) => n.type === 'wall' && ('wallType' in n || 'overrides' in n))) return 'it has wall types, which OpenCalque replaced in format 2'
-  if (v < 5 && nodes.some((n) => n.type === 'parametric' && n.kind === 'arch.desk')) return `it is format ${v} and has a desk, which drew its own chair before format 5`
-  if (v < 10 && doc.materials?.default && nodes.some((n) => n.type === 'wall' && !(typeof n.material === 'string' && doc.materials[n.material]))) return `it is format ${v} and has walls drawn in its "default" material, which format 10 changed`
-  if (v < 11 && nodes.some((n) => 'tag' in n)) return `it is format ${v} and has door or window tags, which format 11 changed`
-  if (v < 14 && nodes.some((n) => n.type === 'parametric' && FORMER_KINDS.includes(n.kind))) return `it is format ${v} and has sinks, hobs or dishwashers, which format 14 made base units`
   return null
+}
+
+// Why a newer drawing may hold what this converter does not know, or null.
+export function newerFormat(doc) {
+  const v = doc.version
+  return v > FORMAT_VERSION ? `it is format ${v}, newer than ${FORMAT_VERSION}, the newest this converter knows` : null
+}
+
+// Every older-format change OpenCalque would make as it opens the drawing.
+export function migrationReasons(doc) {
+  const v = doc.version
+  const nodes = Object.values(doc.nodes)
+  const reasons = []
+  if (v < 2 && nodes.some((n) => n.type === 'instance' && n.style !== undefined)) reasons.push('it is format 1 and places a component with a style of its own')
+  if (v < 2 && nodes.some((n) => n.layer !== undefined && n.type !== 'component' && rootOf(doc, n.parent)?.type === 'component')) reasons.push('it is format 1 and has something inside a component on a layer')
+  if ('wallTypes' in doc || nodes.some((n) => n.type === 'wall' && ('wallType' in n || 'overrides' in n))) reasons.push('it has wall types, which OpenCalque replaced in format 2')
+  if (v < 5 && nodes.some((n) => n.type === 'parametric' && n.kind === 'arch.desk')) reasons.push(`it is format ${v} and has a desk, which drew its own chair before format 5`)
+  if (v < 10 && doc.materials?.default && nodes.some((n) => n.type === 'wall' && !(typeof n.material === 'string' && doc.materials[n.material]))) reasons.push(`it is format ${v} and has walls drawn in its "default" material, which format 10 changed`)
+  if (v < 11 && nodes.some((n) => 'tag' in n)) reasons.push(`it is format ${v} and has door or window tags, which format 11 changed`)
+  if (v < 14 && nodes.some((n) => n.type === 'parametric' && FORMER_KINDS.includes(n.kind))) reasons.push(`it is format ${v} and has sinks, hobs or dishwashers, which format 14 made base units`)
+  return reasons
+}
+
+// The first reason to refuse the drawing by default, or null.
+export function migrationNeeded(doc) {
+  return versionProblem(doc) ?? newerFormat(doc) ?? migrationReasons(doc)[0] ?? null
 }

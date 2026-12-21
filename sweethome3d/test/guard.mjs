@@ -3,7 +3,7 @@
 // home's name, or the licence line the homes carry. The markers are stored
 // encoded so that this file does not itself carry them.
 
-import { readZip, isZip } from '../src/zip.mjs'
+import { readZip, isZip } from '../bin/zip.mjs'
 
 const ENCODED = 'WyJwdXliYXJldCIsIjFiZWRyb29tYXBhcnRtZW50d2l0aHJvdW5kd2FsbCIsIjJiZWRyb29tYXBhcnRtZW50IiwiMmJlZHJvb21hcGFydG1lbnR3aXRoYm93d2luZG93IiwiMmJlZHJvb21ob3VzZXdpdGhiYXNlbWVudCIsIjNiZWRyb29tYXBhcnRtZW50IiwiM2JlZHJvb21ob3VzZXdpdGhhdHRpYyIsIjNiZWRyb29taG91c2V3aXRobWV6emFuaW5lIiwiNGJlZHJvb21ob3VzZSIsInN0dWRpbyIsImNjLWJ5IGNyZWF0aXZlIGNvbW1vbnMgYXR0cmlidXRpb24gMy4wIHVucG9ydGVkIGxpY2Vuc2Ugb3IgZ251IGdlbmVyYWwgcHVibGljIGxpY2Vuc2UiXQ=='
 

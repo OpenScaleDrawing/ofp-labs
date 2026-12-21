@@ -55,6 +55,19 @@ change it as it opens it (a desk from before format 5, a sink from before
 format 14, wall types…). Open it in OpenCalque and save it, then convert the
 saved file. Drawings newer than format 18 are refused too.
 
+`toOfp(doc, { bestEffort: true })` reads such a drawing anyway, as format 18:
+each reason it would have been refused is a warning (`{ kind: 'migration',
+reason }`, or `{ kind: 'newer-format', version, known: 18 }`). In every case
+the tests try (format 19, each older-format change alone and two together,
+wall types in use, levels whose height or slab is not a number), the output
+passes OFP's checks; a drawing of another format may hold what no test has
+seen. A wall that takes its thickness from an older format's wall type has
+none of its own, so it is left out and listed as lost; a level height or slab
+that is not a number is left out (OFP's default height then applies) and
+listed as changed.
+A version that is not a whole number from 1 up is refused either way. The
+command line does not offer best effort.
+
 `outreach` regenerates everything in `outreach/` from the samples and OFP's
 examples. Without a renderer, or if a render fails, it still writes and checks
 the converted files, says the renders did not run, and exits 2. `--check`
@@ -77,11 +90,15 @@ SKIPPED, with the reason, and do not fail the run.
 | `src/adapter.mjs` | What OpenCalque works out from geometry: which wall an opening is in, an object's size, a wall's faces, whether an old drawing needs a migration |
 | `src/to-ofp.mjs` | OpenCalque → OFP, and the losses |
 | `src/to-opencalque.mjs` | OFP → OpenCalque, as ordered lists of layers, materials and nodes, then `assemble` gives them order keys |
+| `src/entries.mjs` | Report entries: the losses as data a page can count and group (below) |
 | `src/checks.mjs` | The OFP checks; OpenCalque's schema, its document integrity rules, and each object's parameters against its kind |
 | `bin/` | The command line: files, the spec checkout, the renderer |
 
 `src/` reads no files and imports no packages, so the mapping could move into
 OpenCalque itself, with the adapter replaced by OpenCalque's own functions.
+`serialiseOfp`, `serialiseOpenCalque` and `docIdFromHash` (the drawing's id
+from a hash of the input's file name) are there too, so a page converting in
+a browser writes the same bytes as the command line.
 
 **What the checks cannot see.** The OpenCalque checks are partial copies of
 OpenCalque's reader. They cannot see how a drawing looks, or what else
@@ -94,6 +111,23 @@ never run OpenCalque's code.
 ## What is lost each way
 
 Each output's `.losses.txt` lists what its own conversion dropped.
+
+Both conversions also return the same facts as `entries`, for a page to count
+and group: each is `lost` (a whole element, or the file's own data, is not in
+the output), `changed` (the element is in the output, but different: written
+as something else, or without one of its properties) or `appOnly` (kept in
+the file's, a level's or an element's `opencalque` extension, which only
+OpenCalque reads), about one element (`elementId`, the id it has in the OFP
+file) or the file (`fileLevel`). A line naming two elements gives an entry
+for each. Lines about other software's extension data carry
+`key: 'other-extensions'`. A door or window standing in no wall is `appOnly`:
+it is kept whole in the file's extension and comes back from it. The file's
+own `appOnly` entry leaves out those doors and windows, and the drawing's id
+and format version, which nothing loses. An object of a kind this converter
+does not know (as a newer OpenCalque may write) is written as an "other" item
+and is `changed`, not `lost`.
+OpenCalque → OFP returns `complete: false`, because what is listed below is
+not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 
 **OpenCalque → OFP:**
 

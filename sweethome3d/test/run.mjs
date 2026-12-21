@@ -4,20 +4,23 @@
 //
 // Exit: 0 every test ran and passed; 1 a test failed; 2 no tests ran.
 
-import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, rmSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { convert, convert as toOfp, counts, itemType } from '../src/sh3d-to-ofp.mjs'
+import { convert, convert as toOfp, counts, itemType, serialiseOfp } from '../src/sh3d-to-ofp.mjs'
 import { parseCatalogue } from '../scripts/catalogue-check.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
-import { isZip, readZip, writeZip } from '../src/zip.mjs'
+import { isZip, readZip, writeZip } from '../bin/zip.mjs'
 import { PIECES } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
+import { readSh3d, listZip, embeddedEntry, isHomeXml, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES, INFLATE_SLICE } from '../src/read-sh3d.mjs'
+import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(HERE, '..')
@@ -130,6 +133,676 @@ test('zip: writing the same entries twice gives the same bytes, and reads back',
   const back = readZip(a)
   for (const e of entries) assertEqual(back.get(e.name).toString('utf8'), e.data, `${e.name} round trip`)
   assert(isZip(a) && !isZip(Buffer.from('<?xml')), 'zip sniffing')
+})
+
+// ---- reading .sh3d with web platform APIs only ----
+
+// A zip built by hand, so each case can make one thing wrong. Each entry:
+// { name, data, method (8 deflate, 0 stored), flags, crc, size, extra, and,
+// in the central directory only, localAt, nameLength, packedSize }. The zip:
+// { zip64Locator (a locator pointing nowhere), zip64 (a valid zip64 end
+// record and locator, the end record's fields set to their zip64 markers),
+// comment, end: { disk, count, cdSize } overrides, zip64RecordAt (a locator
+// naming that offset for its zip64 end record) }.
+function zipOf (entries, { zip64Locator = false, zip64 = false, zip64RecordAt, comment = '', end: endOver = {} } = {}) {
+  const locals = [], centrals = []
+  let offset = 0
+  for (const e of entries) {
+    const raw = Buffer.from(e.data ?? '')
+    const method = e.method ?? 8
+    const packed = method === 8 ? deflateRawSync(raw) : raw
+    const name = Buffer.from(e.name)
+    const extra = e.extra ?? Buffer.alloc(0)
+    const crc = e.crc ?? nodeCrc32(raw), size = e.size ?? raw.length
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(e.flags ?? 0, 6); local.writeUInt16LE(method, 8)
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(size, 22); local.writeUInt16LE(name.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(e.flags ?? 0, 8); central.writeUInt16LE(method, 10)
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(e.packedSize ?? packed.length, 20); central.writeUInt32LE(size, 24); central.writeUInt16LE(e.nameLength ?? name.length, 28); central.writeUInt16LE(extra.length, 30)
+    central.writeUInt32LE(e.localAt ?? offset, 42)
+    locals.push(local, name, packed)
+    centrals.push(central, name, extra)
+    offset += 30 + name.length + packed.length
+  }
+  const dir = Buffer.concat(centrals)
+  const parts = []
+  if (zip64) {
+    const record = Buffer.alloc(56)
+    record.writeUInt32LE(0x06064b50, 0); record.writeBigUInt64LE(44n, 4); record.writeUInt16LE(45, 12); record.writeUInt16LE(45, 14)
+    record.writeBigUInt64LE(BigInt(entries.length), 24); record.writeBigUInt64LE(BigInt(entries.length), 32)
+    record.writeBigUInt64LE(BigInt(dir.length), 40); record.writeBigUInt64LE(BigInt(offset), 48)
+    const locator = Buffer.alloc(20)
+    locator.writeUInt32LE(0x07064b50, 0); locator.writeBigUInt64LE(BigInt(offset + dir.length), 8); locator.writeUInt32LE(1, 16)
+    parts.push(record, locator)
+  } else if (zip64Locator || zip64RecordAt !== undefined) {
+    const locator = Buffer.alloc(20)
+    locator.writeUInt32LE(0x07064b50, 0)
+    if (zip64RecordAt !== undefined) locator.writeBigUInt64LE(zip64RecordAt, 8)
+    parts.push(locator)
+  }
+  const note = Buffer.from(comment, 'latin1')
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(endOver.disk ?? 0, 4)
+  end.writeUInt16LE(zip64 ? 0xffff : endOver.count ?? entries.length, 8); end.writeUInt16LE(zip64 ? 0xffff : endOver.count ?? entries.length, 10)
+  end.writeUInt32LE(zip64 ? 0xffffffff : endOver.cdSize ?? dir.length, 12); end.writeUInt32LE(zip64 ? 0xffffffff : offset, 16)
+  end.writeUInt16LE(note.length, 20)
+  return Buffer.concat([...locals, dir, ...parts, end, note])
+}
+
+const HOME_TEXT = "<?xml version='1.0'?>\n<home version='7000'><wall id='w' xStart='0' yStart='0' xEnd='100' yEnd='0' thickness='10'/></home>\n"
+
+async function refusal (promise) {
+  try { await promise } catch (e) { return e }
+  return null
+}
+
+// Counts the bytes the reader takes from the inflater's readable side,
+// pulling only when asked, so the count is what the reader read.
+async function withCountingInflater (fn) {
+  const Real = globalThis.DecompressionStream
+  const seen = { bytes: 0, chunk: 0, made: 0 }
+  globalThis.DecompressionStream = class {
+    constructor (format) {
+      const ds = new Real(format)
+      seen.made++
+      this.writable = ds.writable
+      const inner = ds.readable.getReader()
+      this.readable = new ReadableStream({
+        async pull (c) {
+          const r = await inner.read()
+          if (r.done) return c.close()
+          seen.bytes += r.value.length
+          seen.chunk = Math.max(seen.chunk, r.value.length)
+          c.enqueue(r.value)
+        },
+        cancel (why) { return inner.cancel(why) }
+      }, { highWaterMark: 0 })
+    }
+  }
+  try { return await fn(seen) } finally { globalThis.DecompressionStream = Real }
+}
+
+test('read .sh3d: the PowerShell-made fixture gives its Home.xml and 1 embedded file', async () => {
+  const { xml, embedded } = await readSh3d(new Uint8Array(readFileSync(join(FIXTURES, 'sh3d/ofp-test-1.sh3d'))))
+  assertEqual(xml, read('sh3d/ofp-test-1.xml'), 'Home.xml')
+  assertEqual(embedded, 1, 'embedded')
+})
+
+test('read .sh3d: takes an ArrayBuffer as well as bytes', async () => {
+  const b = zipOf([{ name: 'Home.xml', data: HOME_TEXT }])
+  const { xml } = await readSh3d(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
+  assertEqual(xml, HOME_TEXT, 'Home.xml')
+})
+
+test('read .sh3d: a stored Home.xml is read', async () => {
+  assertEqual((await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT, method: 0 }]))).xml, HOME_TEXT, 'stored')
+})
+
+test('read .sh3d: a bare Home.xml is read; other XML and other bytes are not Sweet Home 3D', async () => {
+  assertEqual(await readSh3d(Buffer.from(HOME_TEXT)), { xml: HOME_TEXT, embedded: 0 }, 'bare Home.xml')
+  const doctype = "\uFEFF<?xml version='1.0'?><!-- c --><!DOCTYPE home [<!ELEMENT home ANY>]>\n<home/>"
+  assertEqual((await readSh3d(Buffer.from(doctype))).embedded, 0, 'BOM, comment and DOCTYPE before <home>')
+  for (const text of ['<?xml version="1.0"?><nothome/>', '<homes/>', '{"openfloorplan":"0.0.1"}', '']) {
+    assert((await refusal(readSh3d(Buffer.from(text)))) instanceof NotSh3d, `${JSON.stringify(text)} is not Sweet Home 3D`)
+  }
+})
+
+test('read .sh3d: the embedded count leaves out Home.xml, Home, ContentDigests and directories, as the command line does', async () => {
+  const zip = zipOf([
+    { name: 'Home.xml', data: HOME_TEXT }, { name: 'Home', data: 'serialised' }, { name: 'ContentDigests', data: 'x' },
+    { name: 'models/', data: '' }, { name: 'models/0', data: 'a' }, { name: 'models/1', data: 'b' }, { name: '2', data: 'c' }
+  ])
+  assertEqual((await readSh3d(zip)).embedded, 3, 'embedded')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    assertEqual(readHomeXml(join(dir, 'a.sh3d')).notes, ['3 embedded files (models, textures, icons) not carried'], 'the command line\'s count')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+  assertEqual(embeddedEntry(3), { kind: 'lost', fileLevel: true, text: '3 embedded files (models, textures, icons) not carried' }, 'entry')
+  assertEqual(embeddedEntry(0), null, 'no entry for none')
+})
+
+test('read .sh3d: marks: Home only is old, a.txt is not Sweet Home 3D, an OFP package is not Sweet Home 3D', async () => {
+  assert((await refusal(readSh3d(zipOf([{ name: 'Home', data: 'serialised' }, { name: '0', data: 'm' }])))) instanceof OldSh3d, 'Home only')
+  assert((await refusal(readSh3d(zipOf([{ name: 'a.txt', data: 'hello' }])))) instanceof NotSh3d, 'a.txt')
+  assert((await refusal(readSh3d(zipOf([{ name: 'plan.ofp.json', data: '{}' }])))) instanceof NotSh3d, 'an OFP package')
+  assert((await refusal(readSh3d(zipOf([{ name: 'home.xml', data: HOME_TEXT }])))) instanceof NotSh3d, 'names are compared exactly')
+  assertEqual(listZip(zipOf([{ name: 'plan.ofp.json', data: '{}' }])).map(e => Buffer.from(e.name).toString()), ['plan.ofp.json'], 'listZip gives the names, for the caller\'s own marks')
+})
+
+test('read .sh3d: damage is refused: a CRC mismatch, zip64, encryption, a cut-short zip, a wrong size, an unknown method', async () => {
+  const cases = {
+    'a CRC mismatch': zipOf([{ name: 'Home.xml', data: HOME_TEXT, crc: (nodeCrc32(Buffer.from(HOME_TEXT)) ^ 1) >>> 0 }]),
+    'zip64 sizes': zipOf([{ name: 'Home.xml', data: HOME_TEXT, size: 0xffffffff }]),
+    'a zip64 extra field': zipOf([{ name: 'Home.xml', data: HOME_TEXT, extra: Buffer.from([1, 0, 0, 0]) }]),
+    'a zip64 end locator': zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { zip64Locator: true }),
+    'an encrypted entry': zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', flags: 1 }]),
+    'a wrong declared size': zipOf([{ name: 'Home.xml', data: HOME_TEXT, size: HOME_TEXT.length - 1 }]),
+    'an unknown method': zipOf([{ name: 'Home.xml', data: HOME_TEXT, method: 12 }]),
+    'no end record': zipOf([{ name: 'Home.xml', data: HOME_TEXT }]).subarray(0, 60)
+  }
+  for (const [what, bytes] of Object.entries(cases)) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Damaged, `${what}: expected Damaged, got ${e?.name ?? 'no error'}`)
+  }
+  const good = zipOf([{ name: 'Home.xml', data: HOME_TEXT }])
+  const at = 30 + 'Home.xml'.length + 2
+  const flipped = Buffer.from(good); flipped[at] ^= 0xff
+  const e = await refusal(readSh3d(flipped))
+  assert(e instanceof Damaged, `a corrupted deflate stream: got ${e?.name ?? 'no error'}`)
+})
+
+test('read .sh3d: the CRC-32 agrees with node:zlib', () => {
+  for (const s of ['', 'a', HOME_TEXT, 'x'.repeat(100000)]) assertEqual(webCrc32(Buffer.from(s)), nodeCrc32(Buffer.from(s)), `crc of ${s.length} bytes`)
+})
+
+test('read .sh3d: the cap stops inflating: deflated over the cap, and a lying declared size', async () => {
+  const cap = 1_000_000
+  const big = 'x'.repeat(5_000_000)
+  for (const [what, entry] of [['deflated over the cap', { name: 'Home.xml', data: big }], ['a lying declared size', { name: 'Home.xml', data: big, size: 1000 }]]) {
+    await withCountingInflater(async seen => {
+      const e = await refusal(readSh3d(zipOf([entry]), { maxHomeBytes: cap }))
+      assert(e instanceof TooLarge, `${what}: expected TooLarge, got ${e?.name ?? 'no error'}`)
+      assert(seen.bytes <= cap + seen.chunk, `${what}: read ${seen.bytes} bytes, cap ${cap}, largest chunk ${seen.chunk}`)
+      // an honest declared size over the cap is refused before inflating; a
+      // lying one is caught while inflating, and must have been inflated
+      if (entry.size !== undefined) assert(seen.made === 1 && seen.bytes > cap, `${what}: precondition: inflating reached the cap (read ${seen.bytes})`)
+      else assertEqual(seen.made, 0, `${what}: inflated although the declared size is over the cap`)
+    })
+  }
+})
+
+test('read .sh3d: a stored entry over the cap is refused without inflating', async () => {
+  await withCountingInflater(async seen => {
+    const e = await refusal(readSh3d(zipOf([{ name: 'Home.xml', data: 'x'.repeat(2000), method: 0, size: 10 }]), { maxHomeBytes: 1000 }))
+    assert(e instanceof TooLarge, `expected TooLarge, got ${e?.name ?? 'no error'}`)
+    assertEqual(seen.made, 0, 'the inflater ran')
+  })
+  assert((await refusal(readSh3d(Buffer.from(HOME_TEXT), { maxHomeBytes: 10 }))) instanceof TooLarge, 'a bare Home.xml over the cap')
+})
+
+test('read .sh3d: the default cap is 20,000,000 bytes: exactly that is read, one more is refused', async () => {
+  assertEqual(MAX_HOME_BYTES, 20_000_000, 'default')
+  const head = "<?xml version='1.0'?><home>", tail = '</home>'
+  const at = n => head + ' '.repeat(n - head.length - tail.length) + tail
+  const ok = await readSh3d(zipOf([{ name: 'Home.xml', data: at(20_000_000) }]))
+  assertEqual(ok.xml.length, 20_000_000, 'at the cap')
+  await withCountingInflater(async seen => {
+    const e = await refusal(readSh3d(zipOf([{ name: 'Home.xml', data: at(20_000_001), size: 1000 }])))
+    assert(e instanceof TooLarge, `one over: expected TooLarge, got ${e?.name ?? 'no error'}`)
+    assert(seen.bytes <= 20_000_000 + seen.chunk, `read ${seen.bytes}`)
+  })
+})
+
+// ---- report entries ----
+
+const KINDS = new Set(['lost', 'changed', 'appOnly', 'info'])
+function entryProblems (entries) {
+  const problems = []
+  for (const e of entries) {
+    const at = JSON.stringify(e)
+    if (!KINDS.has(e.kind)) problems.push(`kind: ${at}`)
+    if (typeof e.text !== 'string' || !e.text) problems.push(`text: ${at}`)
+    if ((e.fileLevel === true) === (typeof e.elementId === 'string')) problems.push(`exactly one of elementId and fileLevel: ${at}`)
+    if ((e.kind === 'appOnly') !== (e.app === 'sweethome3d')) problems.push(`app: ${at}`)
+    for (const k of Object.keys(e)) if (!['kind', 'app', 'elementId', 'fileLevel', 'text', 'group', 'key'].includes(k)) problems.push(`field ${k}: ${at}`)
+  }
+  return problems
+}
+
+test('entries: every fixture, both ways, gives well-formed entries, complete: false and no warnings', () => {
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    assertEqual(entryProblems(r.entries), [], `${f} -> ofp`)
+    assertEqual([r.complete, r.warnings], [false, []], `${f} -> ofp: complete and warnings`)
+    const back = toSh3d(r.ofp)
+    assertEqual(entryProblems(back.entries), [], `${f} -> ofp -> sh3d`)
+    n += r.entries.length + back.entries.length
+  }
+  for (const f of readdirSync(join(FIXTURES, 'ofp'))) {
+    const r = toSh3d(JSON.parse(read(`ofp/${f}`)))
+    assertEqual(entryProblems(r.entries), [], `${f} -> sh3d`)
+    assertEqual([r.complete, r.warnings], [false, []], `${f} -> sh3d: complete and warnings`)
+    n += r.entries.length
+  }
+  assert(n > 50, `precondition: only ${n} entries in all`)
+})
+
+// Every note has its entries, and every entry but the appOnly ones comes
+// from a note: a note is one entry with its own text; a "not written: what:
+// a, b" (or "items what: a, b") note is one entry per element (a corner pair "a:end b:start" one per
+// wall, a count one for the file, "file" the file), grouped under what.
+export function notesMatchEntries (notes, entries) {
+  const left = entries.filter(e => e.kind !== 'appOnly')
+  const take = (pred, why) => {
+    const i = left.findIndex(pred)
+    if (i < 0) throw new Error(`no entry for ${why}`)
+    left.splice(i, 1)
+  }
+  for (const line of notes) {
+    if (left.some(e => e.text === line)) { take(e => e.text === line, `"${line}"`); continue }
+    const groups = new Set(left.map(e => e.group).filter(Boolean))
+    const head = g => [`not written: ${g}: `, `items ${g}: `].find(h => line.startsWith(h))
+    const what = [...groups].find(head)
+    if (!what) throw new Error(`no entry for "${line}"`)
+    for (const item of line.slice(head(what).length).split(', ')) {
+      if (item === 'file') take(e => e.group === what && e.fileLevel, `${line}: the file`)
+      else if (/^\d+$/.test(item)) take(e => e.group === what && e.fileLevel && e.text === `${what}: ${item}`, `${line}: the count`)
+      else if (/^\S+:(start|end) \S+:(start|end)$/.test(item)) for (const end of item.split(' ')) take(e => e.group === what && e.elementId === end.replace(/:(start|end)$/, ''), `${line}: ${end}`)
+      else take(e => e.group === what && e.elementId === item.replace(/ \(.*\)$/, ''), `${line}: ${item}`)
+    }
+  }
+  if (left.length) throw new Error(`entries with no note: ${left.map(e => JSON.stringify(e)).join(' | ')}`)
+}
+
+const COUNTED = { openfloorplan: '0.0.1', metadata: { description: 'd' }, displayUnits: 'mm', walls: [
+  { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }, { at: 'start', to: 'sep' }] },
+  { id: 'b', start: [4, 0], end: [4, 3], leftWidth: 0.1, rightWidth: 0.1 },
+  { id: 'c', start: [2, 3], end: [2, 0.1], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'a' }] },
+  { id: 'd', start: [8, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
+  { id: 'p', start: [0, 10], end: [4, 10], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'q', toEnd: 'start' }] },
+  { id: 'q', start: [4, 10], end: [8, 10.05], leftWidth: 0.1, rightWidth: 0.1 }
+] }
+
+test('entries: every note has its entries, both ways, and every entry a note', () => {
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    notesMatchEntries(r.notes, r.entries)
+    const back = toSh3d(r.ofp)
+    notesMatchEntries(back.notes, back.entries)
+    n += r.notes.length + back.notes.length
+  }
+  const docs = readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`)))
+  const trimmed = JSON.parse(read('ofp/02-open-plan-flat.json'))
+  trimmed.items.find(i => i.id === 'cab-1').height = 1.2
+  for (const doc of [...docs, trimmed, COUNTED]) {
+    const r = toSh3d(doc)
+    notesMatchEntries(r.notes, r.entries)
+    n += r.notes.length
+  }
+  assert(n > 60, `precondition: only ${n} notes`)
+})
+
+test('entries: the note check catches a note with no entry, a missing element and an entry with no note', () => {
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  const threw = fn => { try { fn() } catch { return true } return false }
+  assert(threw(() => notesMatchEntries([...r.notes, 'something new'], r.entries)), 'a note with no entry')
+  const views = r.entries.findIndex(e => e.group === 'views')
+  assert(threw(() => notesMatchEntries(r.notes, r.entries.filter((_, i) => i !== views))), 'a missing element of a list')
+  assert(threw(() => notesMatchEntries(r.notes, [...r.entries, { kind: 'lost', fileLevel: true, text: 'stray' }])), 'an entry with no note')
+})
+
+// Elements that cannot be placed, each with properties that would otherwise
+// be reported: an opening and an item on a missing wall, a shape of a kind
+// no one draws, a dimension and a label whose element is missing.
+const UNPLACEABLE = { openfloorplan: '0.0.1', walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1 }],
+  openings: [{ id: 'o', wall: 'gone', kind: 'door', position: 1, width: 0.9, tags: ['status:new'], style: { stroke: '#000' } }],
+  items: [{ id: 'i', type: 'sofa', position: [1, 1], host: { wall: 'gone', position: 1 }, tags: ['x'], width: 1, depth: 1 }],
+  shapes: [{ id: 's', kind: 'blob', tags: ['y'], confidence: 'low', extensions: { foo: { a: 1 } } }],
+  dimensions: [{ id: 'd', of: { element: 'gone', edge: 'left' }, offset: 0.2, tags: ['z'] }],
+  labels: [{ id: 'l', text: 'hi', size: 0.2, attachment: { element: 'gone' }, tags: ['q'] }] }
+
+test('entries: an element that is not written gets only its lost entry, both ways', () => {
+  const r = toSh3d(structuredClone(UNPLACEABLE))
+  for (const id of ['o', 'i', 's', 'd', 'l']) assertEqual(r.entries.filter(e => e.elementId === id).map(e => e.kind), ['lost'], `ofp -> sh3d: ${id}`)
+  notesMatchEntries(r.notes, r.entries)
+  assert(!r.notes.some(n => /^not written: (tags|style): /.test(n)), `a note lists properties of elements not written: ${r.notes.join(' | ')}`)
+  const xml = "<home><room id='r' name='Spike'><point x='0' y='0'/><point x='100' y='0'/><point x='200' y='0'/></room><polyline id='p' dashStyle='CUSTOMIZED' startArrowStyle='DELTA'><point x='0' y='0'/><point x='1' y='1'/></polyline></home>"
+  const back = convert(xml)
+  assertEqual(back.entries.filter(e => e.elementId === 'r').map(e => e.kind), ['lost'], 'sh3d -> ofp: a degenerate room')
+  notesMatchEntries(back.notes, back.entries)
+})
+
+test('entries: lost names only elements not written; an element written that loses a property is changed', () => {
+  const idsIn = xml => {
+    const ids = new Set()
+    const walk = node => { if (node.attrs?.id) ids.add(node.attrs.id); for (const c of node.children ?? []) walk(c) }
+    walk(homeOf(xml))
+    return ids
+  }
+  let lost = 0, changed = 0
+  for (const doc of [...readdirSync(join(FIXTURES, 'ofp')).map(f => JSON.parse(read(`ofp/${f}`))), COUNTED, structuredClone(UNPLACEABLE)]) {
+    const r = toSh3d(doc)
+    const written = idsIn(r.xml)
+    for (const e of r.entries.filter(e => e.elementId !== undefined)) {
+      if (e.kind === 'lost') { lost++; assert(!written.has(e.elementId), `${e.elementId} is written, but "${e.text}" is lost`) }
+      if (e.kind === 'changed') { changed++; assert(written.has(e.elementId), `${e.elementId} is not written, but "${e.text}" is changed`) }
+    }
+  }
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const r = convert(read(`sh3d/${f}`))
+    const written = new Set(Object.values(r.ofp).filter(Array.isArray).flat().map(e => e?.id))
+    for (const e of r.entries.filter(e => e.elementId !== undefined && e.kind !== 'appOnly')) {
+      assert(e.kind === 'lost' ? !written.has(e.elementId) : written.has(e.elementId), `${f}: ${e.kind} ${e.elementId}: "${e.text}"`)
+    }
+  }
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  assertEqual(r.entries.filter(e => ['sep-1', 'view-all'].includes(e.elementId)).map(e => e.kind), ['lost', 'lost'], 'a separator and a view are left out')
+  assert(r.entries.some(e => e.group === 'tags' && e.kind === 'changed'), 'tags on written elements')
+  assert(lost > 0 && changed > 0, `precondition: ${lost} lost, ${changed} changed`)
+})
+
+test('entries: lists are split into one entry per element; the file is fileLevel, never an id', () => {
+  const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
+  assertEqual(r.entries.filter(e => e.group === 'views').map(e => e.elementId), ['view-all', 'view-empty', 'view-no-appliances'], 'views')
+  assertEqual(r.entries.filter(e => e.group === 'room use (the name is kept)').map(e => e.elementId), ['room-kitchen', 'room-living'], 'room use')
+  assertEqual(r.entries.filter(e => e.group === 'tags').length, 9, 'tags')
+  assert(r.entries.every(e => !/, /.test(e.elementId ?? '')), 'an elementId holds a list')
+  assert(r.entries.some(e => e.fileLevel && e.text === 'displayUnits'), 'precondition: a file-level loss')
+  assert(r.entries.every(e => e.elementId !== 'file'), 'an entry names "file" as its element')
+})
+
+test('entries: count-only notes give one file-level entry each, with the number in the text', () => {
+  const doc = { openfloorplan: '0.0.1', walls: [
+    { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }, { at: 'start', to: 'sep' }] },
+    { id: 'b', start: [4, 0], end: [4, 3], leftWidth: 0.1, rightWidth: 0.1 },
+    { id: 'c', start: [2, 3], end: [2, 0.1], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'a' }] },
+    { id: 'd', start: [8, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] }
+  ] }
+  const { notes, entries } = toSh3d(doc)
+  const counted = [/^T-junction connections \(coordinates kept\): 1$/, /^connections to separators: 1$/, /^1 corner connections not written/]
+  for (const re of counted) {
+    const hits = entries.filter(e => re.test(e.text))
+    assertEqual(hits.map(e => [e.kind, e.fileLevel]), [['lost', true]], `${re}: ${notes.join(' | ')}`)
+  }
+  assert(entries.every(e => !/^\d+$/.test(e.elementId ?? '')), 'a count became an elementId')
+})
+
+test('entries: a suffixed id comes out bare, its suffix in the text', () => {
+  const doc = JSON.parse(read('ofp/02-open-plan-flat.json'))
+  doc.items.find(i => i.id === 'cab-1').height = 1.2
+  const { notes, entries } = toSh3d(doc)
+  assert(notes.some(n => /trimmed to it\): .*cab-1 \(under worktop-1\)/.test(n)), `precondition: the note names cab-1 with its suffix: ${notes.join(' | ')}`)
+  const e = entries.find(e => e.elementId === 'cab-1' && /underside/.test(e.text))
+  assertEqual(e && [e.kind, e.text], ['changed', 'item height above a worktop\'s underside (trimmed to it) (under worktop-1)'], 'entry')
+  assert(entries.every(e => !/[ (]/.test(e.elementId ?? '')), 'an elementId carries a suffix')
+})
+
+test('entries: a nearly parallel corner gives one entry for each of its walls', () => {
+  const doc = { openfloorplan: '0.0.1', walls: [
+    { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
+    { id: 'b', start: [4, 0], end: [8, 0.05], leftWidth: 0.1, rightWidth: 0.1 }
+  ] }
+  assertEqual(toSh3d(doc).entries.filter(e => /^corner ends left apart \(a:end b:start\)$/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
+})
+
+test('entries: the hosted count, the compass note and a renamed id are information', () => {
+  const { entries } = convert(read('sh3d/drawing.xml'))
+  assertEqual(entries.filter(e => /^openings: |^compass latitude/.test(e.text)).map(e => e.kind), ['info', 'info'], 'sh3d -> ofp')
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  doc.walls[0].id = '1 wall'
+  for (const w of doc.walls) for (const c of w.connections ?? []) if (c.to === JSON.parse(read('ofp/01-single-room.json')).walls[0].id) c.to = '1 wall'
+  const renamed = toSh3d(doc).entries.filter(e => /^id "1 wall" written as/.test(e.text))
+  assertEqual(renamed.map(e => [e.kind, e.elementId]), [['info', '1 wall']], 'renamed id')
+})
+
+test('entries: Sweet Home 3D data kept in OFP is appOnly, per element and per level', () => {
+  const { entries } = convert(read('sh3d/levels-stair.xml'))
+  const app = entries.filter(e => e.kind === 'appOnly')
+  assert(app.some(e => e.elementId === 'lvl0') && app.some(e => e.elementId === 'lvl1'), 'per level')
+  assert(app.some(e => e.elementId === 'win1') && app.some(e => e.elementId === 'stair1'), 'per element')
+  assertEqual(new Set(app.map(e => e.elementId)).size, app.length, 'one per element')
+})
+
+test('entries: a door with no host wall is changed, under its item\'s id', () => {
+  const xml = "<home><doorOrWindow id='dw1' name='Door' catalogId='eTeks#door' x='900' y='900' width='90' depth='10' height='210'/></home>"
+  const { ofp, entries } = convert(xml)
+  assertEqual(ofp.items.map(i => i.id), ['dw1'], 'precondition: written as an item')
+  assertEqual(entries.filter(e => /no host wall found/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'dw1']], 'entry')
+})
+
+test('commands: the command line writes OFP with serialiseOfp', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'serialise-'))
+  try {
+    const out = join(dir, 'a.ofp.json')
+    const r = spawnSync(process.execPath, [join(ROOT, 'bin/sh3d-to-ofp.mjs'), join(FIXTURES, 'sh3d/levels-stair.xml'), '-o', out], { encoding: 'utf8' })
+    assertEqual(r.status, 0, r.stderr)
+    assertEqual(readFileSync(out, 'utf8'), serialiseOfp(convert(read('sh3d/levels-stair.xml')).ofp), 'bytes')
+    assert(serialiseOfp({ a: [1] }) === '{\n "a": [\n  1\n ]\n}\n', 'one-space indent and a final newline')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+// ---- src/ runs in a browser, and gives the same output every time ----
+
+// What would stop a module running in a browser, or make its output differ
+// from run to run: a Node global (however it is reached), a non-relative or
+// computed import, an import leaving the folder, a clock, a timer,
+// randomness, or output that depends on the locale.
+const NOT_IN_A_BROWSER = [
+  [/\bprocess\b/, 'process'], [/\bBuffer\b/, 'Buffer'], [/\brequire\s*\(/, 'require'], [/\b__dirname\b|\b__filename\b/, '__dirname'],
+  [/\bimport\s*\(\s*(?!['"])/, 'a computed import'],
+  [/\bDate\b/, 'a clock (Date)'], [/\bperformance\b/, 'a clock (performance)'], [/\b(setTimeout|setInterval|setImmediate|queueMicrotask)\b/, 'a timer'],
+  [/Math\.random/, 'randomness'], [/getRandomValues|randomUUID/, 'randomness'], [/\bIntl\b|\btoLocale\w*|\blocaleCompare\b/, 'the locale']
+]
+export function browserProblems (files, root) {
+  const problems = []
+  for (const [path, text] of files) {
+    for (const [re, what] of NOT_IN_A_BROWSER) if (re.test(text)) problems.push(`${path}: ${what}`)
+    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gm)) {
+      const spec = m[1]
+      if (!spec.startsWith('./') && !spec.startsWith('../')) { problems.push(`${path}: imports ${spec}`); continue }
+      const target = join(dirname(path), spec)
+      if (!target.startsWith(root)) problems.push(`${path}: imports ${spec}, outside ${root}`)
+      else if (!existsSync(target)) problems.push(`${path}: imports ${spec}, which is not there`)
+    }
+  }
+  return problems
+}
+const srcFiles = (dir = join(ROOT, 'src')) => readdirSync(dir, { recursive: true }).filter(n => /\.m?js$/.test(n)).map(n => [join(dir, n), readFileSync(join(dir, n), 'utf8')])
+
+test('browser: nothing in src/ needs Node, imports a package, reads a clock or uses randomness', () => {
+  const files = srcFiles()
+  assert(files.length >= 9, `precondition: only ${files.length} files in src/`)
+  assertEqual(browserProblems(files, join(ROOT, 'src')), [], 'problems')
+})
+
+test('browser: the check reads subfolders of src/', () => {
+  const root = mkdtempSync(join(tmpdir(), 'src-'))
+  try {
+    mkdirSync(join(root, 'deeper'))
+    writeFileSync(join(root, 'a.mjs'), "import { t } from './deeper/p.mjs'\nexport const u = t\n")
+    writeFileSync(join(root, 'deeper', 'p.mjs'), 'export const t = Date.now()\n')
+    assertEqual(browserProblems(srcFiles(root), root).map(p => p.slice(root.length + 1)), [`deeper${sep}p.mjs: a clock (Date)`], 'found')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('browser: the check finds each thing it looks for', () => {
+  const planted = [
+    "import { inflateRawSync } from 'node:zlib'", "import x from 'ajv'", "const y = await import('fs')", "import '../bin/zip.mjs'", "import './nowhere.mjs'",
+    'process.env.X', 'Buffer.from(x)', "require('x')", '__dirname', 'new Date()', 'performance.now()', 'Math.random()', 'crypto.getRandomValues(a)',
+    'process?.env.X', "typeof process !== 'undefined'", "globalThis['process']", 'const m = await import(name)', 'setTimeout(f, 1)', 'queueMicrotask(f)',
+    'new Intl.NumberFormat()', 'n.toLocaleString()', 'a.localeCompare(b)'
+  ]
+  for (const line of planted) assertEqual(browserProblems([[join(ROOT, 'src', 'planted.mjs'), line]], join(ROOT, 'src')).length, 1, `not caught: ${line}`)
+})
+
+test('repeatable: each conversion gives the same bytes and entries twice, and from a fresh module', async () => {
+  const fresh = async (name, n) => import(new URL(`../src/${name}?fresh=${n}`, import.meta.url).href)
+  const [a, b] = [await fresh('sh3d-to-ofp.mjs', 1), await fresh('sh3d-to-ofp.mjs', 2)]
+  const [c, d] = [await fresh('ofp-to-sh3d.mjs', 1), await fresh('ofp-to-sh3d.mjs', 2)]
+  let n = 0
+  for (const f of readdirSync(join(FIXTURES, 'sh3d')).filter(n => n.endsWith('.xml'))) {
+    const runs = [convert, convert, a.convert, b.convert].map(fn => fn(read(`sh3d/${f}`)))
+    for (const r of runs.slice(1)) assertEqual([serialiseOfp(r.ofp), r.entries], [serialiseOfp(runs[0].ofp), runs[0].entries], `${f} -> ofp`)
+    n++
+  }
+  for (const f of readdirSync(join(FIXTURES, 'ofp'))) {
+    const doc = JSON.parse(read(`ofp/${f}`))
+    const runs = [toSh3d, toSh3d, c.convert, d.convert].map(fn => fn(structuredClone(doc)))
+    for (const r of runs.slice(1)) assertEqual([r.xml, r.entries], [runs[0].xml, runs[0].entries], `${f} -> sh3d`)
+    n++
+  }
+  assert(n >= 10, `precondition: only ${n} fixtures`)
+})
+
+// Watches what the reader writes to the inflater: the largest write, and
+// any write made while the stream had no room (back-pressure not awaited).
+// The inflater's own writable takes many chunks before it has no room (Node
+// allows 16,384), so a one-chunk writable stands in front of it, as an engine
+// that inflates each chunk whole would behave.
+async function withWatchedWriter (fn) {
+  const Real = globalThis.DecompressionStream
+  const seen = { writes: 0, largest: 0, withoutRoom: 0 }
+  globalThis.DecompressionStream = class {
+    constructor (format) {
+      const ds = new Real(format)
+      const inner = ds.writable.getWriter()
+      const front = new WritableStream({ write: c => inner.write(c), close: () => inner.close(), abort: why => inner.abort(why) }, new CountQueuingStrategy({ highWaterMark: 1 }))
+      this.readable = ds.readable
+      this.writable = {
+        getWriter () {
+          const w = front.getWriter()
+          return {
+            get ready () { return w.ready },
+            get closed () { return w.closed },
+            get desiredSize () { return w.desiredSize },
+            write (chunk) {
+              seen.writes++
+              seen.largest = Math.max(seen.largest, chunk.length)
+              if (w.desiredSize !== null && w.desiredSize <= 0) seen.withoutRoom++
+              return w.write(chunk)
+            },
+            close () { return w.close() },
+            abort (why) { return w.abort(why) },
+            releaseLock () { w.releaseLock() }
+          }
+        }
+      }
+    }
+  }
+  try { return await fn(seen) } finally { globalThis.DecompressionStream = Real }
+}
+
+// Bytes that deflate hardly at all, the same every run.
+function noise (n) {
+  const out = Buffer.alloc(n)
+  let x = 2463534242
+  for (let i = 0; i < n; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out[i] = x & 0xff }
+  return out
+}
+
+test('read .sh3d: the inflater is fed in slices, each written only when it has room', async () => {
+  const xml = Buffer.concat([Buffer.from("<?xml version='1.0'?><home><!-- "), Buffer.from(noise(300_000).toString('hex')), Buffer.from(' --></home>')])
+  const zip = zipOf([{ name: 'Home.xml', data: xml }])
+  await withWatchedWriter(async seen => {
+    const r = await readSh3d(zip)
+    assertEqual(r.xml.length, xml.length, 'precondition: read whole')
+    assert(seen.writes >= 3, `precondition: only ${seen.writes} writes`)
+    assert(seen.largest <= INFLATE_SLICE, `a write of ${seen.largest} bytes, over ${INFLATE_SLICE}`)
+    assertEqual(seen.withoutRoom, 0, 'writes made while the stream had no room')
+  })
+  // A bomb, refused at the cap, fed the same way. (Whether feeding stops early
+  // depends on the engine: Node takes the input as fast as it is written and
+  // inflates lazily, so here only the writes themselves are checked.)
+  const bomb = zipOf([{ name: 'Home.xml', data: Buffer.alloc(60_000_000), size: 1000 }])
+  await withWatchedWriter(async seen => {
+    const e = await refusal(readSh3d(bomb, { maxHomeBytes: 1_000_000 }))
+    assert(e instanceof TooLarge, `expected TooLarge, got ${e?.name}`)
+    const slices = Math.ceil(listZip(bomb)[0].packedSize / INFLATE_SLICE)
+    assert(slices >= 3, `precondition: the bomb is ${slices} slices`)
+    assert(seen.largest <= INFLATE_SLICE, `a write of ${seen.largest} bytes, over ${INFLATE_SLICE}`)
+    assertEqual(seen.withoutRoom, 0, 'writes made while the stream had no room')
+  })
+})
+
+test('read .sh3d: whether text is a home is linear, and allows one DOCTYPE', () => {
+  assert(isHomeXml("<!DOCTYPE home [<!ELEMENT home ANY>]><home/>"), 'one DOCTYPE with a subset')
+  assert(isHomeXml('<!DOCTYPE home>\n<home>[not a subset]</home>'), 'a [ after the DOCTYPE')
+  assert(!isHomeXml('<!DOCTYPE home><!DOCTYPE home><home/>'), 'two DOCTYPEs')
+  for (const [what, text] of [['DOCTYPEs', '<!DOCTYPE a>'.repeat(200_000)], ['comments', '<!-- c -->'.repeat(200_000)], ['instructions', '<?p x?>'.repeat(200_000)]]) {
+    const t0 = performance.now()
+    const r = isHomeXml(text + '<home/>')
+    const ms = performance.now() - t0
+    assert(ms < 1000, `${what}: ${Math.round(ms)} ms for ${text.length} characters`)
+    if (what !== 'DOCTYPEs') assert(r, `${what}: not a home`)
+  }
+})
+
+test('read .sh3d: a zip that is not Sweet Home 3D by its marks is NotSh3d even when encrypted or zip64; one that is, is Damaged', async () => {
+  const cases = [
+    ['an encrypted OFP package', zipOf([{ name: 'plan.ofp.json', data: '{}', flags: 1 }]), NotSh3d],
+    ['a strongly encrypted zip', zipOf([{ name: 'a.txt', data: 'x', flags: 0x41 }]), NotSh3d],
+    ['an AES zip', zipOf([{ name: 'a.txt', data: 'x', method: 99 }]), NotSh3d],
+    ['a zip64 zip', zipOf([{ name: 'a.txt', data: 'x' }], { zip64: true }), NotSh3d],
+    ['an encrypted Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT, flags: 1 }]), Damaged],
+    ['strong encryption beside Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', flags: 0x40 }]), Damaged],
+    ['AES beside Home.xml', zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'm', method: 99 }]), Damaged],
+    ['a zip64 Sweet Home 3D file', zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { zip64: true }), Damaged],
+    ['an old file in a zip64 zip', zipOf([{ name: 'Home', data: 'serialised' }], { zip64: true }), OldSh3d]
+  ]
+  for (const [what, bytes, Want] of cases) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Want, `${what}: expected ${Want.name}, got ${e?.name ?? 'no error'}`)
+  }
+  assertEqual(listZip(zipOf([{ name: 'plan.ofp.json', data: '{}' }], { zip64: true })).map(e => [Buffer.from(e.name).toString(), e.zip64]), [['plan.ofp.json', true]], 'a zip64 directory is listed')
+})
+
+test('read .sh3d: a directory that cannot be read is Damaged, never another error', async () => {
+  const good = [{ name: 'Home.xml', data: HOME_TEXT }]
+  const cases = {
+    'a local header past the end of the file': zipOf([{ ...good[0], localAt: 1_000_000 }]),
+    'a local header that is not one': zipOf([{ ...good[0], localAt: 5 }]),
+    'a name running past the directory': zipOf([{ ...good[0], nameLength: 60_000 }]),
+    'Home.xml cut short': zipOf([{ ...good[0], packedSize: 1_000_000 }]),
+    'a directory larger than the file': zipOf(good, { end: { cdSize: 1_000_000 } }),
+    'zip64 markers with no locator': zipOf(good, { end: { count: 0xffff } }),
+    'a second disk': zipOf(good, { end: { disk: 1 } }),
+    'a zip64 locator naming a record past the file': zipOf(good, { zip64RecordAt: 2n ** 40n }),
+    'a zip64 locator naming a record that overlaps it': zipOf(good, { zip64RecordAt: BigInt(zipOf(good).length - 22 - 40) })
+  }
+  for (const [what, bytes] of Object.entries(cases)) {
+    const e = await refusal(readSh3d(bytes))
+    assert(e instanceof Damaged, `${what}: expected Damaged, got ${e?.name ?? 'no error'}: ${e?.message}`)
+  }
+})
+
+test('read .sh3d: the end record is the one whose comment reaches the end, even when the comment holds a false one', async () => {
+  const fake = 'PK\x05\x06' + '\0'.repeat(18)
+  const r = await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT }], { comment: `x${fake}y` }))
+  assertEqual(r.xml, HOME_TEXT, 'read through the real end record')
+})
+
+test('read .sh3d: an embedded file with the longest name a zip allows is counted, on a small stack', async () => {
+  const r = await readSh3d(zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: 'm'.repeat(65_535), data: 'x' }]))
+  assertEqual(r.embedded, 1, 'embedded')
+  // a browser worker's stack is smaller than Node's: run the count on one that size
+  const code = `import { embeddedCount } from ${JSON.stringify(new URL('../src/read-sh3d.mjs', import.meta.url).href)}
+console.log(embeddedCount([{ name: new Uint8Array(65535).fill(109), dir: false }]))`
+  const run = spawnSync(process.execPath, ['--stack-size=200', '--input-type=module', '-e', code], { encoding: 'utf8' })
+  assertEqual([run.status, run.stdout.trim()], [0, '1'], `on a small stack: ${run.stderr.split('\n').find(l => /Error/.test(l)) ?? ''}`)
+})
+
+test('read .sh3d: duplicate names: the last Home.xml is read and each embedded name counted once, as the command line does', async () => {
+  const other = HOME_TEXT.replace("id='w'", "id='w2'")
+  const zip = zipOf([{ name: 'Home.xml', data: HOME_TEXT }, { name: '0', data: 'a' }, { name: '0', data: 'b' }, { name: '1', data: 'c' }, { name: 'Home.xml', data: other }])
+  const r = await readSh3d(zip)
+  assertEqual([r.xml, r.embedded], [other, 2], 'readSh3d')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    const cli = readHomeXml(join(dir, 'a.sh3d'))
+    assertEqual([cli.xml, cli.notes], [other, ['2 embedded files (models, textures, icons) not carried']], 'the command line')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('read .sh3d: a byte order mark is kept, as the command line keeps it; a large file that is not a home is NotSh3d', async () => {
+  const bom = '\uFEFF' + HOME_TEXT
+  const zip = zipOf([{ name: 'Home.xml', data: bom }])
+  assertEqual((await readSh3d(zip)).xml, bom, 'in a zip')
+  assertEqual((await readSh3d(Buffer.from(bom))).xml, bom, 'bare')
+  const { readHomeXml } = await import('../bin/sh3d-to-ofp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'read-sh3d-'))
+  try {
+    writeFileSync(join(dir, 'a.sh3d'), zip)
+    assertEqual(readHomeXml(join(dir, 'a.sh3d')).xml, bom, 'the command line')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+  assert((await refusal(readSh3d(Buffer.from('{"a":1}' + ' '.repeat(2000)), { maxHomeBytes: 100 }))) instanceof NotSh3d, 'JSON over the cap')
+  assert((await refusal(readSh3d(Buffer.from(HOME_TEXT + ' '.repeat(2000)), { maxHomeBytes: 100 }))) instanceof TooLarge, 'a home over the cap')
 })
 
 // ---- catalogue pieces ----
@@ -306,6 +979,22 @@ test('consistency: a writer that puts every leaf on the wrong side fails it', ()
   const r = consistency([], { OFP_SH3D_TEST_FLIP_SASH: '1' })
   assertEqual(r.status, 1, `exit status\n${r.stdout}${r.stderr}`)
   assert(/swingSide/.test(r.stdout), 'no swingSide difference reported')
+})
+
+test('ofp -> sh3d: flipSash is an option, and the environment does not set it', () => {
+  const doc = JSON.parse(read('ofp/01-single-room.json'))
+  const plain = toSh3d(doc).xml
+  const flipped = toSh3d(doc, { flipSash: true }).xml
+  assert(/<sash /.test(plain), 'precondition: example 01 writes a sash')
+  assert(plain !== flipped, 'flipSash changed nothing')
+  const saved = process.env.OFP_SH3D_TEST_FLIP_SASH
+  process.env.OFP_SH3D_TEST_FLIP_SASH = '1'
+  try {
+    assertEqual(toSh3d(doc).xml, plain, 'the writer read the environment')
+  } finally {
+    if (saved === undefined) delete process.env.OFP_SH3D_TEST_FLIP_SASH
+    else process.env.OFP_SH3D_TEST_FLIP_SASH = saved
+  }
 })
 
 test('consistency: a missing or empty input folder did not run', () => {

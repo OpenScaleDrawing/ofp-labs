@@ -1,20 +1,21 @@
 02-open-plan-flat.json
-item rug-1: no height, written 1.0 cm
-items written as the catalogue's plain box (no catalogue piece for their type): rug-1
-not written: wall reference line side (written centred): w1, w2, w3, w4
-not written: wall leftFinish.material: w4
-not written: separators (they bound rooms only): sep-1
-not written: item vendor and catalogId of other vendors: fridge-1
-not written: item host (resolved position written): radiator-1
-not written: worktop outline (written as its bounding box; comes back as an item): worktop-1
-not written: opening anchor "end" (position kept; reads back from the start): door-entry
-not written: opening operation "topHung" (no sash; reads back as fixed): window-kitchen
-not written: room use (the name is kept): room-kitchen, room-living
-not written: room floorFinish.material: room-kitchen, room-living
-not written: views: view-all, view-empty, view-no-appliances
-not written: tags: cab-1, sink-1, fridge-1, table-1, sofa-1, rug-1, ctable-1, radiator-1, worktop-1
-not written: metadata.description: file
-not written: displayUnits: file
+Item "rug-1" has no height, so it is written 1.0 cm high, a usual height for its type.
+The file's description is not kept.
+The units the file prefers to show measurements in are not kept: Sweet Home 3D uses its own unit setting.
+The wall is placed by its center line, so which face it was drawn along is not kept: w1, w2, w3, w4
+The material of the wall's left-hand face is not kept; only its color is written: w4
+Room separators are not written, as Sweet Home 3D has none; the rooms they divide are written with their outlines: sep-1
+The other software's catalogue piece is not kept; the item is written as the Sweet Home 3D catalogue's piece for its type: fridge-1
+The catalogue has no piece for this type of item, so it is shown as a plain box of its size: rug-1
+The rug has no color of its own, so it is shown in terracotta, to stand out from the floor: rug-1
+The item is written where it hangs, but no longer moves with its wall: radiator-1
+The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item: worktop-1
+The opening stays where it is, but its position is measured from the start of its wall, not the end: door-entry
+Sweet Home 3D's catalogue has no top-hung window, so it is shown with no opening leaf (read back into OFP, it is fixed): window-kitchen
+What the room is used for is not kept; its name is: room-kitchen, room-living
+The floor's material is not kept; only its color is written: room-kitchen, room-living
+Saved views are not kept: view-all, view-empty, view-no-appliances
+Tags are not kept: cab-1, sink-1, fridge-1, table-1, sofa-1, rug-1, ctable-1, radiator-1, worktop-1
 
 read back from 02-open-plan-flat.sh3d: valid OFP
 

@@ -1,17 +1,17 @@
 01-single-room.json
-not written: wall rightFinish.material: w-south, w-east, w-north, w-west
-not written: wall reference line side (written centred): w-south, w-east, w-north, w-west
-not written: opening inset: window-1
-not written: opening insetFace: window-1
-not written: opening revealFinish: window-1
-not written: room use (the name is kept): room-1
-not written: room floorFinish.material: room-1
-not written: views: view-existing, view-proposed
-not written: tags: w-south, w-east, w-north, w-west, window-1
-not written: metadata.description: file
-not written: metadata.revision: file
-not written: metadata.created: file
-not written: displayUnits: file
+The file's description is not kept.
+The revision is not kept.
+The date the file was created is not kept.
+The units the file prefers to show measurements in are not kept: Sweet Home 3D uses its own unit setting.
+The material of the wall's right-hand face is not kept; only its color is written: w-south, w-east, w-north, w-west
+The wall is placed by its center line, so which face it was drawn along is not kept: w-south, w-east, w-north, w-west
+Where the frame sits in the wall's thickness is not kept; it is centered in the wall: window-1
+Which face of the wall the opening is set back from is not kept: window-1
+The finish of the opening's reveals is not kept: window-1
+What the room is used for is not kept; its name is: room-1
+The floor's material is not kept; only its color is written: room-1
+Saved views are not kept: view-existing, view-proposed
+Tags are not kept: w-south, w-east, w-north, w-west, window-1
 
 read back from 01-single-room.sh3d: valid OFP
 

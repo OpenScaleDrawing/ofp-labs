@@ -170,6 +170,51 @@ export function stairFootprint (st) {
   return { straight: false, centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, rotation: 0, ring: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] }
 }
 
+// A staircase's segments as boxes on plan, bottom to top: each with its
+// type, centre, width (across the direction of travel), depth (along it),
+// rotation (the direction of travel), and the risers before it and in it.
+// A turn is the rectangle round its outline in the direction it is entered:
+// exact at 90 degrees, larger at other angles. A turn also has `turn`, the
+// side the stair turns to ('left' or 'right'), and its `angle`.
+export function stairParts (st) {
+  const r = th => [Math.cos(rad(th)), -Math.sin(rad(th))] // right of travel
+  let c = st.start, th = st.direction, w = st.width, before = 0
+  const parts = []
+  for (const seg of st.segments || []) {
+    const ws = seg.width ?? st.width
+    const risers = seg.type === 'flight' || seg.type === 'winder' ? seg.risers ?? 0 : 0
+    const turn = (seg.type === 'landing' && seg.turn && seg.turn !== 'none') || seg.type === 'winder'
+    if (!turn) {
+      const len = seg.length ?? 0
+      parts.push({ type: seg.type, centre: add(c, dirVec(th), len / 2), width: ws, depth: len, rotation: mod360(th), risersBefore: before, risers })
+      c = add(c, dirVec(th), len)
+      w = ws
+      before += risers
+      continue
+    }
+    const a = seg.angle ?? 90, left = seg.turn === 'left'
+    const rv = r(th), u = dirVec(th)
+    const inner = add(c, rv, left ? -w / 2 : w / 2)
+    const other = add(c, rv, left ? w / 2 : -w / 2)
+    const th2 = left ? th - a : th + a
+    const rv2 = r(th2), u2 = dirVec(th2)
+    const exitOther = add(inner, rv2, left ? ws : -ws)
+    const den = u[0] * u2[1] - u[1] * u2[0]
+    const t = Math.abs(den) < 1e-12 ? 0 : ((exitOther[0] - other[0]) * u2[1] - (exitOther[1] - other[1]) * u2[0]) / den
+    const ring = [inner, other, add(other, u, t), exitOther]
+    // the rectangle round the outline, in the frame of the way in
+    const along = ring.map(p => (p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1])
+    const across = ring.map(p => (p[0] - c[0]) * rv[0] + (p[1] - c[1]) * rv[1])
+    const a0 = Math.min(...along), a1 = Math.max(...along), b0 = Math.min(...across), b1 = Math.max(...across)
+    parts.push({ type: seg.type, turn: left ? 'left' : 'right', angle: a, centre: add(add(c, u, (a0 + a1) / 2), rv, (b0 + b1) / 2), width: b1 - b0, depth: a1 - a0, rotation: mod360(th), risersBefore: before, risers })
+    c = add(inner, rv2, left ? ws / 2 : -ws / 2)
+    th = th2
+    w = ws
+    before += risers
+  }
+  return parts
+}
+
 // The corners of an item-like box: centre, width (across), depth (front to
 // back), turned clockwise by rotation degrees.
 export function rectangle (centre, width, depth, rotation) {

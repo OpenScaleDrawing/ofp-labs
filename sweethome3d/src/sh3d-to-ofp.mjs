@@ -99,6 +99,68 @@ function interiorPoint (ring) {
   return c
 }
 
+const isRailing = el => el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(`${el.attrs.name || ''} ${readableId(el.attrs.catalogId)}`)
+
+// A group of railings end to end along one line: one railing piece over the
+// whole run, named and identified as the group. Otherwise undefined.
+function railingRun (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length < 2 || !parts.every(isRailing)) return undefined
+  const a0 = f(parts[0].attrs.angle, 0)
+  const same = (p, q) => Math.abs(p - q) < 0.01
+  if (!parts.every(p => same(f(p.attrs.angle, 0), a0) && same(f(p.attrs.depth), f(parts[0].attrs.depth)) && same(f(p.attrs.height), f(parts[0].attrs.height)) && same(f(p.attrs.elevation, 0), f(parts[0].attrs.elevation, 0)))) return undefined
+  const ux = Math.cos(a0), uy = Math.sin(a0)
+  const spans = parts.map(p => {
+    const t = f(p.attrs.x) * ux + f(p.attrs.y) * uy, half = f(p.attrs.width) / 2
+    return { p, from: t - half, to: t + half, off: -f(p.attrs.x) * uy + f(p.attrs.y) * ux }
+  }).sort((p, q) => p.from - q.from)
+  for (let i = 1; i < spans.length; i++) if (!same(spans[i].from, spans[i - 1].to) || !same(spans[i].off, spans[0].off)) return undefined
+  const from = spans[0].from, to = spans.at(-1).to, mid = (from + to) / 2, off = spans[0].off
+  const attrs = { ...parts[0].attrs, id: g.attrs.id, name: g.attrs.name, x: String(mid * ux - off * uy), y: String(mid * uy + off * ux), width: String(to - from) }
+  if (g.attrs.level !== undefined) attrs.level = g.attrs.level
+  return { name: 'pieceOfFurniture', attrs, children: [] }
+}
+
+// A group of staircases and plain boxes (flights and landings), one of them
+// cutting the floor above: one staircase piece over the box round them all
+// (turned with them if they all face one way), carrying that cut-out in its
+// own frame. Otherwise undefined.
+function stairGroup (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length < 2 || !parts.every(p => p.name === 'pieceOfFurniture' && /staircase|box/i.test(readableId(p.attrs.catalogId)))) return undefined
+  const cutters = parts.filter(p => p.attrs.staircaseCutOutShape)
+  if (cutters.length !== 1) return undefined
+  const angles = parts.map(p => f(p.attrs.angle, 0))
+  const th = angles.every(a => Math.abs(a - angles[0]) < 1e-6) ? angles[0] : 0
+  const c = Math.cos(th), s = Math.sin(th)
+  const local = ([x, y]) => [x * c + y * s, -x * s + y * c] // into the frame turned by th
+  const world = ([u, v]) => [u * c - v * s, u * s + v * c]
+  const cornersOf = p => {
+    const x = f(p.attrs.x), y = f(p.attrs.y), w = f(p.attrs.width), d = f(p.attrs.depth), a = f(p.attrs.angle, 0)
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * w / 2 * Math.cos(a) - j * d / 2 * Math.sin(a), y + i * w / 2 * Math.sin(a) + j * d / 2 * Math.cos(a)])
+  }
+  const pts = parts.flatMap(cornersOf).map(local)
+  const u0 = Math.min(...pts.map(p => p[0])), u1 = Math.max(...pts.map(p => p[0])), v0 = Math.min(...pts.map(p => p[1])), v1 = Math.max(...pts.map(p => p[1]))
+  const ring = parseStraightPath(cutters[0].attrs.staircaseCutOutShape)
+  if (!ring) return undefined
+  // the cutter's cut-out in world coordinates, then in the whole box's unit square
+  const k = cutters[0].attrs, kx = f(k.x), ky = f(k.y), kw = f(k.width), kd = f(k.depth), ka = f(k.angle, 0)
+  const cut = ring.map(([u, v]) => {
+    const lx = ((k.modelMirrored === 'true' ? 1 - u : u) - 0.5) * kw, ly = (v - 0.5) * kd
+    const [lu, lv] = local([kx + lx * Math.cos(ka) - ly * Math.sin(ka), ky + lx * Math.sin(ka) + ly * Math.cos(ka)])
+    return [(lu - u0) / (u1 - u0), (lv - v0) / (v1 - v0)]
+  })
+  const r7 = x => Math.round(x * 1e7) / 1e7
+  const bottom = Math.min(...parts.map(p => f(p.attrs.elevation, 0))), top = Math.max(...parts.map(p => f(p.attrs.elevation, 0) + f(p.attrs.height)))
+  const [x, y] = world([(u0 + u1) / 2, (v0 + v1) / 2])
+  const attrs = {
+    id: g.attrs.id, name: g.attrs.name, level: g.attrs.level ?? parts[0].attrs.level, x: String(x), y: String(y), angle: th ? String(th) : undefined,
+    width: String(u1 - u0), depth: String(v1 - v0), elevation: String(bottom), height: String(top - bottom), color: k.color,
+    staircaseCutOutShape: 'M' + cut.map(([u, v]) => `${r7(u)},${r7(v)}`).join(' L') + ' z'
+  }
+  return { name: 'pieceOfFurniture', attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v !== undefined)), children: [] }
+}
+
 export function convert (xmlText) {
   const home = parseXml(xmlText).children.find(c => c.name === 'home')
   if (!home) throw new Error('no <home> root element')
@@ -215,10 +277,14 @@ export function convert (xmlText) {
   if (oneSided) note('lost', null, `${oneSided} one-sided wallAtStart/wallAtEnd references (Sweet Home 3D draws no join for them): no connection written`)
 
   // ---- furniture, doors and windows (groups flattened, group name as a tag) ----
+  // except a group that is one railing or one staircase in several pieces,
+  // as the OFP writer makes them: that is read as the one piece it stands for
   const pieces = []
   ;(function walk (els, group, groupLevel) {
     for (const el of els) {
-      if (el.name === 'furnitureGroup') walk(el.children, [...(group || []), el.attrs.name], el.attrs.level ?? groupLevel)
+      const whole = el.name === 'furnitureGroup' ? (railingRun(el) ?? stairGroup(el)) : undefined
+      if (whole) pieces.push({ el: whole, group, level: whole.attrs.level ?? el.attrs.level ?? groupLevel })
+      else if (el.name === 'furnitureGroup') walk(el.children, [...(group || []), el.attrs.name], el.attrs.level ?? groupLevel)
       else if (['pieceOfFurniture', 'doorOrWindow', 'light', 'shelfUnit'].includes(el.name)) pieces.push({ el, group, level: el.attrs.level ?? groupLevel })
     }
   })(home.children)
@@ -251,7 +317,8 @@ export function convert (xmlText) {
       }
       const sashes = kids(el, 'sash')
       const name = `${readableId(a.catalogId)} ${a.name || ''}`
-      const isWindow = /window|hatch/i.test(name) && !/french/i.test(name)
+      // a French window, or a window piece named as a door, is a door
+      const isWindow = /window|hatch/i.test(name) && !/french|door/i.test(name)
       const isDoorway = /frame/i.test(a.name || '') && !sashes.length && !/window/i.test(name)
       if (!best) {
         unhosted++
@@ -304,6 +371,7 @@ export function convert (xmlText) {
           else if (/double-hung|hung/i.test(name)) op.operation = 'verticalSliding'
           else if (!isWindow) note('changed', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
         }
+        if (op.kind === 'door' && /french|slider/i.test(readableId(a.catalogId))) op.glazed = true
         if (color(a.color)) op.finish = { color: color(a.color) }
         if (group) op.tags = group
         op.extensions = ext({ catalogId: a.catalogId, name: a.name, angle: f(a.angle), depth: d, wallThickness: a.wallThickness, wallDistance: a.wallDistance, cutOutShape: cut, sashes: sashes.length || undefined, boundToWall: a.boundToWall, modelMirrored: a.modelMirrored })
@@ -313,7 +381,7 @@ export function convert (xmlText) {
       }
     }
     // A railing piece is an open wall (a balustrade) along its length.
-    if (el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(`${a.name || ''} ${readableId(a.catalogId)}`)) {
+    if (isRailing(el)) {
       const ux = Math.cos(angle) * w / 2, uy = Math.sin(angle) * w / 2
       const wall = {
         id: uid(a.id || `railing-${ofp.walls.length}`), name: a.name, level: lvl(level), start: P(x - ux, y - uy), end: P(x + ux, y + uy),
@@ -348,8 +416,9 @@ export function convert (xmlText) {
       const ring = parseStraightPath(a.staircaseCutOutShape)
       if (above && ring) {
         const c = Math.cos(angle), sn = Math.sin(angle)
+        // the cut-out turns with a mirrored model
         const corner = ([u, v]) => {
-          const lx = (u - 0.5) * w, ly = (v - 0.5) * d
+          const lx = ((a.modelMirrored === 'true' ? 1 - u : u) - 0.5) * w, ly = (v - 0.5) * d
           return P(x + lx * c - ly * sn, y + lx * sn + ly * c)
         }
         ofp.floorOpenings.push({ id: uid(`${item.id}-hole`), level: levelMap[above.attrs.id], polygon: { outer: ring.map(corner) } })

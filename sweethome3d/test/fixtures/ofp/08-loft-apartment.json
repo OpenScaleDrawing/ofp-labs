@@ -1,0 +1,99 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {"name":"Double-height loft apartment","description":"A loft apartment in a converted industrial building. The living and dining area is double height, with windows running almost the full 5.2 metres. The kitchen, entrance and WC are under a mezzanine, which holds the bedroom and bathroom and is reached by a straight staircase. About 95 square metres (1,020 square feet) inside over the two levels. An invented design, not a survey or copy of a real one. Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.","created":"2026-12-21T00:00:00Z","generator":{"tool":"Claude Code","model":"claude-opus-5-5"},"northAngle":158},
+  "displayUnits": "m",
+  "levels": [
+    {"id":"main","name":"Main level","elevation":0,"height":2.5},
+    {"id":"mezzanine","name":"Mezzanine","elevation":2.7,"height":2.5,"offset":[8.5,0]}
+  ],
+  "labels": [
+    {"id":"label-void","text":"VOID","size":0.2,"level":"mezzanine","position":[3.25,7.3]}
+  ],
+  "scaleBars": [
+    {"id":"scale-1","position":[2.5,-1],"length":5,"divisions":5}
+  ],
+  "compasses": [
+    {"id":"north","position":[14.4,-1.1],"size":1.1}
+  ],
+  "walls": [
+    {"id":"w-left","name":"Left wall, double height","level":"main","start":[0,0],"end":[0,10],"leftWidth":0.3,"rightWidth":0,"material":{"material":"brick","color":"#a4553a"},"height":5.2,"connections":[{"at":"end","to":"w-windows","toEnd":"start"}]},
+    {"id":"w-windows","name":"Window wall, double height","level":"main","start":[0,10],"end":[6.5,10],"leftWidth":0.3,"rightWidth":0,"material":{"material":"brick","color":"#a4553a"},"height":5.2,"connections":[{"at":"end","to":"w-right","toEnd":"start"}]},
+    {"id":"w-right","name":"Right wall, double height","level":"main","start":[6.5,10],"end":[6.5,0],"leftWidth":0.3,"rightWidth":0,"material":{"material":"brick","color":"#a4553a"},"height":5.2,"connections":[{"at":"end","to":"w-corridor","toEnd":"start"}]},
+    {"id":"w-corridor","name":"Wall to shared corridor, double height","level":"main","start":[6.5,0],"end":[0,0],"leftWidth":0.3,"rightWidth":0,"material":{"material":"brick","color":"#a4553a"},"height":5.2,"connections":[{"at":"end","to":"w-left","toEnd":"start"}]},
+    {"id":"w-wc-left","name":"WC left wall","level":"main","start":[2.05,0],"end":[2.05,1.65],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"w-corridor"},{"at":"end","to":"w-wc-rear","toEnd":"start"}]},
+    {"id":"w-wc-rear","name":"WC rear wall","level":"main","start":[2.05,1.65],"end":[3.55,1.65],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"end","to":"w-wc-right","toEnd":"start"}]},
+    {"id":"w-wc-right","name":"WC right wall","level":"main","start":[3.55,1.65],"end":[3.55,0],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"end","to":"w-corridor"}]},
+    {"id":"m-bath-left","name":"Bathroom left wall","level":"mezzanine","start":[2.85,0],"end":[2.85,1.85],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"w-corridor"},{"at":"end","to":"m-bath-rear","toEnd":"start"}]},
+    {"id":"m-bath-rear","name":"Bathroom rear wall","level":"mezzanine","start":[2.85,1.85],"end":[6.5,1.85],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"end","to":"w-right"}]},
+    {"id":"m-balustrade","name":"Mezzanine balustrade","level":"mezzanine","start":[0.9,4.575],"end":[6.5,4.575],"leftWidth":0.025,"rightWidth":0.025,"height":1.1,"construction":"open","material":{"material":"metal","color":"#2f3336"},"connections":[{"at":"end","to":"w-right"}]}
+  ],
+  "separators": [
+    {"id":"sep-kitchen","level":"main","start":[0,4.6],"end":[6.5,4.6],"connections":[{"at":"start","to":"w-left"},{"at":"end","to":"w-right"}]},
+    {"id":"sep-stair-top","level":"mezzanine","start":[0,4.575],"end":[0.9,4.575],"connections":[{"at":"start","to":"w-left"},{"at":"end","to":"m-balustrade","toEnd":"start"}]}
+  ],
+  "openings": [
+    {"id":"front-door","name":"Apartment door","wall":"w-corridor","kind":"door","position":5.3,"width":0.95,"height":2.1,"swingSide":"right"},
+    {"id":"tall-window-1","name":"Double-height window","wall":"w-windows","kind":"window","position":1.15,"width":1.7,"sillHeight":0.3,"height":4.5,"leaves":2,"finish":{"material":"metal","color":"#2f3336"}},
+    {"id":"tall-window-2","name":"Double-height window","wall":"w-windows","kind":"window","position":3.25,"width":1.7,"sillHeight":0.3,"height":4.5,"leaves":2,"finish":{"material":"metal","color":"#2f3336"}},
+    {"id":"tall-window-3","name":"Double-height window","wall":"w-windows","kind":"window","position":5.35,"width":1.7,"sillHeight":0.3,"height":4.5,"leaves":2,"finish":{"material":"metal","color":"#2f3336"}},
+    {"id":"wc-door","name":"WC door","wall":"w-wc-rear","kind":"door","position":0.75,"width":0.7,"hingeEnd":"end","swingSide":"right"},
+    {"id":"bathroom-door","name":"Bathroom door","wall":"m-bath-left","kind":"door","position":1.3,"width":0.75,"hingeEnd":"end","swingSide":"right"}
+  ],
+  "rooms": [
+    {"id":"living","name":"Living and dining","level":"main","use":"living","point":[1.95,6.7],"floorFinish":{"material":"wood"}},
+    {"id":"kitchen","name":"Kitchen","level":"main","use":"kitchen","point":[2.1,3.2],"floorFinish":{"material":"wood"}},
+    {"id":"wc","name":"WC","level":"main","use":"toilet","point":[2.68,0.8],"floorFinish":{"material":"tile"}},
+    {"id":"bedroom","name":"Bedroom","level":"mezzanine","use":"bedroom","point":[1.9,3.4],"floorFinish":{"material":"wood"}},
+    {"id":"bathroom","name":"Bathroom","level":"mezzanine","use":"bathroom","point":[4.78,1.05],"floorFinish":{"material":"tile"}}
+  ],
+  "stairs": [
+    {"id":"stairs","from":"main","to":"mezzanine","start":[0.45,7.75],"direction":180,"width":0.9,"segments":[{"type":"flight","risers":15,"length":3.15}],"finish":{"material":"metal","color":"#2f3336"},"treadFinish":{"material":"wood"}}
+  ],
+  "floorOpenings": [
+    {"id":"void","name":"Double-height living area","level":"mezzanine","stair":"stairs","polygon":{"outer":[[0,4.6],[6.5,4.6],[6.5,10],[0,10]]}}
+  ],
+  "worktops": [
+    {"id":"worktop-units","level":"main","polygon":{"outer":[[5.45,0],[6.5,0],[6.5,4.26],[5.88,4.26],[5.88,0.62],[5.45,0.62]]},"finish":{"material":"stone","color":"#f2f2f0"}},
+    {"id":"worktop-washing-machine","level":"main","polygon":{"outer":[[3.6,0],[4.24,0],[4.24,0.62],[3.6,0.62]]},"finish":{"material":"stone","color":"#f2f2f0"}},
+    {"id":"worktop-island","level":"main","polygon":{"outer":[[3.9,2.55],[4.98,2.55],[4.98,4.1],[3.9,4.1]]},"finish":{"material":"stone","color":"#f2f2f0"}}
+  ],
+  "items": [
+    {"id":"coats","type":"wardrobe","level":"main","position":[0.3,1.95],"width":1.4,"depth":0.6,"height":2.2,"rotation":270},
+    {"id":"wc-toilet","type":"toilet","level":"main","position":[3.05,0.29],"width":0.38,"depth":0.55,"height":0.8,"rotation":180},
+    {"id":"wc-basin","type":"basin","level":"main","position":[2.24,0.55],"width":0.42,"depth":0.28,"height":0.15,"rotation":270,"elevation":0.7},
+    {"id":"washing-machine","type":"washingMachine","level":"main","position":[3.92,0.31],"width":0.6,"depth":0.6,"height":0.85,"rotation":180},
+    {"id":"fridge","type":"fridgeFreezer","level":"main","position":[4.55,0.335],"width":0.6,"depth":0.65,"height":1.8,"rotation":180},
+    {"id":"oven-unit","type":"kitchenCabinet","level":"main","position":[5.15,0.3],"width":0.6,"depth":0.6,"height":2.2,"rotation":180},
+    {"id":"oven","type":"oven","level":"main","position":[5.15,0.3],"width":0.6,"depth":0.6,"height":0.6,"rotation":180,"elevation":0.8},
+    {"id":"units-front","type":"kitchenCabinet","level":"main","position":[5.675,0.3],"width":0.45,"depth":0.6,"height":0.87,"rotation":180},
+    {"id":"units-right","type":"kitchenCabinet","level":"main","position":[6.2,2.43],"width":3.66,"depth":0.6,"height":0.87,"rotation":90},
+    {"id":"sink","type":"kitchenSink","level":"main","position":[6.2,1.85],"width":0.8,"depth":0.5,"height":0.2,"rotation":90,"elevation":0.7},
+    {"id":"dishwasher","type":"dishwasher","level":"main","position":[6.2,2.65],"width":0.6,"depth":0.6,"height":0.85,"rotation":90},
+    {"id":"hob","type":"stovetop","level":"main","position":[6.2,3.55],"width":0.6,"depth":0.52,"height":0.02,"rotation":90,"elevation":0.9},
+    {"id":"hood","type":"extractorHood","level":"main","position":[6.25,3.55],"width":0.6,"depth":0.5,"height":0.6,"rotation":90,"elevation":1.7},
+    {"id":"island","type":"kitchenIsland","level":"main","position":[4.55,3.325],"width":1.5,"depth":0.8,"height":0.87,"rotation":90},
+    {"id":"stool-1","type":"barStool","level":"main","position":[3.75,2.95],"width":0.38,"depth":0.38,"height":0.75,"rotation":270},
+    {"id":"stool-2","type":"barStool","level":"main","position":[3.75,3.7],"width":0.38,"depth":0.38,"height":0.75,"rotation":270},
+    {"id":"dining-table","type":"diningTable","level":"main","position":[4.6,5.8],"width":1.6,"depth":0.85,"height":0.75},
+    {"id":"dining-chair-1","type":"diningChair","level":"main","position":[4.2,6.4],"width":0.45,"depth":0.5,"height":0.85},
+    {"id":"dining-chair-2","type":"diningChair","level":"main","position":[5,6.4],"width":0.45,"depth":0.5,"height":0.85},
+    {"id":"dining-chair-3","type":"diningChair","level":"main","position":[4.2,5.2],"width":0.45,"depth":0.5,"height":0.85,"rotation":180},
+    {"id":"dining-chair-4","type":"diningChair","level":"main","position":[5,5.2],"width":0.45,"depth":0.5,"height":0.85,"rotation":180},
+    {"id":"sofa","type":"sofa","level":"main","position":[3.1,8.2],"width":2.2,"depth":0.95,"height":0.8,"rotation":270},
+    {"id":"rug","type":"rug","level":"main","position":[4.75,8.2],"width":2.2,"depth":1.7,"height":0.01,"rotation":90},
+    {"id":"coffee-table","type":"coffeeTable","level":"main","position":[4.75,8.2],"width":1.1,"depth":0.55,"height":0.4,"rotation":90},
+    {"id":"tv-unit","type":"tvUnit","level":"main","position":[6.3,8.2],"width":1.8,"depth":0.4,"height":0.45,"rotation":90},
+    {"id":"tv","type":"tv","width":1.45,"depth":0.08,"height":0.83,"elevation":1,"host":{"wall":"w-right","position":1.8,"face":"right"},"derived":{"position":[6.46,8.2],"rotation":90}},
+    {"id":"plant-1","type":"plant","level":"main","position":[0.45,9.5],"width":0.6,"depth":0.6,"height":2.2},
+    {"id":"plant-2","type":"plant","level":"main","position":[6.1,9.6],"width":0.45,"depth":0.45,"height":1.2},
+    {"id":"bed","type":"kingBed","level":"mezzanine","position":[4.7,2.92],"width":1.5,"depth":2,"height":1,"rotation":180},
+    {"id":"bedside-1","type":"bedsideTable","level":"mezzanine","position":[3.73,2.12],"width":0.4,"depth":0.4,"height":0.5,"rotation":180},
+    {"id":"bedside-2","type":"bedsideTable","level":"mezzanine","position":[5.67,2.12],"width":0.4,"depth":0.4,"height":0.5,"rotation":180},
+    {"id":"wardrobe","type":"wardrobe","level":"mezzanine","position":[1.4,0.3],"width":2.8,"depth":0.6,"height":2.2,"rotation":180},
+    {"id":"bath","type":"bath","level":"mezzanine","position":[5.65,0.375],"width":1.7,"depth":0.75,"height":0.55,"rotation":180},
+    {"id":"shower","type":"shower","level":"mezzanine","position":[6.05,1.275],"width":1.05,"depth":0.9,"height":2.1,"rotation":90},
+    {"id":"bathroom-cupboard","type":"cupboard","level":"mezzanine","position":[3.375,0.25],"width":0.95,"depth":0.5,"height":2,"rotation":180},
+    {"id":"bathroom-toilet","type":"toilet","level":"mezzanine","position":[4.3,0.29],"width":0.38,"depth":0.55,"height":0.8,"rotation":180},
+    {"id":"bathroom-basin","type":"basin","level":"mezzanine","position":[4.45,1.57],"width":0.8,"depth":0.45,"height":0.15,"elevation":0.7}
+  ]
+}

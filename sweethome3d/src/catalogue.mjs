@@ -19,7 +19,8 @@ export const PIECES = Object.fromEntries([
   piece('hood'), piece('kitchenCabinet'), piece('kitchenUpperCabinet'), piece('electricRadiator'), piece('flatTV'),
   piece('tvUnit'), piece('piano'), piece('plant'), piece('frame', 'frame/frame.obj'), piece('lamp'),
   piece('texturableBox', 'texturableBox/texturableBox.obj', 'box.png'),
-  piece('door'), piece('doorFrame'), piece('garageDoor'), piece('window85x123'), piece('doubleWindow126x123'),
+  piece('door'), piece('doorFrame'), piece('garageDoor'), piece('frenchWindow85x200'), piece('doubleFrenchWindow126x200'),
+  piece('window85x123'), piece('doubleWindow126x123'),
   piece('fixedWindow85x123'), piece('sliderWindow126x200'), piece('doubleHungWindow80x122'), piece('staircase'), piece('railing')
 ].map(p => [p.catalogId, p]))
 
@@ -42,14 +43,26 @@ export const BOX = PIECES['eTeks#texturableBox']
 
 export const forType = type => (TYPE_PIECE[type] ? PIECES[`eTeks#${TYPE_PIECE[type]}`] : undefined)
 
-// A door or window by OFP kind, operation and leaves.
-export function forOpening (kind, operation, leaves = 1) {
+// A door or window by OFP kind, operation, leaves and glazing. The default
+// catalogue has no solid double door and no glazed single door other than its
+// French windows, so a door of two or more swinging leaves is the double
+// French window, glazed or not; a glazed swinging door is the French window;
+// a glazed sliding door is the slider window, which is door height.
+export function forOpening (kind, operation, leaves = 1, glazed = false) {
   const id = kind === 'doorway' ? 'doorFrame'
     : kind === 'window'
       ? { sliding: 'sliderWindow126x200', verticalSliding: 'doubleHungWindow80x122', fixed: 'fixedWindow85x123' }[operation] ?? (leaves >= 2 ? 'doubleWindow126x123' : 'window85x123')
-      : operation === 'verticalSliding' ? 'garageDoor' : 'door'
+      : operation === 'verticalSliding' ? 'garageDoor'
+        : operation === 'sliding' ? (glazed ? 'sliderWindow126x200' : 'door')
+          : leaves >= 2 ? 'doubleFrenchWindow126x200' : glazed ? 'frenchWindow85x200' : 'door'
   return PIECES[`eTeks#${id}`]
 }
 
 export const STAIRCASE = PIECES['eTeks#staircase']
+// staircase.obj's top tread is 0.723 of the model's height; the rest is the
+// handrail above it. (The catalogue's own size, 362.4 cm high, climbs 262 cm:
+// a 250 cm level and a 12 cm floor.)
+export const STAIRCASE_CLIMB = 0.723
+// staircase.obj's handrail is on its right as one climbs (model +x).
 export const RAILING = PIECES['eTeks#railing']
+export const RAILING_LENGTH = 0.944 // the catalogue railing's own width, m

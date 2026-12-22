@@ -359,6 +359,7 @@ class Writer {
     let kind = 'arch.door'
 
     const lost = Object.keys(OPENING_PROPERTIES).filter((k) => o[k] !== undefined)
+    let glazedDoor = false
     if (o.kind === 'window') {
       kind = 'arch.window'
       const { type, nearest } = windowTypeOf(o.operation)
@@ -394,12 +395,25 @@ class Writer {
         props.leaves = Math.min(4, Math.max(2, Math.round(o.leaves ?? 2)))
         props.opened = roundTo(Math.min(1, Math.max(0, o.openFraction ?? 1)) * 100, 0.001)
       }
-      if (o.glazed && type !== 'Sliding') this.entry('changed', o.id, `a glazed ${o.kind === 'gate' ? 'gate' : 'door'}: OpenCalque glazes only its sliding doors, and draws a ${type === 'Double' ? 'double' : 'single'} swing door with solid leaves`)
+      if (o.glazed && (type === 'Single' || type === 'Double')) {
+        // OpenCalque glazes only its sliding doors: a glazed swing door is
+        // written as a casement window from the floor, a pane for each leaf,
+        // shut. `meta` (free-form data for tools, in OpenCalque's schema)
+        // says it was a glazed door, so it can be read back as one.
+        kind = 'arch.window'
+        const panes = Math.max(1, Math.round(o.leaves ?? 1))
+        for (const key of Object.keys(props)) if (key !== 'width') delete props[key]
+        Object.assign(props, { type: 'Casement', panes, angle: 0, height: mm(o.height ?? 2), sillHeight: mm(o.sillHeight ?? 0), sill: 0 })
+        if (panes % 2 === 1) props.hinge = hinged
+        glazedDoor = true
+        this.entry('changed', o.id, `a glazed ${o.kind === 'gate' ? 'gate' : 'door'}: written as a full-height window, because OpenCalque glazes only sliding doors; it has ${panes === 1 ? 'one glazed pane' : `${panes} glazed panes`}, drawn shut, and converted back to OFP it is a glazed door again`)
+      } else if (o.glazed && type !== 'Sliding') this.entry('changed', o.id, `a glazed ${o.kind === 'gate' ? 'gate' : 'door'}: OpenCalque glazes only its sliding doors, and draws this one with solid leaves`)
     }
     if (lost.length) this.entry('changed', o.id, `${listWords(lost.map((k) => OPENING_PROPERTIES[k]))} ${lost.length === 1 ? 'is' : 'are'} not converted: OpenCalque's doors and windows have no setting for ${lost.length === 1 ? 'it' : 'them'}`)
     // What only OpenCalque knew (glazing, a double door's split…), kept on the way out.
     const kept = o.extensions?.opencalque?.kind === kind ? o.extensions.opencalque.props ?? {} : {}
     const node = { ...this.base(o, 'openings', wall.parent, 'parametric'), kind, props: { ...validProps(kind, kept, OPENING_DERIVED), ...props } }
+    if (glazedDoor) node.meta = { ofp: { glazedDoor: o.kind === 'gate' ? 'gate' : 'door' } }
     if (!o.tags?.some((t) => t.startsWith?.('layer:'))) node.layer = wall.layer
     const at = sub(centre, place({ x: width / 2, y: 0 }, { x: 0, y: 0, rotation }))
     Object.assign(node, roundPoint(at), rotation ? { rotation } : {})

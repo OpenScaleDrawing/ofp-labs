@@ -155,7 +155,10 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 - per-face finishes;
 - door and window operations OpenCalque has no type for, drawn as the nearest
   (top-hung and sash windows as fixed windows, shut);
-- glazing on swing doors: OpenCalque glazes only its sliding doors;
+- glazed swing doors: OpenCalque glazes only its sliding doors, so one is
+  written as a casement window from the floor, a pane for each leaf, shut,
+  marked in its `meta` so that it reads back as a glazed door (without the
+  mark, it reads back as a window);
 - stairs with winders or more than one turn, drawn as straight flights, each
   raised to the height the flights before it reach, on OpenCalque's sloping
   "Slab" structure, with each landing a slab at its height (winders left out;

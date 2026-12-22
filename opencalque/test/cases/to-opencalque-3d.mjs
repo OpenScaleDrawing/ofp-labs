@@ -5,6 +5,7 @@
 
 import { checkOpenCalque } from '../../src/checks.mjs'
 import { assemble, rectanglesOf, toOpenCalque } from '../../src/to-opencalque.mjs'
+import { toOfp } from '../../src/to-ofp.mjs'
 import { equal, example, exampleNames, near, ok, spec } from '../lib.mjs'
 
 const plan = (parts) => ({ openfloorplan: '0.0.1', ...parts })
@@ -204,6 +205,36 @@ export default [
       // A level whose own walls close its rooms has OpenCalque's own floor.
       const closed = written(plan({ levels: ofp.levels, walls: [...box('main'), ...box('mezz')], rooms: ofp.rooms }))
       equal(closed.lists.nodes.filter((n) => n.type === 'slab').length, 0, 'no slab for a level with walls of its own')
+    },
+  },
+  {
+    // OpenCalque's swing doors have solid leaves; only its sliding doors and
+    // its windows have glass (ext-architecture openingSolids.ts, doorSolids
+    // and windowSolids). `meta` is free-form data for tools (document schema).
+    name: 'a glazed swing door is written as a full-height casement window, a pane for each leaf, and read back as a glazed door',
+    async run() {
+      const ofp = plan({
+        walls: [{ id: 'w', start: [0, 0], end: [6, 0], leftWidth: 0.3, rightWidth: 0 }],
+        openings: [
+          { id: 'garden', wall: 'w', kind: 'door', position: 2, width: 1.5, height: 2.1, leaves: 2, glazed: true },
+          { id: 'half', wall: 'w', kind: 'door', position: 4.5, width: 0.8, glazed: true, hingeEnd: 'end' },
+          { id: 'solid', wall: 'w', kind: 'door', position: 5.5, width: 0.8 },
+        ],
+      })
+      const { lists, doc, node } = written(ofp)
+      equal([node('garden').kind, node('garden').props], ['arch.window', { width: 1500, type: 'Casement', panes: 2, angle: 0, height: 2100, sillHeight: 0, sill: 0 }], 'the double door')
+      equal([node('half').kind, node('half').props.panes, node('half').props.hinge], ['arch.window', 1, 'Left'], 'a single door, hinged as it was')
+      equal(node('solid').kind, 'arch.door', 'an unglazed door stays a door')
+      ok(lists.losses.some((l) => l.startsWith('garden: a glazed door: written as a full-height window, because OpenCalque glazes only sliding doors')), lists.losses.join('\n'))
+      await passes(doc, 'glazed doors')
+      const back = toOfp(doc).ofp.openings
+      const of = (id) => back.find((o) => o.id === id)
+      equal([of('garden').kind, of('garden').operation, of('garden').leaves, of('garden').glazed, of('garden').swingSide ?? 'left', of('garden').sillHeight], ['door', 'swing', 2, true, 'left', undefined], 'back: a glazed double door')
+      equal([of('half').kind, of('half').leaves, of('half').hingeEnd, of('half').glazed], ['door', 1, 'end', true], 'back: a glazed single door, hinged where it was')
+      near(of('garden').height, 2.1, 1e-9, 'back: its height')
+      const unmarked = structuredClone(doc)
+      delete unmarked.nodes.garden.meta
+      equal(toOfp(unmarked).ofp.openings.find((o) => o.id === 'garden').kind, 'window', 'without the mark it is a window')
     },
   },
   {

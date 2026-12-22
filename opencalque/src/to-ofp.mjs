@@ -526,6 +526,19 @@ class Converter {
       }
       el.height = m(props.height)
       if (props.sillHeight !== 0) el.sillHeight = m(props.sillHeight)
+    } else if (node.kind === 'arch.window' && ['door', 'gate'].includes(node.meta?.ofp?.glazedDoor)) {
+      // A glazed swing door, written as a window from the floor because
+      // OpenCalque glazes only its sliding doors (to-opencalque.mjs): a door
+      // again, a leaf for each pane.
+      el.kind = node.meta.ofp.glazedDoor
+      el.operation = 'swing'
+      el.leaves = Math.max(1, Math.round(props.panes))
+      el.glazed = true
+      if (el.leaves === 1) el.hingeEnd = jamb(props.hinge === 'Left')
+      el.swingSide = side
+      el.height = m(props.height)
+      if (props.sillHeight !== 0) el.sillHeight = m(props.sillHeight)
+      this.entry('changed', node.id, 'a window from the floor marked as a glazed door (as this converter writes one): written back as a glazed swing door, a leaf for each pane')
     } else if (node.kind === 'arch.window') {
       el.kind = 'window'
       el.operation = WINDOW_OPERATIONS[props.type]

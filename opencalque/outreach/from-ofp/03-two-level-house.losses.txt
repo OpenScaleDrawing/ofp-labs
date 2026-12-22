@@ -4,7 +4,7 @@ f-balustrade: an open wall (a railing or balustrade): OpenCalque has no open wal
 f-balustrade-end: an open wall (a railing or balustrade): OpenCalque has no open wall, so it is drawn as a solid wall
 g-hall: the room's use (hall) is not converted: OpenCalque rooms have a name only
 f-landing: the room's use (landing) is not converted: OpenCalque rooms have a name only
-g-front-door: a glazed door: OpenCalque glazes only its sliding doors, and draws a single swing door with solid leaves
+g-front-door: a glazed door: written as a full-height window, because OpenCalque glazes only sliding doors; it has one glazed pane, drawn shut, and converted back to OFP it is a glazed door again
 g-front-door: its finish is not converted: OpenCalque's doors and windows have no setting for it
 g-arch: its shape (an arch or other than a rectangle) and the rise of its arch are not converted: OpenCalque's doors and windows have no setting for them
 f-window: a vertical sliding (sash) window: OpenCalque has no such window, so it is drawn as a fixed window, shut

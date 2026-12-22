@@ -134,13 +134,21 @@
       "parent": "ground",
       "order": "a5",
       "layer": "layer_1",
-      "kind": "arch.door",
+      "kind": "arch.window",
       "props": {
         "width": 1000,
-        "type": "Single",
+        "type": "Casement",
+        "panes": 1,
+        "angle": 0,
         "height": 2100,
-        "hinge": "Left",
-        "angle": 90
+        "sillHeight": 0,
+        "sill": 0,
+        "hinge": "Left"
+      },
+      "meta": {
+        "ofp": {
+          "glazedDoor": "door"
+        }
       },
       "x": 3000,
       "y": 150,

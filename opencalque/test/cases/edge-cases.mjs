@@ -36,11 +36,12 @@ export default [
   {
     name: 'windows OpenCalque has no type for are written shut, as fixed windows, and reported',
     async run() {
+      const words = { topHung: 'a top-hung window', bottomHung: 'a bottom-hung window', pivot: 'a pivot window', verticalSliding: 'a vertical sliding (sash) window' }
       for (const operation of ['topHung', 'bottomHung', 'pivot', 'verticalSliding']) {
         const { lists, doc } = written(room([{ id: 'win', wall: 'w', kind: 'window', position: 2, width: 1, operation }]))
         const props = doc.nodes.win.props
         equal([props.type, props.angle], ['Fixed', undefined], `${operation}: type and angle`)
-        ok(lists.losses.some((l) => l.startsWith(`win: window operation "${operation}"`) && /fixed/.test(l)), `${operation}: reported\n${lists.losses.join('\n')}`)
+        ok(lists.losses.some((l) => l.startsWith(`win: ${words[operation]}:`) && /fixed/.test(l)), `${operation}: reported\n${lists.losses.join('\n')}`)
         equal(checkOpenCalque(doc, await spec()).errors, [], `${operation}: output passes`)
       }
     },

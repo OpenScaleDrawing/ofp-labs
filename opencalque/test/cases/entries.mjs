@@ -144,10 +144,10 @@ export default [
         images: [{ id: 'i1', source: 'a.png', position: [0, 0], width: 1, height: 1 }],
       }
       const r = toOpenCalque(ofp)
-      equal(r.entries.filter((e) => e.key === 'other-extensions').map((e) => [e.kind, e.elementId, e.text]), [['changed', 'w', 'extension data of simpledraw, other: not converted']], 'keyed entry')
-      equal(r.entries.filter((e) => /^views /.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'v1'], ['lost', 'v2']], 'views')
-      equal(r.entries.filter((e) => /image\(s\)/.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'i1']], 'images')
-      ok(r.losses.includes('views (One, v2): OpenCalque has no views of this kind'), `the losses line is unchanged\n${r.losses.join('\n')}`)
+      equal(r.entries.filter((e) => e.key === 'other-extensions').map((e) => [e.kind, e.elementId, e.text]), [['changed', 'w', 'the data other software keeps on it (simpledraw, other) is not converted']], 'keyed entry')
+      equal(r.entries.filter((e) => /^the plan's saved views /.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'v1'], ['lost', 'v2']], 'views')
+      equal(r.entries.filter((e) => /^an image placed on the plan/.test(e.text)).map((e) => [e.kind, e.elementId]), [['lost', 'i1']], 'images')
+      ok(r.losses.includes("the plan's saved views (One, v2) are not converted: OpenCalque has no views of this kind"), `the losses line is unchanged\n${r.losses.join('\n')}`)
     },
   },
   {

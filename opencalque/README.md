@@ -154,10 +154,35 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   middle, the faces stay);
 - per-face finishes;
 - door and window operations OpenCalque has no type for, drawn as the nearest
-  (top-hung and sash windows as casements);
-- stairs with winders or more than one turn, drawn as straight flights;
-- item types with no kind, drawn as a rectangle and their name;
+  (top-hung and sash windows as fixed windows, shut);
+- glazing on swing doors: OpenCalque glazes only its sliding doors;
+- stairs with winders or more than one turn, drawn as straight flights, each
+  raised to the height the flights before it reach, on OpenCalque's sloping
+  "Slab" structure, with each landing a slab at its height (winders left out;
+  no landings on a level with a floor of its own, which a slab would cut);
+- dining chairs standing where OpenCalque's table draws its own: OpenCalque's
+  table cannot be drawn without chairs, so it draws them and the plan's are
+  left out (chairs elsewhere round a table are kept, and both are drawn);
+- an oven inside a tall kitchen cabinet: drawn as a section of OpenCalque's
+  tall unit, not as an object of its own;
+- worktops and floor openings that are not rectangles: drawn as rectangles
+  side by side where they are made of them, otherwise as an outline only;
+- item types with no kind (a rug, a coffee table, a plant), drawn as a
+  rectangle and their name, on the plan only; types drawn as a near kind (a TV
+  unit as a sideboard, a cupboard as a wardrobe, a shower as a shower tray, a
+  kitchen island as a base unit) come back as that kind's type;
 - metadata other than name, author, client and project.
+
+A level above the lowest whose own walls close none of its rooms, such as a
+mezzanine inside the walls of the level below, would have no floor in
+OpenCalque, which floors a level only under its walls and the spaces they
+close. The converter draws it a floor: slabs inside the walls of lower levels
+that rise past it, less its floor openings, and says so.
+
+Heights follow what OpenCalque's objects measure: a hob or a sink set in a
+worktop is a base unit with nothing under its worktop, as high as that
+worktop's top; a basin is OpenCalque's washbasin, whose counter is always
+0.85 m high, raised only when the plan's basin is higher.
 
 A window in an OFP file with no `openFraction` is open, by OFP's default, so it
 comes into OpenCalque swung open; OpenCalque's own windows, and those in its

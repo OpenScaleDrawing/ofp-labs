@@ -1,22 +1,22 @@
-metadata description: OpenCalque keeps only a name, author, client and project
-views (Everything, Empty flat, No appliances): OpenCalque has no views of this kind
-w1: finishes on the faces of a wall: OpenCalque gives a wall one material
-w2: finishes on the faces of a wall: OpenCalque gives a wall one material
-w3: finishes on the faces of a wall: OpenCalque gives a wall one material
-w4: finishes on the faces of a wall: OpenCalque gives a wall one material
-room-kitchen: room use "kitchen": OpenCalque rooms have a name only
-room-living: room use "living": OpenCalque rooms have a name only
-window-kitchen: window operation "topHung": OpenCalque has no such window, drawn as a fixed one (shut)
-worktop-1: tags "Furniture": OpenCalque has no tags
-worktop-1: worktop finish: not converted
-cab-1: tags "Furniture": OpenCalque has no tags
-sink-1: tags "Furniture": OpenCalque has no tags
-sink-1: a kitchenSink: written as arch.baseunit with {"top":"Sink"}, which comes back as a kitchenCabinet
-fridge-1: tags "Furniture": OpenCalque has no tags
-table-1: tags "Furniture": OpenCalque has no tags
-sofa-1: tags "Furniture": OpenCalque has no tags
-rug-1: tags "Furniture": OpenCalque has no tags
-rug-1: a rug: OpenCalque has no kind for it, drawn as a rectangle and its name
-ctable-1: tags "Furniture": OpenCalque has no tags
-ctable-1: a coffeeTable: OpenCalque has no kind for it, drawn as a rectangle and its name
-radiator-1: tags "status:new": OpenCalque has no tags, so the renovation status is lost
+the file's "description" entry in its metadata is not converted: OpenCalque keeps only a drawing's name, author, client and project
+the plan's saved views (Everything, Empty flat, No appliances) are not converted: OpenCalque has no views of this kind
+w1: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w2: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w3: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w4: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+room-kitchen: the room's use (kitchen) is not converted: OpenCalque rooms have a name only
+room-living: the room's use (living) is not converted: OpenCalque rooms have a name only
+window-kitchen: a top-hung window: OpenCalque has no such window, so it is drawn as a fixed window, shut
+worktop-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+worktop-1: the worktop's finish is not converted
+cab-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+sink-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+sink-1: a kitchen sink: drawn as OpenCalque's base unit with a sink set in its worktop; converted back to OFP, it becomes a kitchen cabinet
+fridge-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+table-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+sofa-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+rug-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+rug-1: a rug: OpenCalque has no object of this kind, so it is drawn as a plain rectangle with its name, on the plan only (nothing in 3D)
+ctable-1: its tags ("Furniture") are not converted: OpenCalque has no tags
+ctable-1: a coffee table: OpenCalque has no object of this kind, so it is drawn as a plain rectangle with its name, on the plan only (nothing in 3D)
+radiator-1: its tags ("status:new") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost

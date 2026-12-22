@@ -1,0 +1,240 @@
+// OFP → OpenCalque: what OpenCalque raises in 3D from what the converter
+// writes (heights, stairs, floors, the objects it draws for an item), and how
+// the losses read. The plans here are small; each case says which OpenCalque
+// reading it rests on.
+
+import { checkOpenCalque } from '../../src/checks.mjs'
+import { assemble, rectanglesOf, toOpenCalque } from '../../src/to-opencalque.mjs'
+import { equal, example, exampleNames, near, ok, spec } from '../lib.mjs'
+
+const plan = (parts) => ({ openfloorplan: '0.0.1', ...parts })
+const written = (ofp) => {
+  const lists = toOpenCalque(ofp)
+  return { lists, doc: assemble(lists, 'doc_test'), node: (id) => lists.nodes.find((n) => n.id === id) }
+}
+const passes = async (doc, what) => equal(checkOpenCalque(doc, await spec()).errors, [], `${what}: output passes`)
+// A 6 m by 4 m room, its walls clockwise along their inner faces (spec
+// section 14.1), on the level given.
+const box = (level, height) => [
+  [[0, 0], [0, 4]], [[0, 4], [6, 4]], [[6, 4], [6, 0]], [[6, 0], [0, 0]],
+].map(([start, end], k) => ({ id: `${level ?? 'w'}-${k}`, ...(level ? { level } : {}), start, end, leftWidth: 0.3, rightWidth: 0, ...(height ? { height } : {}) }))
+const area = (rings) => rings.reduce((sum, r) => sum + Math.abs((r[2][0] - r[0][0]) * (r[2][1] - r[0][1])), 0)
+
+export default [
+  {
+    // OpenCalque's table draws max(1, floor(seats / 2)) chairs on each long
+    // side whatever its seats (warehouse furniture.json, furn.table).
+    name: "a table with the plan's chairs where OpenCalque's table draws its own: the table draws them, and they are left out",
+    async run() {
+      const chair = (id, x, y, rotation) => ({ id, type: 'diningChair', position: [x, y], width: 0.45, depth: 0.5, ...(rotation ? { rotation } : {}) })
+      const ofp = plan({
+        items: [
+          { id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.4, depth: 0.8 },
+          chair('c1', 3.35, 6.3), chair('c2', 4.05, 6.3), chair('c3', 3.35, 5.1, 180), chair('c4', 4.05, 5.1, 180),
+          chair('far', 0, 0),
+        ],
+      })
+      const { lists, doc, node } = written(ofp)
+      equal(node('t').props.seats, 4, 'the table draws four chairs')
+      equal(['c1', 'c2', 'c3', 'c4', 'far'].map((id) => !!node(id)), [false, false, false, false, true], 'which chairs are written')
+      for (const id of ['c1', 'c2', 'c3', 'c4']) equal(lists.entries.filter((e) => e.elementId === id).map((e) => e.kind), ['lost'], `${id}: entry`)
+      ok(lists.losses.some((l) => /^c1: a dining chair at the table "t": OpenCalque's table always draws its own chairs/.test(l)), lists.losses.join('\n'))
+      await passes(doc, 'table')
+
+      // Three chairs on one side and none on the other: OpenCalque's table
+      // would still draw one each side, so both are kept, and that is said.
+      const odd = written(plan({ items: [{ id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.4, depth: 0.8 }, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
+      ok(['c1', 'c2', 'c3'].every((id) => odd.node(id)), 'chairs that do not fit are written')
+      ok(odd.lists.losses.some((l) => /^t: OpenCalque's table always draws its own chairs \(here 4\), and the plan's chairs round it \(c1, c2, c3\)/.test(l)), odd.lists.losses.join('\n'))
+    },
+  },
+  {
+    // A base unit's worktop is its top, `height` from the floor; a hob's glass
+    // sits on it (ext-architecture kitchen.ts, baseUnit, solids).
+    name: 'a hob and a sink set in a worktop: units with nothing under their worktops, their tops where the plan puts them, on the floor',
+    async run() {
+      const ofp = plan({
+        items: [
+          { id: 'units', type: 'kitchenCabinet', position: [1, 0.3], width: 2, depth: 0.6, height: 0.87 },
+          { id: 'hob', type: 'stovetop', position: [0.5, 0.3], width: 0.6, depth: 0.52, height: 0.02, elevation: 0.9 },
+          { id: 'sink', type: 'kitchenSink', position: [1.5, 0.3], width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7 },
+          { id: 'cooker', type: 'stovetop', position: [3, 0.3], width: 0.6, depth: 0.6, height: 0.9 },
+        ],
+      })
+      const { doc, node } = written(ofp)
+      equal([node('hob').props, node('hob').z], [{ top: 'Hob', fronts: 'None', width: 600, depth: 520, height: 900, hobWidth: 600 }, undefined], 'hob')
+      equal([node('sink').props, node('sink').z], [{ top: 'Sink', fronts: 'None', width: 800, depth: 500, height: 900, sinkWidth: 800 }, undefined], 'sink')
+      equal([node('cooker').props, node('cooker').z], [{ top: 'Hob', width: 600, depth: 600, height: 900 }, undefined], 'a hob on the floor is a whole unit')
+      await passes(doc, 'kitchen')
+    },
+  },
+  {
+    // OpenCalque's washbasin has its counter's top 850 mm over the floor
+    // whatever its size, and z raises the whole of it (ext-architecture
+    // bathroom.ts, washbasinSolids; core massing.ts, raiseObject).
+    name: "a basin: OpenCalque's washbasin, raised only as far as the plan's top is above its own",
+    async run() {
+      const basin = (id, elevation, height) => ({ id, type: 'basin', position: [1, 1], width: 0.5, depth: 0.4, elevation, height })
+      const { lists, doc, node } = written(plan({ items: [basin('b1', 0.7, 0.15), basin('b2', 1, 0.15), basin('b3', 0.5, 0.2)] }))
+      equal(['b1', 'b2', 'b3'].map((id) => node(id).z), [undefined, 300, undefined], 'z')
+      ok(lists.losses.some((l) => l.startsWith("b3: a basin whose top is 0.7 m above the floor: drawn at OpenCalque's washbasin height, its top at 0.85 m")), lists.losses.join('\n'))
+      ok(!lists.losses.some((l) => /^b[12]:/.test(l)), 'b1 and b2 are not reported')
+      await passes(doc, 'basins')
+    },
+  },
+  {
+    name: 'a tall kitchen cabinet is a tall unit, with an oven inside it built in at its height',
+    async run() {
+      const ofp = plan({
+        items: [
+          { id: 'tower', type: 'kitchenCabinet', position: [7.2, 0.3], width: 0.6, depth: 0.6, height: 2.2, rotation: 180 },
+          { id: 'oven', type: 'oven', position: [7.2, 0.3], width: 0.6, depth: 0.6, height: 0.6, elevation: 0.8, rotation: 180 },
+          { id: 'plain', type: 'kitchenCabinet', position: [9, 0.3], width: 0.6, depth: 0.6, height: 2.1 },
+        ],
+      })
+      const { lists, doc, node } = written(ofp)
+      equal(node('tower').kind, 'arch.tallunit', 'kind')
+      equal(node('tower').props, { width: 600, depth: 600, height: 2200, contents: 'Oven', sections: [{ type: 'Door', height: 700 }, { type: 'Oven', height: 600 }, { type: 'Door', height: 0 }] }, 'its sections: from its 100 mm plinth up, the oven at 0.8 m')
+      equal(node('oven'), undefined, 'the oven is not an object of its own')
+      equal(lists.entries.filter((e) => e.elementId === 'oven').map((e) => e.kind), ['lost'], 'oven entry')
+      equal([node('plain').kind, node('plain').props.contents, node('plain').props.sections], ['arch.tallunit', 'Doors', undefined], 'a tall cabinet with nothing in it')
+      await passes(doc, 'tall units')
+    },
+  },
+  {
+    // Checked against OpenCalque's kinds: kitchen.ts (arch.washer, arch.dryer,
+    // arch.hood, arch.wallcabinet), bedroom.ts (arch.chest, arch.sideboard),
+    // furniture.ts (arch.chair.high), bathroom.ts (arch.showertray) and the
+    // warehouse's furniture.json (furn.tv, furn.shelf).
+    name: 'item types with an OpenCalque object of their own, or a near one, are drawn as it',
+    async run() {
+      const kinds = {
+        washingMachine: 'arch.washer', tumbleDryer: 'arch.dryer', extractorHood: 'arch.hood', wallCabinet: 'arch.wallcabinet',
+        chestOfDrawers: 'arch.chest', sideboard: 'arch.sideboard', tvUnit: 'arch.sideboard', barStool: 'arch.chair.high', tv: 'furn.tv',
+        shower: 'arch.showertray', bookcase: 'furn.shelf', cupboard: 'arch.wardrobe', kitchenIsland: 'arch.baseunit', gardenTable: 'furn.table',
+      }
+      const items = Object.keys(kinds).map((type, k) => ({ id: `i${k}`, type, position: [k * 2, 0], width: 0.6, depth: 0.5, height: 0.75, ...(type === 'extractorHood' || type === 'tv' ? { elevation: 1.5 } : {}) }))
+      const { lists, doc, node } = written(plan({ items }))
+      equal(items.map((i) => node(i.id).kind), Object.values(kinds), 'kinds')
+      equal([node('i2').z, node('i8').z], [1500, 1500], 'the hood and the television at the height of their undersides')
+      equal([node('i7').props.height, node('i7').props.back], ['Bar', false], 'a bar stool: a high chair with no back, at bar height')
+      ok(!lists.losses.some((l) => /drawn as a plain rectangle/.test(l)), lists.losses.join('\n'))
+      await passes(doc, 'kinds')
+    },
+  },
+  {
+    // A flight's z raises it whole (core massing.ts, raiseObject); a slab's
+    // top is `height` over its level's floor (document schema, "slab").
+    name: 'a staircase in flights: each raised to where the flights before it reach, its landings slabs at their heights',
+    async run() {
+      const stair = { id: 's', start: [8.15, 3.3], direction: 90, width: 1, rise: 2.9, segments: [
+        { type: 'flight', risers: 3, length: 0.45 }, { type: 'landing', turn: 'right' }, { type: 'flight', risers: 9, length: 1.8 },
+        { type: 'landing', turn: 'right' }, { type: 'flight', risers: 4, length: 0.675 }] }
+      const { lists, doc } = written(plan({ stairs: [stair] }))
+      const flights = lists.nodes.filter((n) => n.kind === 'arch.stair')
+      const riser = 2900 / 16
+      equal(flights.map((n) => n.z ?? 0), [0, 543.8, 2175], 'each flight starts where the ones before it reach')
+      equal(flights.map((n) => n.props.height), [543.8, 1631.3, 725], 'and rises as far as its risers')
+      ok(flights.every((n) => n.props.structure === 'Slab'), 'on sloping slabs')
+      const landings = lists.nodes.filter((n) => n.type === 'slab')
+      equal(landings.map((n) => n.height), [543.8, 2175], 'landings at the height of the risers before them')
+      near(landings[1].height, 12 * riser, 0.1, 'the second landing')
+      equal(landings[0].points, [{ x: 8600, y: -3800 }, { x: 8600, y: -2800 }, { x: 9600, y: -2800 }, { x: 9600, y: -3800 }], 'the first landing: a square as wide as the stair, beyond the first flight')
+      await passes(doc, 'stair')
+
+      // On a level with a floor of its own, a slab would cut it: no landings.
+      const upper = written(plan({
+        levels: [{ id: 'g', elevation: 0, height: 2.5 }, { id: 'u', elevation: 2.8, height: 2.5 }],
+        stairs: [{ ...stair, from: 'u' }],
+      }))
+      equal(upper.lists.nodes.filter((n) => n.type === 'slab').length, 0, 'no landing slabs on a level with a slab')
+      ok(upper.lists.losses.some((l) => /^s: .*its landings are left out, as a slab drawn on a level with a floor of its own would cut a hole in that floor/.test(l)), upper.lists.losses.join('\n'))
+    },
+  },
+  {
+    name: 'an outline made of rectangles is cut into the fewest it can be; any other is not',
+    run() {
+      const l = rectanglesOf([[0, 6.64], [0.6, 6.64], [0.6, 8], [2.6, 8], [2.6, 8.6], [0, 8.6]])
+      equal(l.length, 2, 'an L: two rectangles')
+      near(area(l), 0.6 * 1.36 + 2.6 * 0.6, 1e-9, 'covering it')
+      const ring = rectanglesOf([[0, 0], [6.5, 0], [6.5, 10], [0, 10]], [[[0, 4.6], [6.5, 4.6], [6.5, 10], [0, 10]]])
+      equal(ring, [[[0, 0], [6.5, 0], [6.5, 4.6], [0, 4.6]]], 'a rectangle less a hole along one end')
+      const turn = ([x, y]) => [(x - y) / Math.SQRT2, (x + y) / Math.SQRT2]
+      const turned = rectanglesOf([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]].map(turn))
+      equal(turned?.length, 2, 'an L turned 45°')
+      near(area(turned.map((r) => r.map(([x, y]) => [(x + y) / Math.SQRT2, (y - x) / Math.SQRT2]))), 3, 1e-4, 'covering it')
+      equal(rectanglesOf([[0, 0], [2, 0], [1, 1]]), null, 'a triangle')
+      equal(rectanglesOf([[0, 0], [2, 0], [2, 2], [0, 2]], [[[0.5, 0.5], [1, 0.6], [0.5, 1]]]), null, 'a hole of another shape')
+    },
+  },
+  {
+    name: 'an L-shaped worktop and an L-shaped floor opening are drawn as rectangles side by side',
+    async run() {
+      const { lists, doc } = written(plan({
+        levels: [{ id: 'g', elevation: 0, height: 2.6 }, { id: 'f', elevation: 2.9, height: 2.5 }],
+        worktops: [{ id: 'top', level: 'g', polygon: { outer: [[0, 6.64], [0.6, 6.64], [0.6, 8], [2.6, 8], [2.6, 8.6], [0, 8.6]] } }],
+        floorOpenings: [{ id: 'well', level: 'f', polygon: { outer: [[7.925, 0], [9.6, 0], [9.6, 2.8], [8.6, 2.8], [8.6, 1], [7.925, 1]] } }],
+      }))
+      equal(lists.nodes.filter((n) => n.kind === 'arch.worktop').map((n) => [n.id, n.props.width * n.props.depth]), [['top', 1360 * 600], ['top-2', 600 * 2600]], 'worktops')
+      equal(lists.nodes.filter((n) => n.kind === 'arch.slabopening').map((n) => [n.id, n.props.width * n.props.length]), [['well', 1675 * 1000], ['well-2', 1000 * 1800]], 'floor openings')
+      ok(lists.losses.some((l) => l.startsWith("top: a worktop that is not a rectangle: OpenCalque's worktops are rectangles, so it is drawn as 2 of them side by side")), lists.losses.join('\n'))
+      await passes(doc, 'outlines')
+    },
+  },
+  {
+    // OpenCalque makes a level's floor under its walls and the spaces they
+    // close, and nowhere else (document schema, "level"; core rooms.ts,
+    // levelFloor).
+    name: "a mezzanine whose rooms no walls of its own close gets a floor inside the walls below that rise past it, less its floor opening",
+    async run() {
+      const ofp = plan({
+        levels: [{ id: 'main', elevation: 0, height: 2.5 }, { id: 'mezz', name: 'Mezzanine', elevation: 2.7, height: 2.5 }],
+        walls: [...box('main', 5.2), { id: 'part', level: 'mezz', start: [3, 0], end: [3, 1.8], leftWidth: 0.05, rightWidth: 0.05 }],
+        rooms: [{ id: 'r1', level: 'mezz', point: [1.5, 1], name: 'Bedroom' }, { id: 'r2', level: 'main', point: [3, 3], name: 'Living' }],
+        floorOpenings: [{ id: 'void', level: 'mezz', polygon: { outer: [[0, 2.5], [6, 2.5], [6, 4], [0, 4]] } }],
+      })
+      const { lists, doc } = written(ofp)
+      const floors = lists.nodes.filter((n) => n.type === 'slab')
+      equal(floors.map((n) => [n.parent, n.thickness, n.height]), [['mezz', 200, undefined]], 'one slab on the mezzanine, as thick as the gap under it')
+      const sorted = (points) => points.map(({ x, y }) => [x, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      equal(sorted(floors[0].points), [[0, -2500], [0, 0], [6000, -2500], [6000, 0]], 'inside the walls, less the void')
+      equal(lists.entries.filter((e) => e.elementId === 'mezz').map((e) => e.kind), ['info'], 'said, as information')
+      await passes(doc, 'mezzanine')
+
+      // A level whose own walls close its rooms has OpenCalque's own floor.
+      const closed = written(plan({ levels: ofp.levels, walls: [...box('main'), ...box('mezz')], rooms: ofp.rooms }))
+      equal(closed.lists.nodes.filter((n) => n.type === 'slab').length, 0, 'no slab for a level with walls of its own')
+    },
+  },
+  {
+    name: 'the losses read as sentences: no undefined, no raw data, no names in camelCase, "an" before a vowel, US spelling',
+    async run() {
+      const types = ['oven', 'extractorHood', 'kingBed', 'kitchenIsland', 'kitchenSink', 'stovetop', 'coffeeTable', 'rug', 'tvUnit', 'shower', 'armchair', 'uprightPiano', 'other', 'deskChair', 'bed', 'bookcase']
+      const ofp = plan({
+        metadata: { name: 'x', description: 'y', created: 'z' },
+        walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.2, construction: 'open', leftFinish: { material: 'plaster' }, tags: ['status:new'], confidence: 'low', extensions: { other: {} } }],
+        openings: [
+          { id: 'o1', wall: 'w', kind: 'window', position: 1, width: 0.6, operation: 'verticalSliding', inset: 0.1, revealFinish: { material: 'wood' } },
+          { id: 'o2', wall: 'w', kind: 'door', position: 2.5, width: 1.2, leaves: 2, glazed: true, operation: 'folding' },
+          { id: 'o3', wall: 'gone', kind: 'window', position: 1, width: 1 },
+        ],
+        items: types.map((type, k) => ({ id: `i${k}`, type, position: [k, 2], width: 0.6, depth: 0.6, height: 0.8, elevation: type === 'extractorHood' ? 1.6 : undefined, finish: { color: '#ffffff' } })),
+        scaleBars: [{ id: 'sb', position: [0, 0], length: 2, units: 'feet' }],
+        compasses: [{ id: 'c', position: [0, 0], size: 1, symbol: 'star' }],
+      })
+      const lines = [...toOpenCalque(ofp).losses]
+      for (const name of await exampleNames()) lines.push(...toOpenCalque(await example(name)).losses)
+      ok(lines.length > 40, 'precondition: many lines')
+      const ids = new Set(['w', 'o1', 'o2', 'o3', 'sb', 'c', ...types.map((_, k) => `i${k}`)])
+      for (const line of lines) {
+        const text = line.replace(/^[A-Za-z0-9_.$-]+: /, (m) => (ids.has(m.slice(0, -2)) || /^[a-z0-9-]+: $/.test(m) ? '' : m))
+        ok(!/undefined|null|NaN|[{}]/.test(text), `raw data: ${line}`)
+        ok(!/\b[a-z]+[A-Z][A-Za-z]*\b/.test(text.replace(/OpenCalque/g, '')), `a camelCase name: ${line}`)
+        ok(!/\ba [aeiou]/i.test(text.replace(/\ba (one|uni|use)/gi, '')), `"a" before a vowel: ${line}`)
+        ok(!/\ban [^aeiou\s]/i.test(text), `"an" before a consonant: ${line}`)
+        ok(!/centre|colour|metre/i.test(text), `British spelling: ${line}`)
+        ok(!/\b(arch|furn|out|note)\.[a-z]/.test(text), `an OpenCalque kind's code: ${line}`)
+      }
+    },
+  },
+]

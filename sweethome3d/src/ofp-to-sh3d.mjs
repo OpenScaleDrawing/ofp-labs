@@ -18,7 +18,7 @@ import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts
 } from './ofp.mjs'
-import { insideRing } from './geometry.mjs'
+import { insideRing, worktopPieces } from './geometry.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 import { entryOf } from './entries.mjs'
@@ -50,6 +50,9 @@ const RUG_COLOR = 'FF8C4A3C' // a muted terracotta
 // The catalogue's only television stands on its own foot; a wall-hung one is
 // written as a box the size of the screen, in near-black.
 const SCREEN_COLOR = 'FF1E1E1E'
+// The catalogue staircase's own blond wood (its material flblonde), for the
+// landings written as plain boxes beside it.
+const STAIR_WOOD = 'FF92540B'
 // OFP operations in words
 const OPERATION_WORDS = {
   doubleActing: 'double-acting', pocket: 'pocket', slidingFace: 'barn-style sliding', folding: 'folding', rollUp: 'roll-up',
@@ -264,16 +267,16 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     }))
   }
   for (const wt of doc.worktops || []) {
-    const pts = wt.polygon.outer
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    lose('The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item', wt.id)
-    pieceEls.push(el('pieceOfFurniture', {
-      id: idFor(wt.id), level: levelAttr(wt), name: wt.name ?? 'Worktop',
-      x: X([(minX + maxX) / 2, (minY + maxY) / 2]), y: Y([(minX + maxX) / 2, (minY + maxY) / 2]), elevation: cm(top - t),
-      ...ref(BOX), width: cm(maxX - minX), depth: cm(maxY - minY), height: cm(t), color: argb(wt.finish?.color)
-    }))
+    const { rects, exact } = worktopPieces(wt.polygon.outer)
+    if (!exact) lose('The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item', wt.id)
+    else if (rects.length > 1) lose(`The worktop is written as ${rects.length} plain boxes side by side, one for each rectangle of its outline; read back into OFP, they are ${rects.length} items`, wt.id)
+    else lose('The worktop is written as a plain box; read back into OFP, it is an item', wt.id)
+    rects.forEach((r, k) => pieceEls.push(el('pieceOfFurniture', {
+      id: k === 0 ? idFor(wt.id) : partId(`${wt.id}-${k + 1}`), level: levelAttr(wt), name: wt.name ?? 'Worktop',
+      x: X(r.centre), y: Y(r.centre), elevation: cm(top - t), angle: r.rotation ? rad(r.rotation) : undefined,
+      ...ref(BOX), width: cm(r.width), depth: cm(r.depth), height: cm(t), color: argb(wt.finish?.color)
+    })))
   }
 
   // ---- openings: a doorOrWindow centred in its wall, turned to it ----
@@ -459,7 +462,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
         ...ref(isFlight ? STAIRCASE : BOX), width: fmt(wcm), depth: fmt(dcm),
         // a flight's steps reach its top; a landing is solid down to the stair's foot
         height: cm(isFlight ? climb / STAIRCASE_CLIMB : Math.max(lo + climb, 0.01)),
-        modelMirrored: mirrored ? 'true' : undefined, color: argb(st.finish?.color), staircaseCutOutShape: cut
+        modelMirrored: mirrored ? 'true' : undefined, color: argb(st.finish?.color) ?? (isFlight ? undefined : STAIR_WOOD), staircaseCutOutShape: cut
       })
     }
     if (parts.length === 1) pieceEls.push(pieceFor(parts[0], idFor(st.id)))

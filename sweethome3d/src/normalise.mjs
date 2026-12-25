@@ -12,7 +12,7 @@ import {
   levelIndex, wallById, joinedCentres, itemHeightUnderWorktops, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
 } from './ofp.mjs'
-import { ringArea } from './geometry.mjs'
+import { ringArea, worktopPieces } from './geometry.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 
 const SASH_OPS = new Set(['swing', 'sideHung'])
@@ -122,14 +122,15 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     }
   }
   for (const wt of doc.worktops || []) {
-    const xs = wt.polygon.outer.map(p => p[0]), ys = wt.polygon.outer.map(p => p[1])
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    src.items[id(wt.id)] = wt
-    out.items[id(wt.id)] = {
-      level: lvl(wt.level), centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, height: t, elevation: top - t,
-      rotation: 0, mirror: false, color: wt.finish?.color, name: wt.name ?? WORKTOP_NAME, catalogId: undefined
-    }
+    worktopPieces(wt.polygon.outer).rects.forEach((r, k) => {
+      const pid = k === 0 ? wt.id : `${wt.id}-${k + 1}`
+      src.items[id(pid)] = wt
+      out.items[id(pid)] = {
+        level: lvl(wt.level), centre: r.centre, width: r.width, depth: r.depth, height: t, elevation: top - t,
+        rotation: r.rotation, mirror: false, color: wt.finish?.color, name: wt.name ?? WORKTOP_NAME, catalogId: undefined
+      }
+    })
   }
   for (const st of doc.stairs || []) {
     const fp = stairFootprint(st)

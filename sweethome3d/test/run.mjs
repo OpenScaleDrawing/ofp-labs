@@ -1421,6 +1421,22 @@ test('items: a rug with no color of its own is shown in a color, and says so; a 
   assertEqual(byId(toSh3d(doc).xml, 'rug').attrs.color, 'FF123456', 'its own color')
 })
 
+test('worktops: an L-shaped worktop is two boxes, one per rectangle, not one over the rectangle around it', () => {
+  const doc = example('05-victorian-semi')
+  const { xml, notes } = toSh3d(doc)
+  const a = byId(xml, 'worktop').attrs, b = byId(xml, 'worktop-2').attrs
+  const dims = [a, b].map(p => [Number(p.width), Number(p.depth)].map(Math.round)).sort()
+  assertEqual(dims, [[260, 60], [60, 136]], 'the two rectangles, in cm')
+  assert(notes.some(n => /2 plain boxes side by side.*: worktop$/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
+test('stairs: a landing written as a box takes the staircase\'s wood color when the stair has none', () => {
+  const doc = example('06-modern-open-plan-house')
+  const landings = [...toSh3d(doc).xml.matchAll(/<pieceOfFurniture [^>]*catalogId='eTeks#texturableBox'[^>]*>/g)].map(m => m[0]).filter(s => /name='Staircase'/.test(s))
+  assert(landings.length === 2, `expected 2 landings, found ${landings.length}`)
+  assert(landings.every(s => /color='FF92540B'/.test(s)), landings.join('\n'))
+})
+
 test('items: a wall-hung television is a dark box, not the catalogue television on its foot; a television on a stand is', () => {
   const doc = example('07-city-apartment')
   const { xml, notes } = toSh3d(doc)

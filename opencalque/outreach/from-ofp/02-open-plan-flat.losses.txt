@@ -11,7 +11,7 @@ worktop-1: its tags ("Furniture") are not converted: OpenCalque has no tags
 worktop-1: the worktop's finish is not converted
 cab-1: its tags ("Furniture") are not converted: OpenCalque has no tags
 sink-1: its tags ("Furniture") are not converted: OpenCalque has no tags
-sink-1: a kitchen sink: drawn as OpenCalque's base unit with a sink set in its worktop; converted back to OFP, it becomes a kitchen cabinet
+sink-1: a kitchen sink: drawn as OpenCalque's base unit with a sink set in its worktop and doors under it; converted back to OFP, it becomes a kitchen cabinet
 fridge-1: its tags ("Furniture") are not converted: OpenCalque has no tags
 table-1: its tags ("Furniture") are not converted: OpenCalque has no tags
 sofa-1: its tags ("Furniture") are not converted: OpenCalque has no tags

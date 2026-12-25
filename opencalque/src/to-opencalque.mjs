@@ -198,19 +198,6 @@ class Writer {
     this.tallUnits = new Map()
     this.notes = new Map()
     const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor === undefined)
-    // Hobs and sinks set in a worktop, each a unit with a worktop of its own
-    // (`fitted`): their footprints, in OFP's frame, and the height of their tops.
-    this.setIn = []
-    for (const i of items) {
-      const spec = ITEM_KINDS[i.type]
-      const e = typeof i.elevation === 'number' ? i.elevation : 0
-      if (spec?.props?.fronts !== 'None' || !(e > 0)) continue
-      const [w, d] = [mm(i.width), mm(i.depth)]
-      const c = toOcPoint(i.position)
-      const frame = { x: c.x, y: c.y, rotation: angle(i.rotation ?? 0), flipX: !!i.mirror }
-      const ring = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => toOfpPoint(place({ x, y }, frame)))
-      this.setIn.push({ id: i.id, what: spec.props.top === 'Sink' ? 'sink' : 'hob', parent: this.parentOf(i), top: spec.props.top === 'Sink' ? e + (i.height ?? 0) : e, centre: i.position, ring })
-    }
     const note = (id, text) => this.notes.set(id, [...(this.notes.get(id) ?? []), text])
     // Where a point of the plan is in an item's own frame, as `item` writes it:
     // its box from (0, 0), x along its width (a table's length).
@@ -267,6 +254,47 @@ class Writer {
         const seats = tableSeats(length)
         note(table.id, `OpenCalque's table always draws its own chairs (here ${seats}), and the plan's chairs round it (${near.map(({ c }) => c.id).join(', ')}) do not stand where it would draw them, so both are drawn`)
       }
+    }
+    // Hobs and sinks set in a worktop (`fitted`). A sink is a whole unit, as
+    // its body forms the sides of its bowls (OpenCalque's kitchen.ts,
+    // sinkSolids): in a run of kitchen cabinets it takes the run's depth, and
+    // the run is cut round it. A hob needs no body: it is a unit with nothing
+    // under its worktop. The worktop they are set in is cut round them.
+    this.setIn = []
+    this.sinkFit = new Map()
+    this.runCuts = new Map()
+    for (const i of items) {
+      const spec = ITEM_KINDS[i.type]
+      const e = typeof i.elevation === 'number' ? i.elevation : 0
+      if (spec?.props?.fronts !== 'None' || !(e > 0)) continue
+      const sink = spec.props.top === 'Sink'
+      const [w, d] = [mm(i.width), mm(i.depth)]
+      const c = toOcPoint(i.position)
+      const own = { x: c.x, y: c.y, rotation: angle(i.rotation ?? 0), flipX: !!i.mirror }
+      let ring = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => toOfpPoint(place({ x, y }, own)))
+      const run = sink && items.map((r) => {
+        if (!['kitchenCabinet', 'kitchenIsland'].includes(r.type) || this.tallUnits.has(r.id) || this.parentOf(r) !== this.parentOf(i)) return null
+        const [wc, dc] = [mm(r.width), mm(r.depth)]
+        const frame = frameOf(r, 'arch.baseunit', { width: wc, depth: dc })
+        const p = unplace(c, frame)
+        return p.x > 0 && p.x < wc && p.y > 0 && p.y < dc ? { r, wc, dc, frame, p } : null
+      }).find(Boolean)
+      if (run) {
+        const turned = Math.abs(angle((i.rotation ?? 0) - (run.r.rotation ?? 0))) % 180
+        if ((turned > 1 && turned < 179) || run.r.mirror) {
+          this.sinkFit.set(i.id, { across: run.r.id })
+        } else {
+          const [a, b] = [Math.max(0, run.p.x - w / 2), Math.min(run.wc, run.p.x + w / 2)]
+          const corner = place({ x: a, y: 0 }, run.frame)
+          this.sinkFit.set(i.id, { x: corner.x, y: corner.y, rotation: run.frame.rotation, width: roundTo(b - a, 0.1), depth: run.dc, run: run.r.id })
+          const cuts = this.runCuts.get(run.r.id) ?? { spans: [], sinks: [] }
+          cuts.spans.push([a, b])
+          cuts.sinks.push(i.id)
+          this.runCuts.set(run.r.id, cuts)
+          ring = [[a, 0], [b, 0], [b, run.dc], [a, run.dc]].map(([x, y]) => toOfpPoint(place({ x, y }, run.frame)))
+        }
+      }
+      this.setIn.push({ id: i.id, what: sink ? 'sink' : 'hob', parent: this.parentOf(i), top: sink ? e + (i.height ?? 0) : e, centre: i.position, ring })
     }
   }
 
@@ -643,12 +671,42 @@ class Writer {
     if (t.rotation) node.rotation = t.rotation
     if (i.mirror) node.flipX = true
     if (z !== undefined) node.z = z
+    const fit = !own && this.sinkFit.get(i.id)
+    if (fit && !fit.across) {
+      Object.assign(node, roundPoint(fit))
+      if (fit.rotation) node.rotation = fit.rotation
+      else delete node.rotation
+    }
+    if (!own && this.runCuts.has(i.id)) return this.cutRun(i, node)
     if (!own && MANY_TO_ONE.has(i.type)) this.entry('changed', i.id, `${name}: drawn as ${(props.fronts === 'None' ? SET_IN[i.type] : undefined) ?? DRAWN_AS[i.type] ?? `OpenCalque's ${row.label.toLowerCase()}`}; converted back to OFP, it becomes ${article(typeWords(itemTypeOf(spec.kind, props)))}`)
     if (this.tallUnits.has(i.id) && !own) this.entry('changed', i.id, `a kitchen cabinet ${i.height} m high: drawn as OpenCalque's tall unit${this.tallUnits.get(i.id).length ? ', with the oven built into it' : ''}`)
     if (shape === 'at' && (Math.abs(size.w - w) > 1 || Math.abs(size.d - d) > 1)) this.entry('changed', i.id, `${name}: drawn at the size of OpenCalque's ${row.label.toLowerCase()}, not ${i.width} × ${i.depth} m as in the plan`)
     if (i.finish) this.entry('changed', i.id, "the item's finish (its material or color) is not converted")
     for (const note of this.notes.get(i.id) ?? []) this.entry('changed', i.id, note)
     this.add(node)
+  }
+
+  // A run of kitchen cabinets with a sink standing in it: the units either
+  // side of each sink, along the run, as deep and high as the run.
+  cutRun(i, node) {
+    const { spans, sinks } = this.runCuts.get(i.id)
+    const pieces = []
+    let from = 0
+    for (const [a, b] of [...spans].sort((p, q) => p[0] - q[0])) {
+      if (a - from > 1) pieces.push([from, a])
+      from = Math.max(from, b)
+    }
+    if (node.props.width - from > 1) pieces.push([from, node.props.width])
+    const units = listWords(sinks.map((id) => `the sink unit "${id}"`))
+    if (!pieces.length) return this.entry('lost', i.id, `a kitchen cabinet run taken up whole by ${units}, which ${sinks.length === 1 ? 'is a whole unit of its own' : 'are whole units of their own'}: left out`)
+    const frame = { x: node.x, y: node.y, rotation: node.rotation ?? 0 }
+    pieces.forEach(([a, b], k) => {
+      const corner = roundPoint(place({ x: a, y: 0 }, frame))
+      this.add({ ...node, ...(k === 0 ? {} : { id: this.fresh(`${i.id}-${k + 1}`) }), props: { ...node.props, width: roundTo(b - a, 0.1) }, x: corner.x, y: corner.y })
+    })
+    this.entry('changed', i.id, `the kitchen cabinet run is cut round ${units}, which ${sinks.length === 1 ? 'is a whole unit of its own' : 'are whole units of their own'}, so it is drawn as ${pieces.length === 1 ? 'one unit' : `${pieces.length} units`} beside ${sinks.length === 1 ? 'it' : 'them'}; converted back to OFP, the run comes back as ${pieces.length === 1 ? 'one cabinet' : `${pieces.length} cabinets`}`)
+    if (i.finish) this.entry('changed', i.id, "the item's finish (its material or color) is not converted")
+    for (const note of this.notes.get(i.id) ?? []) this.entry('changed', i.id, note)
   }
 
   // An item's props and height where OpenCalque's kind measures otherwise than
@@ -663,12 +721,19 @@ class Writer {
         delete props.fronts
         return z
       }
-      // Raised, it is set in a worktop over a cabinet of its own: a unit with
-      // nothing under its worktop, standing on the floor, its height that of
-      // the worktop's top it is set in. A hob sits on that top, so it is the
-      // hob's underside; a sink's rim is the sink's top.
+      // Raised, it is set in a worktop: a unit standing on the floor, its
+      // height that of the worktop's top. A hob sits on that top, so it is the
+      // hob's underside, and its unit has nothing under its worktop. A sink's
+      // rim is the sink's top, and its unit is whole, its body forming the
+      // sides of its bowls; in a cabinet run, as deep as the run (`groupItems`).
       props.height = mm(props.top === 'Sink' ? e + (i.height ?? 0) : e)
       props[props.top === 'Hob' ? 'hobWidth' : 'sinkWidth'] = props.width
+      const fit = this.sinkFit.get(i.id)
+      if (props.top === 'Sink' && !fit?.across) {
+        delete props.fronts
+        if (fit) Object.assign(props, { width: fit.width, depth: fit.depth })
+      }
+      if (fit?.across) this.entry('changed', i.id, `a kitchen sink turned across the kitchen cabinet run "${fit.across}" it stands in: the run cannot be cut round it, so it is drawn as before, a sink in a worktop with nothing under it, its bowls with no sides`)
       return undefined
     }
     if (kind === 'arch.washbasin' && typeof i.elevation === 'number' && typeof i.height === 'number') {
@@ -814,7 +879,7 @@ const STAIR_DERIVED = new Set(['width', 'steps', 'tread', 'before', 'gap', 'turn
 // How an item type sharing its kind with others is drawn, where more is to be
 // said than the kind's name.
 const DRAWN_AS = {
-  kitchenSink: "OpenCalque's base unit with a sink set in its worktop",
+  kitchenSink: "OpenCalque's base unit with a sink set in its worktop and doors under it",
   stovetop: "OpenCalque's base unit with a hob on its worktop",
   oven: "OpenCalque's base unit with an oven behind its front",
   dishwasher: "OpenCalque's base unit with a dishwasher behind its front",

@@ -189,6 +189,11 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   base unit with a worktop of its own, so the worktop is cut round it, as
   rectangles; where what is left is not made of rectangles in line with the
   worktop, the worktop is drawn whole, over the unit's own, and that is said;
+- a sink set in a worktop over a run of kitchen cabinets (or an island): a
+  whole OpenCalque sink unit, doors under it, as deep as the run, whose body
+  forms the sides of its bowls; the run is cut round it and comes back to OFP
+  as a cabinet either side. A sink turned across its run is drawn as a sink
+  with nothing under it, its bowls with no sides, and that is said;
 - item types with no kind (a rug, a coffee table, a plant), drawn as a
   rectangle and their name, on the plan only; types drawn as a near kind (a TV
   unit as a sideboard, a cupboard as a wardrobe, a shower as a shower tray, a
@@ -201,9 +206,9 @@ OpenCalque, which floors a level only under its walls and the spaces they
 close. The converter draws it a floor: slabs inside the walls of lower levels
 that rise past it, less its floor openings, and says so.
 
-Heights follow what OpenCalque's objects measure: a hob or a sink set in a
-worktop is a base unit with nothing under its worktop, as high as that
-worktop's top; a basin is OpenCalque's washbasin, whose counter is always
+Heights follow what OpenCalque's objects measure: a hob set in a worktop is a
+base unit with nothing under its worktop, and a sink a whole sink unit, each as
+high as that worktop's top; a basin is OpenCalque's washbasin, whose counter is always
 0.85 m high, raised only when the plan's basin is higher.
 
 A window in an OFP file with no `openFraction` is open, by OFP's default, so it

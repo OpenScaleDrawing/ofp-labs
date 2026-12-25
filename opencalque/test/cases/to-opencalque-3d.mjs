@@ -52,7 +52,10 @@ export default [
   {
     // A base unit's worktop is its top, `height` from the floor; a hob's glass
     // sits on it (ext-architecture kitchen.ts, baseUnit, solids).
-    name: 'a hob and a sink set in a worktop: units with nothing under their worktops, their tops where the plan puts them, on the floor',
+    // A unit with nothing under its worktop has no body (kitchen.ts,
+    // worktopAlone), and a sink's bowls are cut in its body (sinkSolids): a hob
+    // needs none, a sink does.
+    name: 'a hob set in a worktop is a unit with nothing under its worktop; a sink is a whole unit, as deep as the cabinet run it stands in, which is cut round it',
     async run() {
       const ofp = plan({
         items: [
@@ -62,9 +65,16 @@ export default [
           { id: 'cooker', type: 'stovetop', position: [3, 0.3], width: 0.6, depth: 0.6, height: 0.9 },
         ],
       })
-      const { doc, node } = written(ofp)
+      const { doc, node, lists } = written(ofp)
       equal([node('hob').props, node('hob').z], [{ top: 'Hob', fronts: 'None', width: 600, depth: 520, height: 900, hobWidth: 600 }, undefined], 'hob')
-      equal([node('sink').props, node('sink').z], [{ top: 'Sink', fronts: 'None', width: 800, depth: 500, height: 900, sinkWidth: 800 }, undefined], 'sink')
+      equal([node('sink').props, node('sink').z], [{ top: 'Sink', width: 800, depth: 600, height: 900, sinkWidth: 800 }, undefined], 'sink: doors under it, as deep as the run')
+      // The run, 2 m from x 0 to 2 in OFP: the sink takes 1.1 to 1.9, its back on the run's.
+      equal([node('sink').x, node('sink').y], [1100, -600], 'the sink unit stands in the run, its back on the run\'s back')
+      equal([['units', node('units')], ['units-2', node('units-2')]].map(([id, n]) => [id, n.props.width, n.x, n.y]), [['units', 1100, 0, -600], ['units-2', 100, 1900, -600]], 'the run either side of it')
+      ok(lists.losses.some((l) => l.startsWith('units: the kitchen cabinet run is cut round the sink unit "sink", which is a whole unit of its own, so it is drawn as 2 units beside it; converted back to OFP, the run comes back as 2 cabinets')), lists.losses.join('\n'))
+      const across = written(plan({ items: [ofp.items[0], { ...ofp.items[2], rotation: 30 }] }))
+      equal([across.node('sink').props.fronts, across.node('units').props.width, across.node('units-2')], ['None', 2000, undefined], 'a sink turned across the run: as before, and the run whole')
+      ok(across.lists.losses.some((l) => l.startsWith('sink: a kitchen sink turned across the kitchen cabinet run "units"')), across.lists.losses.join('\n'))
       equal([node('cooker').props, node('cooker').z], [{ top: 'Hob', width: 600, depth: 600, height: 900 }, undefined], 'a hob on the floor is a whole unit')
       await passes(doc, 'kitchen')
     },
@@ -165,7 +175,7 @@ export default [
       })
       const { lists, doc } = written(ofp(0))
       const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
-      near(tops.reduce((sum, n) => sum + n.props.width * n.props.depth, 0), 3000 * 620 - 800 * 500 - 600 * 520, 1, 'the worktop less the sink and the hob')
+      near(tops.reduce((sum, n) => sum + n.props.width * n.props.depth, 0), 3000 * 620 - 800 * 600 - 600 * 520, 1, 'the worktop less the sink unit (as deep as the run) and the hob')
       ok(tops.every((n) => n.props.height === 900), 'all at the worktop height')
       ok(lists.losses.some((l) => l.startsWith('top: the worktop is cut round the sink unit "sink" and the hob unit "hob", which have worktops of their own')), lists.losses.join('\n'))
       await passes(doc, 'cut worktop')

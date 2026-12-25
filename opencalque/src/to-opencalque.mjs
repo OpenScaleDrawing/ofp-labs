@@ -4,7 +4,8 @@
 // `assemble` gives them order keys and makes the document. The lists are what a
 // converter inside OpenCalque would turn into operations instead.
 //
-// Always format 18: OpenCalque's published schema accepts no other.
+// Always format 19, for OpenCalque 2.30 or later: its published schema accepts
+// no other. Its railings (`railing`, `railingStyle`) need 2.30.
 
 import { generateNKeysBetween } from '../vendor/fractional-indexing/index.js'
 import { ITEM_KINDS, KINDS, MANY_TO_ONE, MATERIAL_PATTERNS, SLIDING_DOORS, article, doorTypeOf, itemTypeOf, typeWords, windowTypeOf } from './tables.mjs'
@@ -271,9 +272,10 @@ class Writer {
     levels.slice(1).forEach(([node, level]) => {
       const rooms = (this.ofp.rooms ?? []).filter((r) => Array.isArray(r.point) && this.parentOf(r) === node)
       if (!rooms.length) return
-      const own = [...walls, ...separators].filter((w) => this.parentOf(w) === node)
+      // Railings close no room in OpenCalque.
+      const own = [...walls.filter((w) => w.construction !== 'open'), ...separators].filter((w) => this.parentOf(w) === node)
       if (hasLoop(own.map((w) => [w.start, w.end]))) return
-      const through = walls.filter((w) => {
+      const through = walls.filter((w) => w.construction !== 'open').filter((w) => {
         const under = this.levelOf.get(this.parentOf(w))
         return under && under.e < level.e && under.e + (typeof w.height === 'number' ? w.height : under.height) > level.e + 0.001
       })
@@ -315,7 +317,18 @@ class Writer {
     if (typeof w.height === 'number') node.height = mm(w.height)
     const material = this.materialFor(w.material)
     if (material) node.material = material
-    if (w.construction === 'open') this.entry('changed', w.id, 'an open wall (a railing or balustrade): OpenCalque has no open wall, so it is drawn as a solid wall')
+    if (w.construction !== 'open' && w.extensions?.opencalque?.railing === 'solid') Object.assign(node, { railing: true, railingStyle: 'solid' })
+    if (w.construction === 'open') {
+      // OpenCalque's railing (2.27; its style 2.30) takes no door or window:
+      // an open wall with a gate in it stays a wall.
+      const hosted = (this.ofp.openings ?? []).filter((o) => o?.wall === w.id).map((o) => o.id)
+      if (hosted.length) this.entry('changed', w.id, `an open wall (a railing or balustrade) with ${listWords(hosted.map((id) => `"${id}"`))} in it: OpenCalque's railings take no door or window, so it is drawn as a solid wall`)
+      else {
+        const glass = w.material?.material === 'glass'
+        Object.assign(node, { railing: true, railingStyle: glass ? 'glass' : 'posts' })
+        if (!glass) this.entry('changed', w.id, `an open wall (a railing or balustrade): drawn as OpenCalque's railing of posts, a metal handrail on posts with upright bars between them${w.material?.material && w.material.material !== 'metal' ? `, though the plan says it is made of ${w.material.material}` : ''}`)
+      }
+    }
     if (w.leftFinish || w.rightFinish) this.entry('changed', w.id, "the finishes of the wall's faces are not converted: OpenCalque gives a wall one material")
     this.add(node)
     this.walls.set(w.id, { node, ofp: w })
@@ -531,15 +544,20 @@ class Writer {
     Object.assign(node, roundPoint(sub(start, rotate({ x: width / 2, y: 0 }, rotation))), rotation ? { rotation } : {})
   }
 
-  // A worktop or a floor opening: a rectangle becomes OpenCalque's object. An
-  // outline made of rectangles (an L-shaped worktop, a stairwell round a
-  // landing), or one with rectangular holes, becomes one object for each
-  // rectangle, side by side; any other outline, a closed line.
+  // A worktop or a floor opening: a rectangle becomes OpenCalque's object. A
+  // floor opening of any other outline is a slab that is a hole (`hole`, format
+  // 19), its outline exactly. A worktop made of rectangles (an L-shaped one),
+  // or a floor opening with holes made of rectangles, becomes one object for
+  // each rectangle, side by side; any other outline, a closed line.
   outlined(el, list) {
     const parent = this.parentOf(el)
     const outer = el.polygon?.outer ?? []
     const holes = el.polygon?.holes ?? []
     const what = list === 'worktops' ? 'worktop' : 'floor opening'
+    if (list === 'floorOpenings' && !holes.length && !rectangleOf(outer) && outer.length >= 3) {
+      const inside = el.extensions?.opencalque?.inside
+      return this.add({ ...this.base(el, list, parent, 'slab'), hole: true, points: outer.map(toOcPoint).map(roundPoint), ...(['below', 'cross', 'both'].includes(inside) ? { inside } : {}) })
+    }
     const rings = rectangleOf(outer) && !holes.length ? [outer] : rectanglesOf(outer, holes)
     if (!rings) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
@@ -1043,7 +1061,7 @@ export function docIdFromHash(hex) {
 // final newline.
 export const serialiseOpenCalque = (doc) => `${JSON.stringify(doc, null, 2)}\n`
 
-// The ordered lists as a document of format 18: each group of siblings, and
+// The ordered lists as a document of format 19: each group of siblings, and
 // the layers, given order keys in list order.
 export function assemble(lists, docId) {
   const layerKeys = generateNKeysBetween(null, null, lists.layers.length)

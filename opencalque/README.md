@@ -1,8 +1,11 @@
 # OpenCalque ↔ Open Floor Plan (proof of concept)
 
 A converter between [OpenCalque](https://github.com/laurent512/opencalque)
-drawings (`.opencalque`, format 18, release 2.23.0) and Open Floor Plan
-(OFP 0.0.1) files, both ways.
+drawings (`.opencalque`, format 19, release 2.30.0) and Open Floor Plan
+(OFP 0.0.1) files, both ways. What it writes needs OpenCalque 2.30 or later
+(its railings of glass and of posts came in 2.28 and 2.30; OpenCalque 2.25 and
+earlier refuse any drawing of format 19). It reads drawings of format 19 and
+older.
 
 **Status: proof of concept.** It converts OpenCalque's four example drawings
 and OFP's four examples, and checks what it writes. It is not a supported
@@ -13,10 +16,11 @@ OpenCalque by a maintainer were used as inputs, to settle how OpenCalque
 stores levels, curved walls, walls drawn by a face, a wall's own height, doors
 set to open on the other side, lined walls, U stairs, and doors and windows in
 no wall. They are kept outside this repository; the tests that read them skip
-without them. The three `from-ofp` files were then opened in OpenCalque
-(2026-12-18), made from OpenFloorPlan's examples at `6aa008d`. Examples 02 and
-03 have changed since, and both have been opened again as they stand: the "Outreach files"
-table and the results below it say what was seen.
+without them. The three `from-ofp` files were opened in OpenCalque
+on 2026-12-18, when the converter wrote format 18 for OpenCalque 2.23; the notes
+below say what was seen then. None of the converter's outputs has been opened in OpenCalque
+since it moved to format 19 (OpenCalque 2.30), with railings, so the "Outreach
+files" table shows them as not yet opened.
 
 ## Running it
 
@@ -53,12 +57,13 @@ or refused, or the spec checkout is missing or the wrong version.
 An OpenCalque drawing of an older format is refused if OpenCalque would
 change it as it opens it (a desk from before format 5, a sink from before
 format 14, wall types…). Open it in OpenCalque and save it, then convert the
-saved file. Drawings newer than format 18 are refused too.
+saved file. Drawings newer than format 19 are refused too. A drawing of format
+18 is read as it is: format 19 only added floor openings.
 
-`toOfp(doc, { bestEffort: true })` reads such a drawing anyway, as format 18:
+`toOfp(doc, { bestEffort: true })` reads such a drawing anyway, as format 19:
 each reason it would have been refused is a warning (`{ kind: 'migration',
-reason }`, or `{ kind: 'newer-format', version, known: 18 }`). In every case
-the tests try (format 19, each older-format change alone and two together,
+reason }`, or `{ kind: 'newer-format', version, known: 19 }`). In every case
+the tests try (format 20, each older-format change alone and two together,
 wall types in use, levels whose height or slab is not a number), the output
 passes OFP's checks; a drawing of another format may hold what no test has
 seen. A wall that takes its thickness from an older format's wall type has
@@ -143,13 +148,22 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 - the parts of a base unit other than the cabinet (its sink, hob or oven);
 - component drawings: a placed component becomes an `other` item its size;
 - text alignment: a text's centre is estimated from its length;
-- smooth curves, flattened into straight segments.
+- smooth curves, flattened into straight segments;
+- slabs drawn on a plan (a floor opening, a slab that is a hole, becomes an
+  OFP floor opening);
+- solid railings: OFP has none (a solid balustrade is a low wall), so one is
+  written as a wall that OFP joins to the walls it meets and lets bound rooms.
+  Railings of glass and of posts are OFP open walls, glass being the material
+  of a glass one.
 
 **OFP → OpenCalque:**
 
 - views and free tags; renovation status;
 - level offsets: OpenCalque draws every level in place;
-- open walls (railings become solid walls);
+- open walls become OpenCalque railings: of glass where their material is
+  glass, otherwise of posts (a metal handrail on posts with upright bars),
+  whatever else they are made of; one with a door or gate in it stays a solid
+  wall, as OpenCalque's railings take none;
 - walls whose two widths differ and are both non-zero (the line moves to the
   middle, the faces stay);
 - per-face finishes;
@@ -168,8 +182,9 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   left out (chairs elsewhere round a table are kept, and both are drawn);
 - an oven inside a tall kitchen cabinet: drawn as a section of OpenCalque's
   tall unit, not as an object of its own;
-- worktops and floor openings that are not rectangles: drawn as rectangles
-  side by side where they are made of them, otherwise as an outline only;
+- worktops that are not rectangles: drawn as rectangles side by side where
+  they are made of them, otherwise as an outline only (a floor opening of any
+  outline is OpenCalque's floor opening of that outline, exactly);
 - item types with no kind (a rug, a coffee table, a plant), drawn as a
   rectangle and their name, on the plan only; types drawn as a near kind (a TV
   unit as a sideboard, a cupboard as a wardrobe, a shower as a shower tray, a
@@ -225,22 +240,23 @@ OpenCalque, by whom and when.
 | `from-opencalque/studio.losses.txt` | what that conversion lost | — |
 | `from-opencalque/studio.svg` | that OFP file, drawn | — |
 | `from-opencalque/studio.render.txt` | what the renderer reported | — |
-| `from-ofp/01-single-room.opencalque` | OFP example 01, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/01-single-room.opencalque` | OFP example 01, as OpenCalque | not yet |
 | `from-ofp/01-single-room.losses.txt` | what that conversion lost | — |
 | `from-ofp/01-single-room.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/01-single-room.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/02-open-plan-flat.opencalque` | OFP example 02, as OpenCalque | not yet |
 | `from-ofp/02-open-plan-flat.losses.txt` | what that conversion lost | — |
 | `from-ofp/02-open-plan-flat.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/02-open-plan-flat.ofp.render.txt` | what the renderer reported | — |
-| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | yes, Diarmid, 2026-12-18 |
+| `from-ofp/03-two-level-house.opencalque` | OFP example 03, as OpenCalque | not yet |
 | `from-ofp/03-two-level-house.losses.txt` | what that conversion lost | — |
 | `from-ofp/03-two-level-house.ofp.svg` | the OFP example, drawn | — |
 | `from-ofp/03-two-level-house.ofp.render.txt` | what the renderer reported | — |
 | `renders.json` | each SVG's source, its hash and the renderer's commit | — |
 | `opened.json` | which files have been opened in OpenCalque | — |
 
-**Opened in OpenCalque** (2026-12-18), each compared with its `.ofp.svg`. 02 and
+**Opened in OpenCalque** (2026-12-18, as format 18, before railings and the
+glazed doors written as windows), each compared with its `.ofp.svg`. 02 and
 03 were first opened as made from OpenFloorPlan `6aa008d`, then opened again as
 they stand, and look right: at `3926ec8` example 02's kitchen units are 0.87 m
 high, not 0.9, and example 03 guards the stairwell's low end with a second
@@ -252,10 +268,8 @@ balustrade. 02's dining table now has four chairs, which fit its length.
   rug, and OFP's renderer overlaps their names the same way: a faithful
   conversion.
 - 03: as the SVG, except the balustrade beside the stairwell on the first floor
-  is drawn as a thin solid wall. OpenCalque has no railing or open wall, so it
-  is written as a wall, and its `.losses.txt` says so. Example 03 now has a
-  second balustrade, across the stairwell's low end and joined to the first;
-  it converts the same way, also reported.
+  is drawn as a thin solid wall: OpenCalque 2.23 had no railing. Its two
+  balustrades are now written as OpenCalque railings of posts.
 
 OpenCalque's own examples, compared with the SVGs drawn from our OFP files:
 wall corners were drawn square, because the converter wrote no wall

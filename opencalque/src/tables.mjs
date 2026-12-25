@@ -1,6 +1,6 @@
 // Plain data: what each OpenCalque kind is in OFP, and the parameters it takes.
 //
-// The parameters are transcribed from OpenCalque 2.23.0 (MIT, see
+// The parameters are transcribed from OpenCalque 2.30.0 (MIT, see
 // THIRD-PARTY-NOTICES.md): the kinds of packages/ext-architecture/src and of the
 // data extensions in packages/warehouse/extensions. A kind's parameters are what
 // its reader keeps; any value of the wrong type, or not among its options, is

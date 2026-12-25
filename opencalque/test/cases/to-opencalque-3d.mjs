@@ -169,7 +169,7 @@ export default [
     },
   },
   {
-    name: 'an L-shaped worktop and an L-shaped floor opening are drawn as rectangles side by side',
+    name: 'an L-shaped worktop is drawn as rectangles side by side; an L-shaped floor opening as one floor opening of its outline',
     async run() {
       const { lists, doc } = written(plan({
         levels: [{ id: 'g', elevation: 0, height: 2.6 }, { id: 'f', elevation: 2.9, height: 2.5 }],
@@ -177,7 +177,9 @@ export default [
         floorOpenings: [{ id: 'well', level: 'f', polygon: { outer: [[7.925, 0], [9.6, 0], [9.6, 2.8], [8.6, 2.8], [8.6, 1], [7.925, 1]] } }],
       }))
       equal(lists.nodes.filter((n) => n.kind === 'arch.worktop').map((n) => [n.id, n.props.width * n.props.depth]), [['top', 1360 * 600], ['top-2', 600 * 2600]], 'worktops')
-      equal(lists.nodes.filter((n) => n.kind === 'arch.slabopening').map((n) => [n.id, n.props.width * n.props.length]), [['well', 1675 * 1000], ['well-2', 1000 * 1800]], 'floor openings')
+      equal(lists.nodes.filter((n) => n.type === 'slab').map((n) => [n.id, n.hole, n.points.length, n.parent]), [['well', true, 6, 'f']], 'the floor opening: a slab that is a hole, its outline as it is')
+      const back = toOfp(doc).ofp.floorOpenings
+      equal(back.map((f) => [f.id, f.level, f.polygon.outer]), [['well', 'f', [[7.925, 0], [9.6, 0], [9.6, 2.8], [8.6, 2.8], [8.6, 1], [7.925, 1]]]], 'back: the same floor opening')
       ok(lists.losses.some((l) => l.startsWith("top: a worktop that is not a rectangle: OpenCalque's worktops are rectangles, so it is drawn as 2 of them side by side")), lists.losses.join('\n'))
       await passes(doc, 'outlines')
     },
@@ -235,6 +237,56 @@ export default [
       const unmarked = structuredClone(doc)
       delete unmarked.nodes.garden.meta
       equal(toOfp(unmarked).ofp.openings.find((o) => o.id === 'garden').kind, 'window', 'without the mark it is a window')
+    },
+  },
+  {
+    // A wall with `railing` is OpenCalque's railing; `railingStyle` "glass" a
+    // glass panel, "posts" upright bars (document schema, OpenCalque 2.30).
+    name: 'open walls are railings, of glass where their material is glass, else of posts, and come back as open walls',
+    async run() {
+      const wall = (id, start, end, extra = {}) => ({ id, start, end, leftWidth: 0.025, rightWidth: 0.025, height: 1.1, construction: 'open', ...extra })
+      const ofp = plan({
+        walls: [
+          wall('bars', [0, 0], [4, 0], { material: { material: 'wood', color: '#8a5a2b' } }),
+          wall('glass', [4, 0], [4, 3], { material: { material: 'glass' } }),
+          wall('fence', [0, 3], [4, 3]),
+          { id: 'solid', start: [0, 0], end: [0, 3], leftWidth: 0.1, rightWidth: 0.1 },
+        ],
+        openings: [{ id: 'gate', wall: 'fence', kind: 'gate', position: 2, width: 0.9 }],
+      })
+      const { lists, doc, node } = written(ofp)
+      equal(['bars', 'glass', 'fence', 'solid'].map((id) => [node(id).railing, node(id).railingStyle]), [[true, 'posts'], [true, 'glass'], [undefined, undefined], [undefined, undefined]], 'railings')
+      equal([node('bars').height, node('bars').thickness, node('bars').material !== undefined], [1100, 50, true], 'its height, thickness and material')
+      ok(lists.losses.some((l) => l.startsWith('fence: an open wall (a railing or balustrade) with "gate" in it: OpenCalque\'s railings take no door or window')), lists.losses.join('\n'))
+      ok(lists.losses.some((l) => l.startsWith("bars: an open wall (a railing or balustrade): drawn as OpenCalque's railing of posts") && l.endsWith('though the plan says it is made of wood')), lists.losses.join('\n'))
+      ok(!lists.losses.some((l) => l.startsWith('glass:')), 'a glass balustrade is not reported')
+      await passes(doc, 'railings')
+      const back = toOfp(doc).ofp.walls
+      const of = (id) => back.find((w) => w.id === id)
+      equal([of('bars').construction, of('bars').material?.material, of('glass').construction, of('glass').material?.material, of('fence').construction, of('solid').construction], ['open', 'wood', 'open', 'glass', undefined, undefined], 'back: open walls')
+      ok(!(of('bars').connections ?? []).some((c) => c.to === 'solid') && !(of('solid').connections ?? []).some((c) => c.to === 'bars'), 'back: a railing is not joined to the wall it meets')
+      ok((of('bars').connections ?? []).some((c) => c.to === 'glass') || (of('glass').connections ?? []).some((c) => c.to === 'bars'), 'back: railings that meet are joined')
+
+      // A solid railing drawn in OpenCalque: a wall in OFP, and a railing again on the way back.
+      const solid = structuredClone(doc)
+      solid.nodes.bars.railingStyle = 'solid'
+      const r = toOfp(solid)
+      const w = r.ofp.walls.find((x) => x.id === 'bars')
+      equal([w.construction, w.extensions?.opencalque?.railing], [undefined, 'solid'], 'a solid railing: a wall, its style kept')
+      ok(r.losses.some((l) => l.startsWith('bars: a solid railing')), r.losses.join('\n'))
+      const again = written(r.ofp).node('bars')
+      equal([again.railing, again.railingStyle], [true, 'solid'], 'and a solid railing again')
+    },
+  },
+  {
+    name: 'every drawing is written in format 19; drawings of format 18 and 19 are both read',
+    async run() {
+      const { doc } = written(plan({ walls: box() }))
+      equal(doc.version, 19, 'format written')
+      for (const version of [18, 19]) {
+        const r = toOfp({ ...doc, version })
+        equal(r.ofp.walls.length, 4, `format ${version} read`)
+      }
     },
   },
   {

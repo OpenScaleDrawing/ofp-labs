@@ -4,7 +4,7 @@
 // is reported (README, "What is lost each way"). By default a drawing of an
 // older format that OpenCalque would migrate as it opens, or of a newer
 // format, is refused: open and save it there first. With `bestEffort` it is
-// read as format 18 instead, with a warning for each reason it would have
+// read as format 19 instead, with a warning for each reason it would have
 // been refused; a version that is not a whole number from 1 up is still
 // refused.
 
@@ -55,6 +55,8 @@ class Converter {
     this.unhosted = []
     // Each OFP wall's ends, and whether OpenCalque would join them (`joins: free` says not).
     this.wallEnds = new Map()
+    // The OFP walls that are OpenCalque railings, which join railings only.
+    this.railings = new Set()
   }
 
   // A line of the losses, and the same as report entries (src/entries.mjs):
@@ -162,6 +164,7 @@ class Converter {
       case 'ellipse': return this.ellipse(node, plan)
       case 'text': return this.text(node, plan)
       case 'dimension': return this.dimension(node, plan)
+      case 'slab': return node.hole === true ? this.hole(node, plan) : this.entry('lost', node.id, `${UNMAPPED.slab}: OFP has no equivalent, left out`)
       case 'annotation': return this.annotation(node, plan)
       default: return this.entry('lost', node.id, `${UNMAPPED[node.type] ?? `a ${node.type}`}: OFP has no equivalent, left out`)
     }
@@ -178,6 +181,14 @@ class Converter {
     if (node.joins) ext.joins = node.joins
     if (node.edges) ext.edges = node.edges
     if (node.material) ext.material = node.material
+    // A railing of posts or glass is an open wall (spec section 14.3), glass
+    // being its material; a solid one is a low wall, and its style is kept so
+    // that it comes back a railing.
+    const railing = node.railing === true ? node.railingStyle ?? 'solid' : null
+    if (railing) {
+      ext.railing = railing
+      if (railing === 'solid') this.entry('changed', node.id, 'a solid railing (a balustrade of solid panels): written as a wall, as OFP calls a solid balustrade a low wall; OFP joins it to the walls it meets and lets it bound rooms, as OpenCalque does not')
+    }
     // OFP 0.0.1 has no curved walls: a curved one becomes a chain of straight
     // walls along its arc, the first keeping its id and, in its extension, the bulge.
     const points = node.bulge ? arcPoints(node.a, node.b, node.bulge) : [node.a, node.b]
@@ -189,8 +200,11 @@ class Converter {
       const el = { ...common, id: i === 0 ? common.id : `${common.id}-${i + 1}`, start: toOfpPoint(points[i]), end: toOfpPoint(points[i + 1]), leftWidth: m(left), rightWidth: m(right) }
       if (typeof node.height === 'number') el.height = m(node.height)
       if (finish) el.material = finish
+      if (railing === 'glass' || railing === 'posts') el.construction = 'open'
+      if (railing === 'glass' && !finish?.material) el.material = { ...(finish ?? {}), material: 'glass' }
       if (i === 0 && Object.keys(ext).length) el.extensions = { opencalque: ext }
       this.lists.walls.push(el)
+      if (railing) this.railings.add(el)
       this.wallEnds.set(el, { start: i === 0 && node.joins?.a === 'free', end: i === points.length - 2 && node.joins?.b === 'free' })
     }
   }
@@ -221,6 +235,8 @@ class Converter {
       for (let j = 0; j < walls.length; j++) {
         const [p, q] = [walls[i], walls[j]]
         if (i === j || p.level !== q.level || alongside(p, q)) continue
+        // A railing joins railings only: against a wall it stops flat.
+        if (this.railings.has(p) !== this.railings.has(q)) continue
         for (const [at, point] of ends(p)) {
           const meets = ends(q).find(([, other]) => same(point, other))
           if (meets && i < j) connect(p, { at, to: q.id, toEnd: meets[0] })
@@ -356,6 +372,13 @@ class Converter {
       this.lists.floorOpenings.push(el)
     }
     el.extensions = { opencalque: { kind: node.kind, props: node.props ?? {} } }
+  }
+
+  // A slab that is a hole in the floor (format 19): a floor opening, its outline exactly.
+  hole(node, plan) {
+    const el = { ...this.common(node, plan, { style: false }), polygon: { outer: node.points.map(toOfpPoint) } }
+    if (node.inside !== undefined) el.extensions = { opencalque: { inside: node.inside } }
+    this.lists.floorOpenings.push(el)
   }
 
   compass(node, plan) {

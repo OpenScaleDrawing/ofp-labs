@@ -1,6 +1,6 @@
 {
   "format": "opencalque",
-  "version": 18,
+  "version": 19,
   "id": "doc_6438b1ebb3",
   "name": "Two-level house fragment",
   "unit": "mm",
@@ -270,7 +270,9 @@
         "y": -3450
       },
       "height": 900,
-      "material": "material_1"
+      "material": "material_1",
+      "railing": true,
+      "railingStyle": "posts"
     },
     "f-balustrade-end": {
       "id": "f-balustrade-end",
@@ -288,7 +290,9 @@
         "y": -1000
       },
       "height": 900,
-      "material": "material_1"
+      "material": "material_1",
+      "railing": true,
+      "railingStyle": "posts"
     },
     "f-landing": {
       "id": "f-landing",

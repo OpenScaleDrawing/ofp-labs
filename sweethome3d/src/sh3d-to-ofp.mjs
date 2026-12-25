@@ -44,7 +44,7 @@ const TYPE = [
   [/pendant|ceiling|hanging lamp|wall (lamp|light)|uplight|spotlight|light source|outdoor light/i, 'other'],
   [/lamp/i, 'floorLamp'], [/nightstand/i, 'bedsideTable'], [/ottoman|pouf/i, 'ottoman'], [/bush|shrub|hedge/i, 'shrub'],
   [/bar (chair|stool)|stool/i, 'barStool'], [/hanging cabinet|upper cabinet|wall cabinet/i, 'wallCabinet'],
-  [/cooktop|hob\b|stovetop/i, 'stovetop'], [/cooker|stove|\brange\b(?! ?hood)/i, 'rangeCooker'], [/wall shelf/i, 'wallShelf'], [/tv (unit|stand)|tv bench/i, 'tvUnit'],
+  [/cooktop|hob\b|stovetop/i, 'stovetop'], [/cooker|stove|\brange\b(?! ?hood)/i, 'rangeCooker'], [/wall shelf/i, 'wallShelf'], [/tv (unit|stand)|tv bench/i, 'tvUnit'], [/flat tv/i, 'tvStand'],
   [/double ?bed|bed ?140|bed ?160|bed140|bed160/i, 'doubleBed'], [/bunk|bed ?90|bed90|single bed/i, 'singleBed'], [/crib|cot/i, 'cotBed'], [/\bbed\b|bed$/i, 'bed'],
   [/bedside|night ?table/i, 'bedsideTable'], [/wardrobe|closet/i, 'wardrobe'], [/chest|drawers|dresser/i, 'chestOfDrawers'],
   [/bookcase|bookshelf/i, 'bookcase'], [/shelf|shelves/i, 'shelves'], [/armchair/i, 'armchair'], [/sofa|couch|settee/i, 'sofa'],
@@ -159,6 +159,41 @@ function stairGroup (g) {
     staircaseCutOutShape: 'M' + cut.map(([u, v]) => `${r7(u)},${r7(v)}`).join(' L') + ' z'
   }
   return { name: 'pieceOfFurniture', attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v !== undefined)), children: [] }
+}
+
+// Two doors of one leaf each, side by side in one line, facing the same way:
+// one door of two leaves over both holes, named and identified as the group,
+// its leaves in the group's order. Otherwise undefined.
+function doorPair (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length !== 2 || !parts.every(p => p.name === 'doorOrWindow' && kids(p, 'sash').length === 1)) return undefined
+  const [a, b] = parts.map(p => p.attrs)
+  const same = (p, q) => Math.abs(p - q) < 0.01
+  const th = f(a.angle, 0)
+  if (!same(f(b.angle, 0), th) || !['elevation', 'height', 'depth'].every(k => same(f(a[k], 0), f(b[k], 0)))) return undefined
+  const ux = Math.cos(th), uy = Math.sin(th)
+  const spans = parts.map(p => {
+    const q = p.attrs, w = f(q.width), mir = q.modelMirrored === 'true' ? -1 : 1
+    const t = f(q.x) * ux + f(q.y) * uy, ww = f(q.wallWidth, 1), wl = f(q.wallLeft, 0)
+    const hole = t + mir * (wl + ww / 2 - 0.5) * w
+    return { p, t, w, mir, from: t - w / 2, to: t + w / 2, holeFrom: hole - ww * w / 2, holeTo: hole + ww * w / 2, off: -f(q.x) * uy + f(q.y) * ux }
+  })
+  if (!same(spans[0].off, spans[1].off)) return undefined
+  const [lo, hi] = [...spans].sort((p, q) => p.holeFrom - q.holeFrom)
+  if (Math.abs(lo.holeTo - hi.holeFrom) > 0.5) return undefined // the holes meet
+  const from = Math.min(lo.from, hi.from), to = Math.max(lo.to, hi.to), W = to - from, mid = (from + to) / 2, off = spans[0].off
+  const r7 = x => String(Math.round(x * 1e7) / 1e7)
+  // each leaf as an unmirrored sash of the whole
+  const sashes = spans.map(({ p, t, w, mir }) => {
+    const sa = kids(p, 'sash')[0].attrs
+    const hinge = t + (mir === 1 ? f(sa.xAxis) - 0.5 : 0.5 - f(sa.xAxis)) * w
+    const turn = v => (mir === 1 ? f(v) : Math.PI - f(v))
+    return { name: 'sash', attrs: { ...sa, xAxis: r7((hinge - from) / W), width: r7(f(sa.width) * w / W), startAngle: r7(turn(sa.startAngle)), endAngle: r7(turn(sa.endAngle)) }, children: [] }
+  })
+  const attrs = { ...a, id: g.attrs.id, x: r7(mid * ux - off * uy), y: r7(mid * uy + off * ux), width: r7(W), wallLeft: r7((lo.holeFrom - from) / W), wallWidth: r7((hi.holeTo - lo.holeFrom) / W) }
+  delete attrs.modelMirrored
+  if (g.attrs.level !== undefined) attrs.level = g.attrs.level
+  return { name: 'doorOrWindow', attrs, children: sashes }
 }
 
 export function convert (xmlText) {
@@ -277,12 +312,12 @@ export function convert (xmlText) {
   if (oneSided) note('lost', null, `${oneSided} one-sided wallAtStart/wallAtEnd references (Sweet Home 3D draws no join for them): no connection written`)
 
   // ---- furniture, doors and windows (groups flattened, group name as a tag) ----
-  // except a group that is one railing or one staircase in several pieces,
+  // except a group that is one railing, one staircase or one double door in several pieces,
   // as the OFP writer makes them: that is read as the one piece it stands for
   const pieces = []
   ;(function walk (els, group, groupLevel) {
     for (const el of els) {
-      const whole = el.name === 'furnitureGroup' ? (railingRun(el) ?? stairGroup(el)) : undefined
+      const whole = el.name === 'furnitureGroup' ? (railingRun(el) ?? stairGroup(el) ?? doorPair(el)) : undefined
       if (whole) pieces.push({ el: whole, group, level: whole.attrs.level ?? el.attrs.level ?? groupLevel })
       else if (el.name === 'furnitureGroup') walk(el.children, [...(group || []), el.attrs.name], el.attrs.level ?? groupLevel)
       else if (['pieceOfFurniture', 'doorOrWindow', 'light', 'shelfUnit'].includes(el.name)) pieces.push({ el, group, level: el.attrs.level ?? groupLevel })

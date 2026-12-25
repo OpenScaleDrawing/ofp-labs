@@ -1356,10 +1356,26 @@ test('openings: a double door is the catalogue\'s double French window with two 
   const op = toOfp(xml).ofp.openings.find(o => o.id === 'garden-doors')
   assertEqual([op.kind, op.operation, op.leaves, op.glazed], ['door', 'swing', 2, true], 'read back')
   assert(!notes.some(n => /garden-doors/.test(n)), `a note about the garden doors: ${notes.join(' | ')}`)
-  // a double door that is not glazed is shown glazed, and says so
+})
+
+test('openings: a solid double door is two of the catalogue\'s doors, hinged at the outer jambs, and reads back as one', () => {
   const solid = toSh3d(example('07-city-apartment'))
-  assertEqual(byId(solid.xml, 'utility-doors').attrs.catalogId, 'eTeks#doubleFrenchWindow126x200', 'the only double door')
-  assert(solid.notes.some(n => /^The door is shown glazed: .*: utility-doors$/.test(n)), `no note: ${solid.notes.join(' | ')}`)
+  const g = byId(solid.xml, 'utility-doors')
+  assertEqual(g.name, 'furnitureGroup', 'a group under the opening\'s id')
+  assertEqual(g.children.map(c => [c.name, c.attrs.catalogId, c.attrs.width, c.attrs.modelMirrored ?? null, c.children.filter(k => k.name === 'sash').length]),
+    [['doorOrWindow', 'eTeks#door', '34.0', null, 1], ['doorOrWindow', 'eTeks#door', '34.0', 'true', 1]], 'two one-leaf doors, the second mirrored')
+  // their holes meet: 32 cm leaves either side of the opening's centre
+  const [a, b] = g.children.map(c => Number(c.attrs.x))
+  assert(Math.abs(b - a - 32) < 1e-6, `the doors' centres are ${b - a} cm apart`)
+  assert(!solid.notes.some(n => /utility-doors/.test(n)), `a note about the utility doors: ${solid.notes.join(' | ')}`)
+  // every hinge and swing reads back, as the comparison sees them
+  const doc = twoLevels()
+  doc.walls = [{ id: 'w', level: 'g', start: [0, 0], end: [8, 0], leftWidth: 0.1, rightWidth: 0.1 }]
+  doc.openings = [['start', 'left'], ['start', 'right'], ['end', 'left'], ['end', 'right']].map(([hingeEnd, swingSide], i) =>
+    ({ id: `d${i}`, wall: 'w', kind: 'door', position: 1 + i * 2, width: 1.4, leaves: 2, hingeEnd, swingSide }))
+  const back = viaSh3d(doc)
+  assertEqual(back.openings.map(o => [o.id, o.leaves, o.hingeEnd, o.swingSide, o.glazed ?? false]), doc.openings.map(o => [o.id, 2, o.hingeEnd, o.swingSide, false]), 'read back')
+  assertEqual(compare(normalise(doc), normalise(back)).filter(d => d.startsWith('openings')), [], 'opening differences')
 })
 
 test('openings: a glazed door is the French window, or for a sliding door the slider window; a solid one stays a door', () => {
@@ -1403,6 +1419,22 @@ test('items: a rug with no color of its own is shown in a color, and says so; a 
   assert(notes.some(n => /^The rug has no color of its own.*: rug$/.test(n)), `no note: ${notes.join(' | ')}`)
   doc.items.find(i => i.id === 'rug').finish = { color: '#123456' }
   assertEqual(byId(toSh3d(doc).xml, 'rug').attrs.color, 'FF123456', 'its own color')
+})
+
+test('items: a wall-hung television is a dark box, not the catalogue television on its foot; a television on a stand is', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  const tv = byId(xml, 'tv').attrs
+  assert(!/flatTV/.test(tv.catalogId ?? ''), `written as ${tv.catalogId}`)
+  assertEqual(tv.color, 'FF1E1E1E', 'the screen color')
+  assert(notes.some(n => /no wall-hung television.*: tv$/.test(n)), `no note: ${notes.join(' | ')}`)
+  assertEqual(toOfp(xml).ofp.items.find(i => i.id === 'tv').type, 'tv', 'read back as a television')
+  const stand = { ...doc.items.find(i => i.id === 'tv'), id: 'tv-stand', type: 'tvStand', host: undefined, elevation: undefined, position: [8, 4] }
+  delete stand.host
+  doc.items.push(stand)
+  const s = toSh3d(doc).xml
+  assertEqual(byId(s, 'tv-stand').attrs.catalogId, 'eTeks#flatTV', 'a television on a stand')
+  assertEqual(toOfp(s).ofp.items.find(i => i.id === 'tv-stand').type, 'tvStand', 'read back as a television on a stand')
 })
 
 // ---- run ----

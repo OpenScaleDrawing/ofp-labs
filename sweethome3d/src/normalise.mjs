@@ -33,6 +33,7 @@ export const EXCLUSIONS = [
     when: src => !(src.vendor === 'sweethome3d' && src.catalogId && !src.extensions?.sweethome3d?.doorOrWindow && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(String(src.extensions?.sweethome3d?.model ?? '')))
   },
   { kind: 'items', props: ['color'], why: 'a rug with no color is given one, to show on a white floor', when: src => src.type === 'rug' && !src.finish?.color },
+  { kind: 'items', props: ['color'], why: 'a wall-hung television with no color is shown as a dark box', when: src => src.type === 'tv' && !src.finish?.color },
   { kind: 'shapes', props: ['dash'], why: 'a dash pattern Sweet Home 3D does not name', when: src => !KEPT_DASH.has(src.style?.dash ?? 'solid') }
 ]
 

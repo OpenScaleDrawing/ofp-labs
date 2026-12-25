@@ -36,7 +36,7 @@ const TYPE_PIECE = {
   toilet: 'toiletUnit', dishwasher: 'dishwasher', washingMachine: 'clothesWasher', tumbleDryer: 'clothesWasher',
   fridge: 'fridge', fridgeFreezer: 'fridgeFreezer', oven: 'oven', rangeCooker: 'cooker', stovetop: 'cooker',
   extractorHood: 'hood', kitchenCabinet: 'kitchenCabinet', kitchenIsland: 'kitchenCabinet', wallCabinet: 'kitchenUpperCabinet',
-  radiator: 'electricRadiator', tv: 'flatTV', tvStand: 'tvUnit', tvUnit: 'tvUnit', uprightPiano: 'piano',
+  radiator: 'electricRadiator', tvStand: 'flatTV', tvUnit: 'tvUnit', uprightPiano: 'piano',
   plant: 'plant', shrub: 'plant', tree: 'plant', picture: 'frame', floorLamp: 'lamp'
 }
 export const BOX = PIECES['eTeks#texturableBox']
@@ -45,16 +45,18 @@ export const forType = type => (TYPE_PIECE[type] ? PIECES[`eTeks#${TYPE_PIECE[ty
 
 // A door or window by OFP kind, operation, leaves and glazing. The default
 // catalogue has no solid double door and no glazed single door other than its
-// French windows, so a door of two or more swinging leaves is the double
-// French window, glazed or not; a glazed swinging door is the French window;
-// a glazed sliding door is the slider window, which is door height.
+// French windows, so a glazed door of two or more swinging leaves is the
+// double French window, and a glazed swinging door the French window; a solid
+// door of two leaves is the door (the writer puts two side by side), and of
+// more the double French window; a glazed sliding door is the slider window,
+// which is door height.
 export function forOpening (kind, operation, leaves = 1, glazed = false) {
   const id = kind === 'doorway' ? 'doorFrame'
     : kind === 'window'
       ? { sliding: 'sliderWindow126x200', verticalSliding: 'doubleHungWindow80x122', fixed: 'fixedWindow85x123' }[operation] ?? (leaves >= 2 ? 'doubleWindow126x123' : 'window85x123')
       : operation === 'verticalSliding' ? 'garageDoor'
         : operation === 'sliding' ? (glazed ? 'sliderWindow126x200' : 'door')
-          : leaves >= 2 ? 'doubleFrenchWindow126x200' : glazed ? 'frenchWindow85x200' : 'door'
+          : leaves >= 3 || (leaves === 2 && glazed) ? 'doubleFrenchWindow126x200' : glazed ? 'frenchWindow85x200' : 'door'
   return PIECES[`eTeks#${id}`]
 }
 

@@ -47,6 +47,9 @@ const argb = c => {
 }
 const UNMOVED = 'Corner left open: the two walls are nearly parallel, or their center lines meet too far away'
 const RUG_COLOR = 'FF8C4A3C' // a muted terracotta
+// The catalogue's only television stands on its own foot; a wall-hung one is
+// written as a box the size of the screen, in near-black.
+const SCREEN_COLOR = 'FF1E1E1E'
 // OFP operations in words
 const OPERATION_WORDS = {
   doubleActing: 'double-acting', pocket: 'pocket', slidingFace: 'barn-style sliding', folding: 'folding', rollUp: 'roll-up',
@@ -244,7 +247,9 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       ? { catalogId: it.catalogId, model: own } : undefined
     if (it.vendor === 'sweethome3d' && it.catalogId && !original) note('changed', it.id, `Item "${it.id}" names the Sweet Home 3D catalogue piece "${it.catalogId}", which is not in the default catalogue; it is written as the default catalogue's piece for its type.`)
     const p = original ?? forType(it.type)
-    if (!p) lose('The catalogue has no piece for this type of item, so it is shown as a plain box of its size', it.id)
+    const screenShown = !p && it.type === 'tv' && !argb(it.finish?.color)
+    if (screenShown) lose('The catalogue has no wall-hung television, so it is shown as a dark box the size of the screen', it.id)
+    else if (!p) lose('The catalogue has no piece for this type of item, so it is shown as a plain box of its size', it.id)
     // the catalogue's box is white, as most floors are: a rug with no colour of its own gets one
     const rugShown = !p && it.type === 'rug' && !argb(it.finish?.color)
     if (rugShown) lose('The rug has no color of its own, so it is shown in terracotta, to stand out from the floor', it.id)
@@ -253,7 +258,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
       x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
       width: cm(it.width), depth: cm(it.depth), height: cm(itHeight),
-      modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : undefined),
+      modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : undefined),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
     }))
@@ -291,7 +296,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     const piece = forOpening(op.kind, operation, op.leaves, op.glazed === true)
     const glassy = piece.catalogId === 'eTeks#frenchWindow85x200' || piece.catalogId === 'eTeks#doubleFrenchWindow126x200' || piece.catalogId === 'eTeks#sliderWindow126x200'
     if (!isWindow && !isDoorway && op.glazed === true && !glassy) lose('The catalogue has no glazed door that opens this way, so the door is shown solid', op.id)
-    if (!isWindow && !isDoorway && op.glazed !== true && glassy) lose('The door is shown glazed: the catalogue\'s only double door is a glazed French window', op.id)
+    if (!isWindow && !isDoorway && op.glazed !== true && glassy) lose('The door is shown glazed: the catalogue has no solid door of more than two leaves, and its double French window is glazed', op.id)
     if (op.finish?.material) lose('The opening\'s material is not kept; only its color is written', op.id)
     if (!SASH_OPS.has(operation) && operation && (op.hingeEnd || op.swingSide || op.leaves > 1)) lose('The opening\'s hinge side, opening side and number of leaves are not kept, as it is shown with no swinging leaf', op.id)
     // The name carries the kind and operation back: the reader works from it.
@@ -332,6 +337,30 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     }
     let angle = Math.atan2(-c.dir[1], c.dir[0])
     if (angle < 0) angle += 2 * Math.PI
+    // A solid pair of swinging leaves: two of the catalogue's doors side by
+    // side, one leaf wide each, the one at the end jamb mirrored so that both
+    // hinge at the outer jambs; grouped under the opening's id.
+    if (operation === 'swing' && !isWindow && !isDoorway && Math.round(op.leaves ?? 1) === 2 && op.glazed !== true) {
+      const hw = op.width / 2, pwk = hw + 2 * FRAME
+      const open = (op.openAngle ?? 90) * Math.PI / 180
+      const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
+      const gid = idFor(op.id)
+      const leaf = (atStart, k) => {
+        const at = [centre[0] + c.dir[0] * (atStart ? -hw / 2 : hw / 2), centre[1] + c.dir[1] * (atStart ? -hw / 2 : hw / 2)]
+        return el('doorOrWindow', {
+          id: partId(`${gid}-leaf-${k}`), level: levelAttr(w), name,
+          x: X(at), y: Y(at), elevation: cm(sill - below), angle: fine(angle),
+          width: cm(pwk), depth: cm(pd), height: cm(ph),
+          wallWidth: fine(hw / pwk), wallLeft: fine(FRAME / pwk), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
+          ...ref(piece), modelMirrored: atStart ? undefined : 'true',
+          color: argb(op.finish?.color), wallThickness: fine(thickness / pd), wallDistance: fine(FRAME / pd), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
+        }, [el('sash', { xAxis: fine(FRAME / pwk), yAxis: fine(front ? (FRAME + thickness) / pd : FRAME / pd), width: fine(hw / pwk), startAngle: '0.0', endAngle: fine(front ? -open : open) })])
+      }
+      // the leaf at hingeEnd's jamb first, as a two-leaf piece lists it
+      const atStartFirst = (op.hingeEnd ?? 'start') === 'start'
+      pieceEls.push(el('furnitureGroup', { id: gid, level: levelAttr(w), name: 'Double door' }, [leaf(atStartFirst, 1), leaf(!atStartFirst, 2)]))
+      continue
+    }
     pieceEls.push(el('doorOrWindow', {
       id: idFor(op.id), level: levelAttr(w), name,
       x: X(centre), y: Y(centre), elevation: cm(sill - below), angle: fine(angle),

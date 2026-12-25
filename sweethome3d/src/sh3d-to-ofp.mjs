@@ -75,6 +75,7 @@ export const itemType = ({ catalogId, tags } = {}) => {
 }
 
 const UNIT_SQUARE = 'M0,0 v1 h1 v-1 z'
+const FLOOR_TOLERANCE = 2 // cm: a hole starting this close to the floor starts at it
 const DASH = { SOLID: 'solid', DOT: 'dotted', DASH: 'dashed', DASH_DOT: 'dashDot', DASH_DOT_DOT: 'dashDotDot' }
 
 function interiorPoint (ring) {
@@ -350,10 +351,17 @@ export function convert (xmlText) {
         if (!best || across < best.across) best = { s, along, across, L }
       }
       const sashes = kids(el, 'sash')
-      const name = `${readableId(a.catalogId)} ${a.name || ''}`
-      // a French window, or a window piece named as a door, is a door
-      const isWindow = /window|hatch/i.test(name) && !/french|door/i.test(name)
-      const isDoorway = /frame/i.test(a.name || '') && !sashes.length && !/window/i.test(name)
+      // Door, window or doorway, and how it opens, from what the file
+      // encodes, never from the name typed for it: the default catalogue's
+      // id says what the piece is (a door frame is a doorway, a garage door a
+      // door), and otherwise an opening whose hole starts at the floor is a
+      // door and any other a window. So the slider window at floor level is
+      // a sliding door.
+      const kindId = readableId(a.catalogId)
+      const holeBottom = f(a.elevation, 0) + h * (1 - f(a.wallTop, 0) - f(a.wallHeight, 1))
+      const atFloor = holeBottom <= FLOOR_TOLERANCE
+      const isDoorway = /frame/i.test(kindId) && !sashes.length
+      const isWindow = !isDoorway && !/door/i.test(kindId) && !atFloor
       if (!best) {
         unhosted++
         asItem = `doorOrWindow "${a.name}" at (${x}, ${y}): no host wall found, written as an item`
@@ -401,9 +409,9 @@ export function convert (xmlText) {
             if (sashes.length > 1) op.leaves = sashes.length
             const open = Math.abs(sweep) * 180 / Math.PI
             if (Math.abs(open - 90) > 0.5 && !isWindow) op.openAngle = r3(Math.min(open, 180))
-          } else if (/slid/i.test(name)) op.operation = 'sliding'
-          else if (/double-hung|hung/i.test(name)) op.operation = 'verticalSliding'
-          else if (!isWindow) note('changed', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
+          } else if (/slider|sliding/i.test(kindId)) op.operation = 'sliding'
+          else if (/hung|garage/i.test(kindId)) op.operation = 'verticalSliding'
+          else if (!isWindow) note('changed', op.id, `door ${op.id}: its catalogue piece does not say how it opens, and it has no sash; operation omitted (reads as swing)`)
         }
         if (op.kind === 'door' && /french|slider/i.test(readableId(a.catalogId))) op.glazed = true
         if (color(a.color)) op.finish = { color: color(a.color) }

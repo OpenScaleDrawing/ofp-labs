@@ -1506,6 +1506,33 @@ test('walls: a glass balustrade says it is drawn as a railing with balusters; ot
   assert(general && !/rail-/.test(general) && /g-left/.test(general), `the general line: ${general}`)
 })
 
+test('sh3d -> ofp: door, window or doorway, and how it opens, come from the catalogue piece and whether the hole starts at the floor, never the name', () => {
+  // our own glazed sliding door, its name taken out: still a sliding door
+  const xml = toSh3d(example('06-modern-open-plan-house')).xml.replace(/ name='Sliding door'/g, " name='x'")
+  const living = toOfp(xml).ofp.openings.find(o => o.id === 'living-doors')
+  assertEqual([living.kind, living.operation, living.glazed], ['door', 'sliding', true], 'the glazed sliding door')
+  const wall = "<wall id='w' xStart='0' yStart='0' xEnd='2000' yEnd='0' height='250' thickness='20'/>"
+  const dw = (id, name, catalogId, x, elevation, height = 200) => `<doorOrWindow id='${id}' name='${name}' ${catalogId ? `catalogId='${catalogId}' ` : ''}x='${x}' y='0' elevation='${elevation}' width='90' depth='20' height='${height}'/>`
+  const home = `<home>${[
+    dw('slider-floor', 'Window', 'eTeks#sliderWindow126x200', 100, 0),
+    dw('slider-sill', 'Door', 'eTeks#sliderWindow126x200', 300, 90, 120),
+    dw('hung', 'Sliding door', 'eTeks#doubleHungWindow80x122', 500, 90, 120),
+    dw('garage', 'Window', 'eTeks#garageDoor', 700, 0),
+    dw('frame', 'Window', 'eTeks#doorFrame', 900, 0),
+    dw('fixed-sill', 'Door', 'eTeks#fixedWindow85x123', 1100, 90, 120),
+    dw('own-floor', 'Window', 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR', 1300, 1),
+    dw('own-sill', 'Door', undefined, 1500, 60, 120)
+  ].join('')}${wall}</home>`
+  const got = Object.fromEntries(toOfp(home).ofp.openings.map(o => [o.id, [o.kind, o.operation ?? null]]))
+  assertEqual(got, {
+    'slider-floor': ['door', 'sliding'], 'slider-sill': ['window', 'sliding'], hung: ['window', 'verticalSliding'], garage: ['door', 'verticalSliding'],
+    frame: ['doorway', null], 'fixed-sill': ['window', null], 'own-floor': ['door', null], 'own-sill': ['window', null]
+  }, 'kind and operation')
+  // a solid sliding door is the catalogue's door, and comes back swinging, as its report says
+  const { notes } = toSh3d(example('anchor-end'))
+  assert(notes.some(n => /^The solid sliding door is shown as the catalogue's door.*: door-slide$/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
 test('items: a rug with no color of its own is shown in a color, and says so; a rug with one keeps it', () => {
   const doc = example('07-city-apartment')
   const { xml, notes } = toSh3d(doc)

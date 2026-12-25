@@ -29,6 +29,10 @@ export const EXCLUSIONS = [
   },
   { kind: 'openings', props: ['kind'], why: 'a gate is written as a door', when: src => src.kind === 'gate' },
   {
+    kind: 'openings', props: ['operation', 'hingeEnd', 'swingSide', 'leaves', 'openAngle'], why: 'a solid sliding door is the catalogue\'s door, which nothing marks as sliding',
+    when: src => src.kind !== 'window' && src.kind !== 'doorway' && src.operation === 'sliding' && src.glazed !== true
+  },
+  {
     kind: 'items', props: ['catalogId'], why: 'an item not read from Sweet Home 3D\'s default catalogue is written as that catalogue\'s piece for its type',
     when: src => !(src.vendor === 'sweethome3d' && src.catalogId && !src.extensions?.sweethome3d?.doorOrWindow && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(String(src.extensions?.sweethome3d?.model ?? '')))
   },

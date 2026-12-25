@@ -351,9 +351,11 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     const glassy = piece.catalogId === 'eTeks#frenchWindow85x200' || piece.catalogId === 'eTeks#doubleFrenchWindow126x200' || piece.catalogId === 'eTeks#sliderWindow126x200'
     if (!isWindow && !isDoorway && op.glazed === true && !glassy) lose('The catalogue has no glazed door that opens this way, so the door is shown solid', op.id)
     if (!isWindow && !isDoorway && op.glazed !== true && glassy) lose('The door is shown glazed: the catalogue has no solid door of more than two leaves, and its double French window is glazed', op.id)
+    if (!isWindow && !isDoorway && operation === 'sliding' && op.glazed !== true) lose('The solid sliding door is shown as the catalogue\'s door; nothing in the file says it slides, so read back into OFP it is a swinging door', op.id)
     if (op.finish?.material) lose('The opening\'s material is not kept; only its color is written', op.id)
     if (!SASH_OPS.has(operation) && operation && (op.hingeEnd || op.swingSide || op.leaves > 1)) lose('The opening\'s hinge side, opening side and number of leaves are not kept, as it is shown with no swinging leaf', op.id)
-    // The name carries the kind and operation back: the reader works from it.
+    // The name is for people; the reader works from the catalogue piece and
+    // whether the hole starts at the floor.
     const name = isDoorway ? 'Door frame'
       : isWindow ? { sliding: 'Slider window', verticalSliding: 'Double-hung window', sideHung: 'Window', fixed: 'Fixed window' }[operation] ?? 'Window'
         : { sliding: 'Sliding door', verticalSliding: 'Hung garage door' }[operation] ?? (op.kind === 'gate' ? 'Gate' : 'Door')

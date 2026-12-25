@@ -362,6 +362,38 @@ export function elementLevel (doc, id) {
   return undefined
 }
 
+// An appliance standing in a kitchen cabinet's footprint (an oven in a tall
+// oven unit, a dishwasher under a run of units), on the same level and
+// overlapping its heights: the cabinet's id, else undefined. The writer makes
+// such an appliance a little narrower than the cabinet and brings it a little
+// forward, so their sides and fronts do not share a plane.
+const BUILT_IN = new Set(['oven', 'dishwasher', 'fridge', 'fridgeFreezer', 'washingMachine', 'tumbleDryer'])
+export const BUILT_IN_NARROWER = 0.02 // m, 1 cm each side
+export const BUILT_IN_FORWARD = 0.005 // m
+export function cabinetAround (item, doc, walls = wallById(doc)) {
+  if (!BUILT_IN.has(item.type)) return undefined
+  const level = it => (it.host ? walls.get(it.host.wall)?.level : it.level)
+  const place = itemPlacement(item, walls)
+  if (!place) return undefined
+  const lo = item.elevation ?? 0, hi = lo + itemHeight(item)
+  const corners = rectangle(place.position, item.width, item.depth, place.rotation)
+  for (const cab of doc.items || []) {
+    if (cab === item || cab.type !== 'kitchenCabinet' || (level(cab) ?? null) !== (level(item) ?? null)) continue
+    const cp = itemPlacement(cab, walls)
+    if (!cp) continue
+    const clo = cab.elevation ?? 0, chi = clo + itemHeight(cab)
+    if (!(lo < chi - 1e-9 && clo < hi - 1e-9)) continue
+    // every corner of the appliance within the cabinet, in the cabinet's frame
+    const a = cp.rotation * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+    const inside = corners.every(([x, y]) => {
+      const dx = x - cp.position[0], dy = y - cp.position[1]
+      return Math.abs(dx * c - dy * s) <= cab.width / 2 + 1e-3 && Math.abs(dx * s + dy * c) <= cab.depth / 2 + 1e-3
+    })
+    if (inside) return cab.id
+  }
+  return undefined
+}
+
 // An item's height, cut down to the underside of a worktop that lies over it
 // on the same level: OFP's kitchen units are the units only, and a unit as
 // tall as the worktop's top would share its top face with the worktop.

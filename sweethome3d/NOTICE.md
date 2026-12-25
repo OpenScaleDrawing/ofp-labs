@@ -22,10 +22,12 @@ licence.
 
 Nothing in this folder is taken from Sweet Home 3D: no code, no models, no
 demo homes, and nothing converted from them. The file format was learnt from
-its published DTD and its source code, read but not copied. Two facts about
+its published DTD and its source code, read but not copied. A few facts about
 catalogue models were measured from the installed models, and nothing of them
 copied: where the staircase's top tread is (0.723 of its height) and which
-side its handrail is on. The `.sh3d`
+side its handrail is on, and, for the door and the two French windows, the
+box round the frame, where the hinges are and the outline of each leaf on
+plan. The `.sh3d`
 files written here hold no 3D model: each piece names a piece of Sweet Home
 3D's default catalogue by its catalogue id and the path of its model inside
 the app (`src/catalogue.mjs` lists those identifiers), and Sweet Home 3D

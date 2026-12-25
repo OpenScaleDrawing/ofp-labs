@@ -26,16 +26,16 @@
     {
       "example": "01-single-room",
       "sh3d": "from-ofp/01-single-room.sh3d",
-      "sh3dSha256": "e68e66ed8e7c4a1df4644acdecd50da746b1d3c868fde824d04ee866bd960c9a",
+      "sh3dSha256": "02518044e19de8fe63e3eb8cca08654b937b5266cfd9ee12693d1fb20de47de5",
       "svg": "from-ofp/01-single-room.svg",
       "fromSh3dSvg": "from-ofp/01-single-room.from-sh3d.svg",
       "readBackValidated": true,
-      "openedInApp": true
+      "openedInApp": false
     },
     {
       "example": "02-open-plan-flat",
       "sh3d": "from-ofp/02-open-plan-flat.sh3d",
-      "sh3dSha256": "72d36dde98cfaafcce5434fcb4636b577db6f5b156badbd962c2d46e469ddfa7",
+      "sh3dSha256": "39d8e8ca55d512c29b34ba51b8f46b149cb8c41aed318dac7953032437a28e90",
       "svg": "from-ofp/02-open-plan-flat.svg",
       "fromSh3dSvg": "from-ofp/02-open-plan-flat.from-sh3d.svg",
       "readBackValidated": true,
@@ -44,7 +44,7 @@
     {
       "example": "03-two-level-house",
       "sh3d": "from-ofp/03-two-level-house.sh3d",
-      "sh3dSha256": "b80e6c292614840edd5ef3dcd61f93e869b75f0a5cc4be6e672b920bdf70ea2d",
+      "sh3dSha256": "b15d85f3279ac5744181a536a0249881a801db660185db91b622b41f32a70e84",
       "svg": "from-ofp/03-two-level-house.svg",
       "fromSh3dSvg": "from-ofp/03-two-level-house.from-sh3d.svg",
       "readBackValidated": true,

@@ -35,8 +35,10 @@ const ext = o => {
   return Object.keys(e).length ? { sweethome3d: e } : undefined
 }
 
-// Name keywords -> OFP item type, first match wins. English names only.
-// Lights other than lamps (pendant, ceiling, wall lights, spotlights) have no
+// Keywords of a catalogue piece's readable id (and, in the catalogue, its
+// tags) -> OFP item type, first match wins. Never the name a file gives a
+// piece, which anyone can type: an item is typed only by what its catalogue
+// piece says it is. Lights other than lamps (pendant, ceiling, wall lights, spotlights) have no
 // OFP type, so they stay "other"; a table, desk or night lamp is a floorLamp,
 // the only light OFP 0.0.1 has.
 const TYPE = [
@@ -61,20 +63,16 @@ const match = text => TYPE.find(([re]) => re.test(text))?.[1] ?? 'other'
 // Only eTeks's catalogue ids are words ("eTeks#bed140x190"); newer ones are
 // random letters, which would match keywords by chance.
 export const readableId = catalogId => (/^eTeks#/.test(catalogId ?? '') ? catalogId.slice(6).replace(/([a-z])([A-Z])/g, '$1 $2') : '')
-// The name decides; then a readable id (a renamed piece keeps the type of its
-// name); then a catalogue piece's tags, since tags list neighbouring things
+// The readable id decides; then a catalogue piece's tags (the catalogue
+// check has them; a saved file does not), since tags list neighbouring things
 // too (a frame is tagged Mirror).
-export const itemType = (name, { catalogId, tags } = {}) => {
-  for (const text of [name, readableId(catalogId), tags]) {
+export const itemType = ({ catalogId, tags } = {}) => {
+  for (const text of [readableId(catalogId), tags]) {
     const t = text ? match(text) : 'other'
     if (t !== 'other') return t
   }
   return 'other'
 }
-
-const USE = [[/bed|chambre/i, 'bedroom'], [/living|lounge|salon|family/i, 'living'], [/dining/i, 'dining'], [/kitchen/i, 'kitchen'],
-  [/bath|shower/i, 'bathroom'], [/toilet|wc/i, 'toilet'], [/laundry|utility/i, 'utility'], [/hall|entr|corridor/i, 'hall'],
-  [/landing/i, 'landing'], [/office|study/i, 'study'], [/storage|closet|cellar|dressing/i, 'storage'], [/garage/i, 'garage']]
 
 const UNIT_SQUARE = 'M0,0 v1 h1 v-1 z'
 const DASH = { SOLID: 'solid', DOT: 'dotted', DASH: 'dashed', DASH_DOT: 'dashDot', DASH_DOT_DOT: 'dashDotDot' }
@@ -99,7 +97,8 @@ function interiorPoint (ring) {
   return c
 }
 
-const isRailing = el => el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(`${el.attrs.name || ''} ${readableId(el.attrs.catalogId)}`)
+// by its catalogue piece, not its name
+const isRailing = el => el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(readableId(el.attrs.catalogId))
 
 // A group of railings end to end along one line: one railing piece over the
 // whole run, named and identified as the group. Otherwise undefined.
@@ -429,7 +428,7 @@ export function convert (xmlText) {
       continue
     }
     const item = {
-      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType(a.name, { catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
+      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType({ catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
       level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) / 100)
     }
     if (f(a.elevation, 0)) item.elevation = r4(f(a.elevation) / 100)
@@ -480,7 +479,6 @@ export function convert (xmlText) {
     const touches = ringTouchesItself(ring)
     if (touches && !a.name) { note('lost', a.id || null, `area ${a.id || ''}: its outline crosses or touches itself, which an OFP ring may not; dropped`); continue }
     if (a.name) {
-      const use = USE.find(([re]) => re.test(a.name))?.[1]
       // the name is drawn at the centre of the polygon's bounding box plus
       // its offsets: that is the OFP room's point when it lies inside
       const cm = kids(rm, 'point').map(p => [f(p.attrs.x), f(p.attrs.y)])
@@ -489,7 +487,8 @@ export function convert (xmlText) {
       const pt = insideRing(namePt, ring) ? namePt : interiorPoint(ring)
       const id = uid(a.id || `room-${ofp.rooms.length}`)
       if (touches) note('changed', id, `room ${id}: its outline crosses or touches itself, which an OFP ring may not; written without derived.polygon (its outline is found from the walls)`)
-      ofp.rooms.push({ id, name: a.name, use, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
+      // Sweet Home 3D has no room types: the room keeps its name, and no use
+      ofp.rooms.push({ id, name: a.name, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
     } else {
       ofp.areas.push({ id: uid(a.id || `area-${ofp.areas.length}`), level: lvl(a.level), polygon: { outer: ring }, floorFinish, extensions: roomExt })
     }

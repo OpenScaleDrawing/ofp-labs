@@ -10,7 +10,7 @@
 
 import {
   levelIndex, wallById, joinedCentres, itemHeightUnderWorktops, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
-  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
+  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround
 } from './ofp.mjs'
 import { ringArea, worktopPieces } from './geometry.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
@@ -32,6 +32,7 @@ export const EXCLUSIONS = [
     kind: 'items', props: ['catalogId'], why: 'an item not read from Sweet Home 3D\'s default catalogue is written as that catalogue\'s piece for its type',
     when: src => !(src.vendor === 'sweethome3d' && src.catalogId && !src.extensions?.sweethome3d?.doorOrWindow && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(String(src.extensions?.sweethome3d?.model ?? '')))
   },
+  { kind: 'items', props: ['centre', 'width'], why: 'an appliance standing in a cabinet is written a little narrower and a little forward', when: src => src.inCabinet !== undefined },
   { kind: 'items', props: ['color'], why: 'a rug with no color is given one, to show on a white floor', when: src => src.type === 'rug' && !src.finish?.color },
   { kind: 'items', props: ['color'], why: 'a wall-hung television with no color is shown as a dark box', when: src => src.type === 'tv' && !src.finish?.color },
   { kind: 'shapes', props: ['dash'], why: 'a dash pattern Sweet Home 3D does not name', when: src => !KEPT_DASH.has(src.style?.dash ?? 'solid') }
@@ -114,7 +115,9 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
       out.stairs[id(it.id)] = { level, ring: canonRing(rectangle(place.position, it.width, it.depth, place.rotation)) }
       continue
     }
-    src.items[id(it.id)] = it
+    // the source as compared, marked when it stands in a cabinet (EXCLUSIONS)
+    const cabinet = cabinetAround(it, doc, walls)
+    src.items[id(it.id)] = cabinet === undefined ? it : { ...it, inCabinet: cabinet }
     out.items[id(it.id)] = {
       level, centre: place.position, width: it.width, depth: it.depth, height: itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
       rotation: place.rotation, mirror: !!it.mirror, color: it.finish?.color, name: it.name ?? it.type,

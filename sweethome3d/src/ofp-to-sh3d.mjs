@@ -13,10 +13,11 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, forType, forOpening } from './catalogue.mjs'
+import { BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
-  labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts
+  labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
+  cabinetAround, BUILT_IN_NARROWER, BUILT_IN_FORWARD
 } from './ofp.mjs'
 import { insideRing, worktopPieces } from './geometry.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
@@ -24,7 +25,7 @@ import { roomOutline as findOutline } from './room-outline.mjs'
 import { entryOf } from './entries.mjs'
 
 export const FORMAT_VERSION = '7400'
-const FRAME = 0.01 // how far a door or window frame reaches past its hole, m
+export const FRAME = 0.01 // how far a door or window frame reaches past its hole, m
 
 const fmt = v => {
   const r = Math.round(v * 10000) / 10000 + 0
@@ -84,6 +85,45 @@ const DASH = { solid: 'SOLID', dotted: 'DOT', dashed: 'DASH', dashDot: 'DASH_DOT
 
 // flipSash writes every leaf on the wrong side: a fault injected on purpose,
 // so a test can show the consistency check catches it.
+// A door of the catalogue's whose model can open (HINGED), with its leaves
+// turned by `open` radians to its front or back: the box round it, in metres
+// from the closed piece's centre (x across, z to the front, before any
+// mirroring), and a transformation for each leaf. Sweet Home 3D turns the
+// leaf in the model's own coordinates and then stretches the whole model to
+// the piece, so each turn is written as D⁻¹RD about the hinge, D the stretch
+// of the closed door: the leaf then turns rigidly at the piece's size, and the
+// stretch, worked out again from the opened model's box, comes out the same.
+// Null when the model has no hinges or the door is closed.
+function swungOpen (catalogId, { pw, pd, open, front }) {
+  const m = HINGED[catalogId]
+  if (!m || !(open > 1e-9)) return null
+  const leafPts = m.leaves.flatMap(l => l.outline)
+  const all = [0, 1].map(k => [Math.min(m.frame[k][0], ...leafPts.map(p => p[k])), Math.max(m.frame[k][1], ...leafPts.map(p => p[k]))])
+  const dx = pw / (all[0][1] - all[0][0]), dz = pd / (all[1][1] - all[1][0])
+  const c0 = [(all[0][0] + all[0][1]) / 2, (all[1][0] + all[1][1]) / 2]
+  const local = ([x, z]) => [dx * (x - c0[0]), dz * (z - c0[1])]
+  const corners = b => [[b[0][0], b[1][0]], [b[0][1], b[1][0]], [b[0][1], b[1][1]], [b[0][0], b[1][1]]]
+  const pts = corners(m.frame).map(local)
+  const transformations = []
+  for (const l of m.leaves) {
+    // positive turns carry a left-hinged leaf's free edge to the front
+    const a = (l.side === 'left' ? 1 : -1) * (front ? 1 : -1) * open
+    const c = Math.cos(a), s = Math.sin(a)
+    const h = local(l.pivot)
+    for (const q of l.outline.map(local)) {
+      const v = [q[0] - h[0], q[1] - h[1]]
+      pts.push([h[0] + c * v[0] - s * v[1], h[1] + s * v[0] + c * v[1]])
+    }
+    const [hx, hz] = l.pivot
+    const a00 = c, a02 = -s * dz / dx, a20 = s * dx / dz, a22 = c
+    const tx = hx - (a00 * hx + a02 * hz), tz = hz - (a20 * hx + a22 * hz)
+    // three rows of four: x, y and z, each with its translation last
+    transformations.push(el('transformation', { name: l.hinge, matrix: [a00, 0, a02, tx, 0, 1, 0, 0, a20, 0, a22, tz].map(fine).join(' ') }))
+  }
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1])
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), transformations }
+}
+
 export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
   const notes = [], entries = []
@@ -194,7 +234,8 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       const length = Math.hypot(c.end[0] - c.start[0], c.end[1] - c.start[1])
       let angle = Math.atan2(-(c.end[1] - c.start[1]), c.end[0] - c.start[0])
       if (angle < 0) angle += 2 * Math.PI
-      if (w.material) lose('The wall\'s material is not kept; only its colors are written', w.id)
+      if (w.material?.material === 'glass') lose('A glass balustrade is drawn as the catalogue\'s railing with balusters, which has no glass panel', w.id)
+      else if (w.material) lose('The wall\'s material is not kept; only its colors are written', w.id)
       for (const side of ['leftFinish', 'rightFinish']) if (w[side]) lose(`The balustrade's ${side === 'leftFinish' ? 'left' : 'right'}-hand finish is not kept: it is the catalogue's railing`, w.id)
       if (w.connections?.length) lose('The balustrade is not joined to the walls it meets: it is a railing, which Sweet Home 3D does not join', w.id)
       // The catalogue's railing stretches with its width, posts and all, so a
@@ -256,11 +297,21 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     // the catalogue's box is white, as most floors are: a rug with no colour of its own gets one
     const rugShown = !p && it.type === 'rug' && !argb(it.finish?.color)
     if (rugShown) lose('The rug has no color of its own, so it is shown in terracotta, to stand out from the floor', it.id)
+    // an appliance in a cabinet's footprint: a little narrower, and a little
+    // forward of the cabinet's front (at rotation 0 an item faces down the page)
+    const cabinet = cabinetAround(it, doc, walls)
+    let at = place.position, width = it.width
+    if (cabinet && it.width > 2 * BUILT_IN_NARROWER) {
+      const r = place.rotation * Math.PI / 180
+      at = [at[0] - Math.sin(r) * BUILT_IN_FORWARD, at[1] - Math.cos(r) * BUILT_IN_FORWARD]
+      width = it.width - BUILT_IN_NARROWER
+      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${cabinet}` })
+    }
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
       ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
-      x: X(place.position), y: Y(place.position), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
-      width: cm(it.width), depth: cm(it.depth), height: cm(itHeight),
+      x: X(at), y: Y(at), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
+      width: cm(width), depth: cm(it.depth), height: cm(itHeight),
       modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : undefined),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
@@ -321,57 +372,71 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     const thickness = Math.max(c.thickness, 0.01)
     const below = sill >= FRAME ? FRAME : 0
     const pw = op.width + 2 * FRAME, ph = height + FRAME + below, pd = thickness + 2 * FRAME
-    const sashes = []
+    // Leaves, in the piece's own frame before any mirroring, in metres from
+    // its centre: x along the wall from its start, z out to its front (the
+    // wall's right side). A door of one leaf is the catalogue's door, whose
+    // hinges are on its left: hinged at the end, it is mirrored.
+    const sashSpecs = []
+    let mirrored = false
+    const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
+    const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
     if (SASH_OPS.has(operation)) {
       const n = Math.max(1, Math.round(op.leaves ?? 1))
-      const open = (isWindow ? 90 : op.openAngle ?? 90) * Math.PI / 180
-      const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
       const hingeAtStart = (op.hingeEnd ?? 'start') === 'start'
+      if (n === 1 && !isWindow) mirrored = !hingeAtStart
       for (let k = 0; k < n; k++) {
         // the first leaf is hinged at hingeEnd's jamb; a pair opens from both jambs
-        const atStart = n === 2 ? (k === 0) === hingeAtStart : hingeAtStart
+        const atStart = n === 1 && !isWindow ? true : n === 2 ? (k === 0) === hingeAtStart : hingeAtStart
         // hinges at the hole's jambs, not the frame's outer edge
         const along = n === 2 ? (atStart ? 0 : op.width) : atStart ? k * op.width / n : op.width - k * op.width / n
-        const xAxis = (FRAME + along) / pw
-        const startAngle = atStart ? 0 : Math.PI
-        const endAngle = atStart ? (front ? -open : open) : (front ? Math.PI + open : Math.PI - open)
-        sashes.push(el('sash', { xAxis: fine(xAxis), yAxis: fine(front ? (FRAME + thickness) / pd : FRAME / pd), width: fine(op.width / n / pw), startAngle: fine(startAngle), endAngle: fine(endAngle) }))
+        sashSpecs.push({
+          x: -op.width / 2 + along, z: front ? thickness / 2 : -thickness / 2, width: op.width / n,
+          startAngle: atStart ? 0 : Math.PI, endAngle: atStart ? (front ? -open : open) : (front ? Math.PI + open : Math.PI - open)
+        })
       }
     }
     let angle = Math.atan2(-c.dir[1], c.dir[0])
     if (angle < 0) angle += 2 * Math.PI
+    const right = [c.dir[1], -c.dir[0]]
+    // A swinging door is written open by its openAngle, where the catalogue's
+    // model can open (HINGED): the leaf turned on its hinges, and the piece as
+    // big as the door with its leaf open, as Sweet Home 3D sizes it.
+    const canOpen = operation === 'swing' && !isWindow && !isDoorway
+    const doorEl = (id, at, pwX, holeW, specs, mirror) => {
+      const opened = canOpen ? swungOpen(piece.catalogId, { pw: pwX, pd, open, front }) : null
+      const box = opened ?? { minX: -pwX / 2, maxX: pwX / 2, minZ: -pd / 2, maxZ: pd / 2, transformations: [] }
+      const W = box.maxX - box.minX, D = box.maxZ - box.minZ
+      const ox = (box.minX + box.maxX) / 2 * (mirror ? -1 : 1), oz = (box.minZ + box.maxZ) / 2
+      const where = [at[0] + c.dir[0] * ox + right[0] * oz, at[1] + c.dir[1] * ox + right[1] * oz]
+      return el('doorOrWindow', {
+        id, level: levelAttr(w), name,
+        x: X(where), y: Y(where), elevation: cm(sill - below), angle: fine(angle),
+        width: cm(W), depth: cm(D), height: cm(ph),
+        wallWidth: fine(holeW / W), wallLeft: fine((-holeW / 2 - box.minX) / W), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
+        ...ref(piece), modelMirrored: mirror ? 'true' : undefined,
+        color: argb(op.finish?.color), wallThickness: fine(thickness / D), wallDistance: fine((-thickness / 2 - box.minZ) / D), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
+      }, [
+        ...specs.map(sp => el('sash', { xAxis: fine((sp.x - box.minX) / W), yAxis: fine((sp.z - box.minZ) / D), width: fine(sp.width / W), startAngle: fine(sp.startAngle), endAngle: fine(sp.endAngle) })),
+        ...box.transformations
+      ])
+    }
     // A solid pair of swinging leaves: two of the catalogue's doors side by
     // side, one leaf wide each, the one at the end jamb mirrored so that both
     // hinge at the outer jambs; grouped under the opening's id.
-    if (operation === 'swing' && !isWindow && !isDoorway && Math.round(op.leaves ?? 1) === 2 && op.glazed !== true) {
+    if (canOpen && Math.round(op.leaves ?? 1) === 2 && op.glazed !== true) {
       const hw = op.width / 2, pwk = hw + 2 * FRAME
-      const open = (op.openAngle ?? 90) * Math.PI / 180
-      const front = ((op.swingSide ?? 'left') === 'right') !== (flipSash === true)
       const gid = idFor(op.id)
       const leaf = (atStart, k) => {
         const at = [centre[0] + c.dir[0] * (atStart ? -hw / 2 : hw / 2), centre[1] + c.dir[1] * (atStart ? -hw / 2 : hw / 2)]
-        return el('doorOrWindow', {
-          id: partId(`${gid}-leaf-${k}`), level: levelAttr(w), name,
-          x: X(at), y: Y(at), elevation: cm(sill - below), angle: fine(angle),
-          width: cm(pwk), depth: cm(pd), height: cm(ph),
-          wallWidth: fine(hw / pwk), wallLeft: fine(FRAME / pwk), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
-          ...ref(piece), modelMirrored: atStart ? undefined : 'true',
-          color: argb(op.finish?.color), wallThickness: fine(thickness / pd), wallDistance: fine(FRAME / pd), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
-        }, [el('sash', { xAxis: fine(FRAME / pwk), yAxis: fine(front ? (FRAME + thickness) / pd : FRAME / pd), width: fine(hw / pwk), startAngle: '0.0', endAngle: fine(front ? -open : open) })])
+        const spec = { x: -hw / 2, z: front ? thickness / 2 : -thickness / 2, width: hw, startAngle: 0, endAngle: front ? -open : open }
+        return doorEl(partId(`${gid}-leaf-${k}`), at, pwk, hw, [spec], !atStart)
       }
       // the leaf at hingeEnd's jamb first, as a two-leaf piece lists it
       const atStartFirst = (op.hingeEnd ?? 'start') === 'start'
       pieceEls.push(el('furnitureGroup', { id: gid, level: levelAttr(w), name: 'Double door' }, [leaf(atStartFirst, 1), leaf(!atStartFirst, 2)]))
       continue
     }
-    pieceEls.push(el('doorOrWindow', {
-      id: idFor(op.id), level: levelAttr(w), name,
-      x: X(centre), y: Y(centre), elevation: cm(sill - below), angle: fine(angle),
-      width: cm(pw), depth: cm(pd), height: cm(ph),
-      wallWidth: fine(op.width / pw), wallLeft: fine(FRAME / pw), wallHeight: fine(height / ph), wallTop: fine(FRAME / ph),
-      ...ref(piece),
-      color: argb(op.finish?.color), wallThickness: fine(thickness / pd), wallDistance: fine(FRAME / pd), cutOutShape, wallCutOutOnBothSides: 'true', boundToWall: 'true'
-    }, sashes))
+    pieceEls.push(doorEl(idFor(op.id), centre, pw, op.width, sashSpecs, mirrored))
   }
 
   // ---- stairs: the catalogue's staircase for each flight, a box for each landing ----

@@ -16,8 +16,8 @@ import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../bin/zip.mjs'
-import { PIECES, STAIRCASE_CLIMB } from '../src/catalogue.mjs'
-import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
+import { PIECES, STAIRCASE_CLIMB, HINGED } from '../src/catalogue.mjs'
+import { convert as toSh3d, FORMAT_VERSION, FRAME } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
 import { readSh3d, listZip, embeddedEntry, isHomeXml, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES, INFLATE_SLICE } from '../src/read-sh3d.mjs'
 import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib'
@@ -826,6 +826,7 @@ const REQUIRED = {
   pieceOfFurniture: ['name', 'x', 'y', 'width', 'depth', 'height'],
   doorOrWindow: ['name', 'x', 'y', 'width', 'depth', 'height'],
   furnitureGroup: ['name'],
+  transformation: ['name', 'matrix'],
   sash: ['xAxis', 'yAxis', 'width', 'startAngle', 'endAngle'],
   wall: ['id', 'xStart', 'yStart', 'xEnd', 'yEnd', 'thickness'],
   room: [],
@@ -1173,9 +1174,10 @@ test('levels: elevationIndex orders only the levels that share an elevation', ()
   assertEqual(homeOf(toSh3d(doc).xml).children.filter(c => c.name === 'level').map(l => l.attrs.elevationIndex), ['0', '0', '0', '1'], 'elevationIndex')
 })
 
-test('openings: every door and window frame reaches past its hole, so no frame face lies in a reveal or a wall face', () => {
+// (an open door's piece is the box round its open leaf: see the test of open doors)
+test('openings: every closed door and window frame reaches past its hole, so no frame face lies in a reveal or a wall face', () => {
   for (const name of ofpFixtures()) {
-    for (const p of homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'doorOrWindow')) {
+    for (const p of homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'doorOrWindow' && !c.children.some(k => k.name === 'transformation'))) {
       const a = Object.fromEntries(Object.entries(p.attrs).map(([k, v]) => [k, +v]))
       assert(a.wallLeft > 0 && a.wallLeft + a.wallWidth < 1, `${name} ${p.attrs.id}: frame does not reach past the jambs`)
       assert(a.wallTop > 0 && a.wallTop + a.wallHeight <= 1, `${name} ${p.attrs.id}: frame does not reach above the head`)
@@ -1193,20 +1195,32 @@ test('worktops: a unit under a worktop stops at its underside', () => {
 // ---- item types and the catalogue check ----
 
 test('item types: a random catalogue id matches no keyword; a readable one does', () => {
-  assertEqual(itemType('Black Wall lamp', { catalogId: 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' }), 'other', 'random id')
-  assertEqual(itemType(undefined, { catalogId: 'eTeks#bedsideTable' }), 'bedsideTable', 'eTeks id')
+  assertEqual(itemType({ catalogId: 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' }), 'other', 'random id')
+  assertEqual(itemType({ catalogId: 'eTeks#bedsideTable' }), 'bedsideTable', 'eTeks id')
+  assertEqual(itemType({}), 'other', 'no catalogue piece')
 })
 
-test('item types: the name decides before the tags, and the order of rules holds', () => {
-  assertEqual(itemType('Frame', { tags: 'Default, Photo, Picture, Mirror' }), 'picture', 'frame tagged mirror')
-  assertEqual(itemType('Cooker', { tags: 'Stove, Oven' }), 'rangeCooker', 'cooker tagged oven')
-  assertEqual(itemType('Gray table lamp'), 'floorLamp', 'table lamp')
-  assertEqual(itemType('Pendant lamp'), 'other', 'pendant lamp: OFP has no hanging light')
-  assertEqual(itemType('Black Standard Stovetop'), 'stovetop', 'stovetop')
-  assertEqual(itemType('Bar chair'), 'barStool', 'bar chair')
-  assertEqual(itemType('Mannequin', { tags: 'Default, Bed' }), 'bed', 'tags used when the name says nothing')
-  assertEqual(itemType('Sofa', { catalogId: 'eTeks#armchair' }), 'sofa', 'a renamed piece keeps its name\'s type')
-  assertEqual([itemType('Orange tree'), itemType('Range hood'), itemType('Range cooker')], ['tree', 'extractorHood', 'rangeCooker'], 'range')
+test('item types: the id decides before the tags, and the order of rules holds', () => {
+  assertEqual(itemType({ catalogId: 'eTeks#frame', tags: 'Default, Photo, Picture, Mirror' }), 'picture', 'frame tagged mirror')
+  assertEqual(itemType({ catalogId: 'eTeks#cooker', tags: 'Stove, Oven' }), 'rangeCooker', 'cooker tagged oven')
+  assertEqual(itemType({ catalogId: 'eTeks#armchair', tags: 'Sofa' }), 'armchair', 'the id before the tags')
+  assertEqual(itemType({ catalogId: 'SpaceMushrooms#xyz', tags: 'Default, Bed' }), 'bed', 'tags when the id says nothing')
+  // the order of the rules, on tags as the catalogue gives them
+  assertEqual(['Gray table lamp', 'Pendant lamp', 'Black Standard Stovetop', 'Bar chair', 'Orange tree', 'Range hood', 'Range cooker'].map(tags => itemType({ tags })),
+    ['floorLamp', 'other', 'stovetop', 'barStool', 'tree', 'extractorHood', 'rangeCooker'], 'rules')
+})
+
+test('sh3d -> ofp: an item is typed by its catalogue piece, never by the name typed in the file; a room gets no use', () => {
+  const xml = "<home><pieceOfFurniture id='a' name='Lit double' catalogId='eTeks#bed140x190' x='0' y='0' width='140' depth='190' height='50'/>" +
+    "<pieceOfFurniture id='b' name='Sofa' catalogId='eTeks#armchair' x='300' y='0' width='80' depth='80' height='80'/>" +
+    "<pieceOfFurniture id='c' name='Sofa' catalogId='SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' x='500' y='0' width='200' depth='90' height='80'/>" +
+    "<pieceOfFurniture id='d' name='Balustrade' catalogId='eTeks#texturableBox' x='0' y='300' width='200' depth='5' height='90'/>" +
+    "<pieceOfFurniture id='e' name='Garde-corps' catalogId='eTeks#railing' x='0' y='400' width='200' depth='5' height='90'/>" +
+    "<room id='r' name='Kitchen'><point x='0' y='0'/><point x='400' y='0'/><point x='400' y='300'/><point x='0' y='300'/></room></home>"
+  const { ofp } = toOfp(xml)
+  assertEqual(ofp.items.map(i => [i.id, i.name, i.type]), [['a', 'Lit double', 'doubleBed'], ['b', 'Sofa', 'armchair'], ['c', 'Sofa', 'other'], ['d', 'Balustrade', 'other']], 'items')
+  assertEqual(ofp.walls.map(w => [w.id, w.name, w.construction]), [['e', 'Garde-corps', 'open']], 'a railing by its catalogue piece')
+  assertEqual([ofp.rooms[0].name, 'use' in ofp.rooms[0]], ['Kitchen', false], 'room')
 })
 
 test('catalogue check: reads .properties escapes, and skips, never passes, with no catalogue', () => {
@@ -1363,10 +1377,11 @@ test('openings: a solid double door is two of the catalogue\'s doors, hinged at 
   const g = byId(solid.xml, 'utility-doors')
   assertEqual(g.name, 'furnitureGroup', 'a group under the opening\'s id')
   assertEqual(g.children.map(c => [c.name, c.attrs.catalogId, c.attrs.width, c.attrs.modelMirrored ?? null, c.children.filter(k => k.name === 'sash').length]),
-    [['doorOrWindow', 'eTeks#door', '34.0', null, 1], ['doorOrWindow', 'eTeks#door', '34.0', 'true', 1]], 'two one-leaf doors, the second mirrored')
+    [['doorOrWindow', 'eTeks#door', '40.6234', null, 1], ['doorOrWindow', 'eTeks#door', '40.6234', 'true', 1]], 'two one-leaf doors, open, the second mirrored')
   // their holes meet: 32 cm leaves either side of the opening's centre
-  const [a, b] = g.children.map(c => Number(c.attrs.x))
-  assert(Math.abs(b - a - 32) < 1e-6, `the doors' centres are ${b - a} cm apart`)
+  const holeCentre = c => Number(c.attrs.x) + (c.attrs.modelMirrored === 'true' ? -1 : 1) * (Number(c.attrs.wallLeft) + Number(c.attrs.wallWidth) / 2 - 0.5) * Number(c.attrs.width)
+  const [a, b] = g.children.map(holeCentre)
+  assert(Math.abs(b - a - 32) < 1e-4, `the holes' centres are ${b - a} cm apart`)
   assert(!solid.notes.some(n => /utility-doors/.test(n)), `a note about the utility doors: ${solid.notes.join(' | ')}`)
   // every hinge and swing reads back, as the comparison sees them
   const doc = twoLevels()
@@ -1412,6 +1427,85 @@ test('walls: a long balustrade is a row of railings near their own length, and r
   assertEqual(toOfp(gap).ofp.walls.map(w => w.id), ['a', 'b'], 'railings with a gap')
 })
 
+// Sweet Home 3D turns each leaf by its transformation in the model's own
+// coordinates, then stretches the model's box to the piece. Done here the same
+// way, every open door must keep the closed door's stretch (so the leaf turns
+// rigidly) and have its leaf at its openAngle.
+test('openings: a swinging door is written open by its openAngle, its leaf turned on its hinges as Sweet Home 3D turns it', () => {
+  let n = 0
+  for (const name of ['07-city-apartment', '05-victorian-semi', '01-single-room']) {
+    const doc = example(name)
+    for (const p of descendants(homeOf(toSh3d(doc).xml)).filter(c => c.name === 'doorOrWindow' && HINGED[c.attrs.catalogId])) {
+      const a = Object.fromEntries(Object.entries(p.attrs).map(([k, v]) => [k, Number(v)]))
+      const model = HINGED[p.attrs.catalogId]
+      const moves = p.children.filter(c => c.name === 'transformation')
+      const opId = p.attrs.id.replace(/-leaf-\d$/, '')
+      const op = doc.openings.find(o => o.id === opId)
+      const openAngle = op.openAngle ?? 90
+      if (openAngle === 0) { assertEqual(moves.length, 0, `${p.attrs.id}: closed, but turned`); continue }
+      assertEqual(moves.map(m => m.attrs.name), model.leaves.map(l => l.hinge), `${p.attrs.id}: one turn per hinge`)
+      const W = a.width / 100, D = a.depth / 100
+      const holeW = a.wallWidth * W, t = a.wallThickness * D
+      const leafPts = model.leaves.flatMap(l => l.outline)
+      const mw = Math.max(model.frame[0][1], ...leafPts.map(q => q[0])) - Math.min(model.frame[0][0], ...leafPts.map(q => q[0]))
+      const md = Math.max(model.frame[1][1], ...leafPts.map(q => q[1])) - Math.min(model.frame[1][0], ...leafPts.map(q => q[1]))
+      const dx = (holeW + 2 * FRAME) / mw, dz = (t + 2 * FRAME) / md
+      // the model with its leaves turned, and the stretch that fits it to the piece
+      const pts = [[model.frame[0][0], model.frame[1][0]], [model.frame[0][1], model.frame[1][1]]]
+      const turned = []
+      model.leaves.forEach((l, k) => {
+        const m = moves[k].attrs.matrix.split(' ').map(Number)
+        const apply = ([x, z]) => [m[0] * x + m[2] * z + m[3], m[8] * x + m[10] * z + m[11]]
+        pts.push(...l.outline.map(apply))
+        turned.push({ l, apply })
+      })
+      const sx = W / (Math.max(...pts.map(q => q[0])) - Math.min(...pts.map(q => q[0])))
+      const sz = D / (Math.max(...pts.map(q => q[1])) - Math.min(...pts.map(q => q[1])))
+      assert(Math.abs(sx - dx) < 1e-5 * dx && Math.abs(sz - dz) < 1e-5 * dz, `${p.attrs.id}: stretched ${sx}, ${sz}, not the closed door's ${dx}, ${dz}`)
+      for (const { l, apply } of turned) {
+        const h = l.pivot, q = apply([h[0] + (l.side === 'left' ? 0.5 : -0.5), h[1]]), hh = apply(h)
+        const turn = Math.atan2(sz * (q[1] - hh[1]), sx * (q[0] - hh[0]) * (l.side === 'left' ? 1 : -1)) * 180 / Math.PI
+        assert(Math.abs(Math.abs(turn) - openAngle) < 1e-4, `${p.attrs.id} ${l.hinge}: turned ${turn}°, not ${openAngle}°`)
+      }
+      n++
+    }
+  }
+  assert(n >= 10, `precondition: only ${n} open doors checked`)
+  // closed: no turn, and the piece is the closed door
+  const doc = example('01-single-room')
+  doc.openings.find(o => o.id === 'door-1').openAngle = 0
+  const d = byId(toSh3d(doc).xml, 'door-1')
+  assertEqual([d.children.filter(c => c.name === 'transformation').length, d.attrs.width], [0, '92.0'], 'a closed door')
+  // and the angle reads back
+  doc.openings.find(o => o.id === 'door-1').openAngle = 60
+  assertEqual(viaSh3d(doc).openings.find(o => o.id === 'door-1').openAngle, 60, 'openAngle read back')
+})
+
+test('items: an appliance standing in a cabinet is a little narrower and a little forward of it, and says so', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  const oven = byId(xml, 'oven').attrs, unit = byId(xml, 'oven-unit').attrs
+  assertEqual([unit.x, unit.y, unit.width, unit.depth], ['720.0', '-30.0', '60.0', '60.0'], 'the cabinet as it is')
+  // the oven faces up the page (rotation 180), into the kitchen: forward is +y in OFP, -y in Sweet Home 3D
+  assertEqual([oven.x, oven.y, oven.width, oven.depth], ['720.0', '-30.5', '58.0', '60.0'], 'the oven: 2 cm narrower, 5 mm forward, as deep')
+  assert(notes.some(n => /^The appliance stands in a cabinet, .*: oven \(in oven-unit\), dishwasher \(in units\)$/.test(n)), `no note: ${notes.join(' | ')}`)
+  // the fridge stands beside the cabinets, not in one
+  assertEqual(byId(xml, 'fridge').attrs.width, '60.0', 'the fridge')
+  // the trip back excuses the change, and only that
+  const back = viaSh3d(doc)
+  assertEqual(compare(normalise(doc), normalise(back)).filter(d => /oven|dishwasher/.test(d)), [], 'compared')
+  const moved = structuredClone(back)
+  moved.items.find(i => i.id === 'oven').height = 0.7
+  assert(compare(normalise(doc), normalise(moved)).some(d => /items oven\.height/.test(d)), 'a real change to the oven is still seen')
+})
+
+test('walls: a glass balustrade says it is drawn as a railing with balusters; other walls keep the general line', () => {
+  const { notes } = toSh3d(example('06-modern-open-plan-house'))
+  assert(notes.includes('A glass balustrade is drawn as the catalogue\'s railing with balusters, which has no glass panel: rail-1, rail-2, rail-3, rail-left, rail-rear, rail-right'), `no note: ${notes.join(' | ')}`)
+  const general = notes.find(n => n.startsWith('The wall\'s material is not kept; only its colors are written: '))
+  assert(general && !/rail-/.test(general) && /g-left/.test(general), `the general line: ${general}`)
+})
+
 test('items: a rug with no color of its own is shown in a color, and says so; a rug with one keeps it', () => {
   const doc = example('07-city-apartment')
   const { xml, notes } = toSh3d(doc)
@@ -1444,7 +1538,8 @@ test('items: a wall-hung television is a dark box, not the catalogue television 
   assert(!/flatTV/.test(tv.catalogId ?? ''), `written as ${tv.catalogId}`)
   assertEqual(tv.color, 'FF1E1E1E', 'the screen color')
   assert(notes.some(n => /no wall-hung television.*: tv$/.test(n)), `no note: ${notes.join(' | ')}`)
-  assertEqual(toOfp(xml).ofp.items.find(i => i.id === 'tv').type, 'tv', 'read back as a television')
+  // a plain box says nothing of what it is, so it reads back as a general item
+  assertEqual(toOfp(xml).ofp.items.find(i => i.id === 'tv').type, 'other', 'read back as a general item')
   const stand = { ...doc.items.find(i => i.id === 'tv'), id: 'tv-stand', type: 'tvStand', host: undefined, elevation: undefined, position: [8, 4] }
   delete stand.host
   doc.items.push(stand)

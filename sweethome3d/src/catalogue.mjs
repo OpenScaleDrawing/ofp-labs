@@ -60,6 +60,42 @@ export function forOpening (kind, operation, leaves = 1, glazed = false) {
   return PIECES[`eTeks#${id}`]
 }
 
+// Doors whose leaves Sweet Home 3D can swing open (6.0 and later). Their
+// models name each hinge `sweethome3d_hinge_N` and the leaf on it
+// `sweethome3d_opening_on_hinge_N`; a `transformation` named after the hinge
+// turns the leaf, in the model's own coordinates. What the writer needs of
+// each model, measured from it in metres (x across, z out to the front): the
+// frame's box, and for each leaf its hinge side, the centre of its hinges, and
+// the outline round it on plan, so that the opened door's size comes out as
+// Sweet Home 3D measures it. A few numbers, not the model, are kept.
+export const HINGED = {
+  'eTeks#door': {
+    frame: [[-0.4575, 0.4575], [-0.0755, 0.0195]],
+    leaves: [{
+      hinge: 'sweethome3d_hinge_1', side: 'left', pivot: [-0.411, 0.0285],
+      outline: [[-0.4125, -0.02], [0.248, -0.0766], [0.2848, -0.0777], [0.2997, -0.0777], [0.3293, -0.0767], [0.3574, -0.0714], [0.368, -0.0628], [0.4125, -0.02],
+        [0.4125, 0.02], [0.368, 0.06], [0.3574, 0.0686], [0.3293, 0.0739], [0.2997, 0.0749], [0.2848, 0.0749], [0.248, 0.0738], [-0.4125, 0.02]]
+    }]
+  },
+  'eTeks#frenchWindow85x200': {
+    frame: [[-0.455, 0.455], [-0.275, -0.005]],
+    leaves: [{
+      hinge: 'sweethome3d_hinge_1', side: 'left', pivot: [-0.42305, 0.0025],
+      outline: [[-0.415, -0.0027], [-0.398, -0.0475], [0.398, -0.0475], [0.415, -0.0027], [0.415, 0.0125], [0.3865, 0.0687], [0.3756, 0.0749], [-0.415, 0.0125]]
+    }]
+  },
+  'eTeks#doubleFrenchWindow126x200': {
+    frame: [[-0.455, 0.865], [-0.2742, -0.0042]],
+    leaves: [{
+      hinge: 'sweethome3d_hinge_1', side: 'left', pivot: [-0.42305, 0.003],
+      outline: [[-0.415, -0.0027], [-0.398, -0.0475], [0.203, -0.0475], [0.22, -0.0175], [0.22, 0.0125], [0.1868, 0.0686], [0.176, 0.0749], [-0.415, 0.0125]]
+    }, {
+      hinge: 'sweethome3d_hinge_2', side: 'right', pivot: [0.83245, 0.003],
+      outline: [[0.208, -0.0475], [0.808, -0.0475], [0.825, -0.0027], [0.825, 0.0125], [0.225, 0.0125], [0.208, -0.0175]]
+    }]
+  }
+}
+
 export const STAIRCASE = PIECES['eTeks#staircase']
 // staircase.obj's top tread is 0.723 of the model's height; the rest is the
 // handrail above it. (The catalogue's own size, 362.4 cm high, climbs 262 cm:

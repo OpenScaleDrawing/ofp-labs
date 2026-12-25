@@ -185,6 +185,10 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
 - worktops that are not rectangles: drawn as rectangles side by side where
   they are made of them, otherwise as an outline only (a floor opening of any
   outline is OpenCalque's floor opening of that outline, exactly);
+- worktops with a hob or a sink set in them: the hob or sink is OpenCalque's
+  base unit with a worktop of its own, so the worktop is cut round it, as
+  rectangles; where what is left is not made of rectangles in line with the
+  worktop, the worktop is drawn whole, over the unit's own, and that is said;
 - item types with no kind (a rug, a coffee table, a plant), drawn as a
   rectangle and their name, on the plan only; types drawn as a near kind (a TV
   unit as a sideboard, a cupboard as a wardrobe, a shower as a shower tray, a

@@ -153,6 +153,29 @@ export default [
     },
   },
   {
+    name: 'a worktop is cut round the hob and sink units set in it, which have worktops of their own; where it cannot be, it is drawn whole and that is said',
+    async run() {
+      const ofp = (rotation) => plan({
+        worktops: [{ id: 'top', polygon: { outer: [[0, 0], [3, 0], [3, 0.62], [0, 0.62]] } }],
+        items: [
+          { id: 'units', type: 'kitchenCabinet', position: [1.5, 0.3], width: 3, depth: 0.6, height: 0.87 },
+          { id: 'sink', type: 'kitchenSink', position: [0.8, 0.31], width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7, rotation },
+          { id: 'hob', type: 'stovetop', position: [2.2, 0.31], width: 0.6, depth: 0.52, height: 0.02, elevation: 0.9 },
+        ],
+      })
+      const { lists, doc } = written(ofp(0))
+      const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
+      near(tops.reduce((sum, n) => sum + n.props.width * n.props.depth, 0), 3000 * 620 - 800 * 500 - 600 * 520, 1, 'the worktop less the sink and the hob')
+      ok(tops.every((n) => n.props.height === 900), 'all at the worktop height')
+      ok(lists.losses.some((l) => l.startsWith('top: the worktop is cut round the sink unit "sink" and the hob unit "hob", which have worktops of their own')), lists.losses.join('\n'))
+      await passes(doc, 'cut worktop')
+
+      const turned = written(ofp(30))
+      equal(turned.lists.nodes.filter((n) => n.kind === 'arch.worktop').length, 1, 'a sink turned across the worktop: the worktop is whole')
+      ok(turned.lists.losses.some((l) => l.startsWith('top: the worktop could not be cut round the sink unit "sink" and the hob unit "hob"') && l.includes("the sink's bowls")), turned.lists.losses.join('\n'))
+    },
+  },
+  {
     name: 'an outline made of rectangles is cut into the fewest it can be; any other is not',
     run() {
       const l = rectanglesOf([[0, 6.64], [0.6, 6.64], [0.6, 8], [2.6, 8], [2.6, 8.6], [0, 8.6]])

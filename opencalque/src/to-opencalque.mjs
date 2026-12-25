@@ -11,7 +11,7 @@ import { generateNKeysBetween } from '../vendor/fractional-indexing/index.js'
 import { ITEM_KINDS, KINDS, MANY_TO_ONE, MATERIAL_PATTERNS, SLIDING_DOORS, article, doorTypeOf, itemTypeOf, typeWords, windowTypeOf } from './tables.mjs'
 import { FORMAT_VERSION, middleAcross, sizeOf } from './adapter.mjs'
 import { entryOf } from './entries.mjs'
-import { add, angle, cross, directionOf, length, mToMm, ofpAngleOf, place, rightOf, rotate, roundTo, scale, sub, textCentreOffset, toOcPoint, unit, unplace } from './frame.mjs'
+import { add, angle, cross, directionOf, length, mToMm, ofpAngleOf, place, rightOf, rotate, roundTo, scale, sub, textCentreOffset, toOcPoint, toOfpPoint, unit, unplace } from './frame.mjs'
 
 export class Refused extends Error {}
 
@@ -198,6 +198,19 @@ class Writer {
     this.tallUnits = new Map()
     this.notes = new Map()
     const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor === undefined)
+    // Hobs and sinks set in a worktop, each a unit with a worktop of its own
+    // (`fitted`): their footprints, in OFP's frame, and the height of their tops.
+    this.setIn = []
+    for (const i of items) {
+      const spec = ITEM_KINDS[i.type]
+      const e = typeof i.elevation === 'number' ? i.elevation : 0
+      if (spec?.props?.fronts !== 'None' || !(e > 0)) continue
+      const [w, d] = [mm(i.width), mm(i.depth)]
+      const c = toOcPoint(i.position)
+      const frame = { x: c.x, y: c.y, rotation: angle(i.rotation ?? 0), flipX: !!i.mirror }
+      const ring = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => toOfpPoint(place({ x, y }, frame)))
+      this.setIn.push({ id: i.id, what: spec.props.top === 'Sink' ? 'sink' : 'hob', parent: this.parentOf(i), top: spec.props.top === 'Sink' ? e + (i.height ?? 0) : e, centre: i.position, ring })
+    }
     const note = (id, text) => this.notes.set(id, [...(this.notes.get(id) ?? []), text])
     // Where a point of the plan is in an item's own frame, as `item` writes it:
     // its box from (0, 0), x along its width (a table's length).
@@ -558,13 +571,23 @@ class Writer {
       const inside = el.extensions?.opencalque?.inside
       return this.add({ ...this.base(el, list, parent, 'slab'), hole: true, points: outer.map(toOcPoint).map(roundPoint), ...(['below', 'cross', 'both'].includes(inside) ? { inside } : {}) })
     }
-    const rings = rectangleOf(outer) && !holes.length ? [outer] : rectanglesOf(outer, holes)
+    // A hob or a sink set in this worktop is a unit with a worktop of its own,
+    // at the same height (`fitted`): the worktop is cut round it, so that it
+    // does not cover the sink's bowls or the hob's worktop.
+    const top = el.elevation ?? 0.9
+    const setIn = list === 'worktops' ? this.setIn.filter((u) => u.parent === parent && Math.abs(u.top - top) < 0.005 && inRing(u.centre, outer)) : []
+    const plain = rectangleOf(outer) && !holes.length ? [outer] : rectanglesOf(outer, holes)
+    const cut = setIn.length ? rectanglesOf(outer, [...holes, ...setIn.map((u) => u.ring)]) : null
+    const rings = cut ?? plain
+    const units = listWords(setIn.map((u) => `the ${u.what} unit "${u.id}"`))
+    if (setIn.length && !cut) this.entry('changed', el.id, `the worktop could not be cut round ${units}, as what would be left of it is not made of rectangles in line with it, so it is drawn whole and covers ${setIn.length === 1 ? 'that unit\'s own worktop' : 'their own worktops'}${setIn.some((u) => u.what === 'sink') ? ' and the sink\'s bowls' : ''}`)
     if (!rings) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
       if (holes.length) this.entry('changed', el.id, `the holes in the ${what}'s outline are not converted`)
       return this.entry('changed', el.id, `${article(what)} whose outline is not made of rectangles: OpenCalque's ${what}s are rectangles, so it is drawn as its outline only, ${list === 'worktops' ? 'with nothing in 3D' : 'which cuts no floor'}`)
     }
-    if (rings.length > 1) this.entry('changed', el.id, `${article(what)} that is not a rectangle: OpenCalque's ${what}s are rectangles, so it is drawn as ${rings.length} of them side by side; converted back to OFP, they become ${rings.length} ${what}s`)
+    if (cut) this.entry('changed', el.id, `the worktop is cut round ${units}, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}, so it is drawn as ${rings.length} rectangular worktops round ${setIn.length === 1 ? 'it' : 'them'}; converted back to OFP, they become ${rings.length} worktops`)
+    else if (rings.length > 1) this.entry('changed', el.id, `${article(what)} that is not a rectangle: OpenCalque's ${what}s are rectangles, so it is drawn as ${rings.length} of them side by side; converted back to OFP, they become ${rings.length} ${what}s`)
     const first = this.base(el, list, parent, 'parametric')
     rings.forEach((ring, k) => {
       const rect = rectangleOf(ring)

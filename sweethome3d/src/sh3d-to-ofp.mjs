@@ -15,6 +15,7 @@
 import { parseXml, children as kids } from './xml.mjs'
 import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
 import { entryOf, appOnlyEntries } from './entries.mjs'
+import { openingKind, FLOOR_TOLERANCE } from './catalogue.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
 
@@ -75,7 +76,6 @@ export const itemType = ({ catalogId, tags } = {}) => {
 }
 
 const UNIT_SQUARE = 'M0,0 v1 h1 v-1 z'
-const FLOOR_TOLERANCE = 2 // cm: a hole starting this close to the floor starts at it
 const DASH = { SOLID: 'solid', DOT: 'dotted', DASH: 'dashed', DASH_DOT: 'dashDot', DASH_DOT_DOT: 'dashDotDot' }
 
 function interiorPoint (ring) {
@@ -190,7 +190,7 @@ function doorPair (g) {
     const turn = v => (mir === 1 ? f(v) : Math.PI - f(v))
     return { name: 'sash', attrs: { ...sa, xAxis: r7((hinge - from) / W), width: r7(f(sa.width) * w / W), startAngle: r7(turn(sa.startAngle)), endAngle: r7(turn(sa.endAngle)) }, children: [] }
   })
-  const attrs = { ...a, id: g.attrs.id, x: r7(mid * ux - off * uy), y: r7(mid * uy + off * ux), width: r7(W), wallLeft: r7((lo.holeFrom - from) / W), wallWidth: r7((hi.holeTo - lo.holeFrom) / W) }
+  const attrs = { ...a, id: g.attrs.id, name: g.attrs.name, x: r7(mid * ux - off * uy), y: r7(mid * uy + off * ux), width: r7(W), wallLeft: r7((lo.holeFrom - from) / W), wallWidth: r7((hi.holeTo - lo.holeFrom) / W) }
   delete attrs.modelMirrored
   if (g.attrs.level !== undefined) attrs.level = g.attrs.level
   return { name: 'doorOrWindow', attrs, children: sashes }
@@ -352,16 +352,12 @@ export function convert (xmlText) {
       }
       const sashes = kids(el, 'sash')
       // Door, window or doorway, and how it opens, from what the file
-      // encodes, never from the name typed for it: the default catalogue's
-      // id says what the piece is (a door frame is a doorway, a garage door a
-      // door), and otherwise an opening whose hole starts at the floor is a
-      // door and any other a window. So the slider window at floor level is
-      // a sliding door.
+      // encodes, never from the name typed for it (openingKind): so the
+      // slider window at floor level is a sliding door.
       const kindId = readableId(a.catalogId)
       const holeBottom = f(a.elevation, 0) + h * (1 - f(a.wallTop, 0) - f(a.wallHeight, 1))
-      const atFloor = holeBottom <= FLOOR_TOLERANCE
-      const isDoorway = /frame/i.test(kindId) && !sashes.length
-      const isWindow = !isDoorway && !/door/i.test(kindId) && !atFloor
+      const kind = openingKind(a.catalogId, holeBottom <= FLOOR_TOLERANCE * 100, sashes.length > 0)
+      const isDoorway = kind === 'doorway', isWindow = kind === 'window'
       if (!best) {
         unhosted++
         asItem = `doorOrWindow "${a.name}" at (${x}, ${y}): no host wall found, written as an item`

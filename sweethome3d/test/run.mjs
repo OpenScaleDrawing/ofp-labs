@@ -1537,6 +1537,33 @@ test('sh3d -> ofp: door, window or doorway, and how it opens, come from the cata
   assert(notes.some(n => /^The solid sliding door is shown as the catalogue's door.*: door-slide$/.test(n)), `no note: ${notes.join(' | ')}`)
 })
 
+test('openings: a window-only piece is a window and a door-only piece a door whatever the height; the dual-use ones go by the floor, and the writer says where they flip', () => {
+  const walls = [[0, 0, 5, 0], [5, 0, 5, 4], [5, 4, 0, 4], [0, 4, 0, 0]].map(([a, b, c, d], i) => ({ id: `w${i + 1}`, start: [a, b], end: [c, d], leftWidth: 0.1, rightWidth: 0.1, height: 2.5 }))
+  const doc = { openfloorplan: '0.0.1', walls, openings: [
+    { id: 'win0', wall: 'w1', kind: 'window', position: 1, width: 1.2, height: 2.2, sillHeight: 0 },
+    { id: 'win1', wall: 'w1', kind: 'window', position: 3, width: 1.2, height: 2.2, sillHeight: 0.01, operation: 'sideHung' },
+    { id: 'd2', wall: 'w2', kind: 'door', position: 1.5, width: 1.6, height: 2.1, leaves: 2, hingeEnd: 'end', swingSide: 'right' },
+    { id: 'd1', wall: 'w3', kind: 'door', position: 2, width: 0.9, height: 2.1, hingeEnd: 'end', swingSide: 'right', openAngle: 60 },
+    { id: 'step', wall: 'w3', kind: 'door', position: 4, width: 0.8, height: 2, sillHeight: 0.15 },
+    { id: 'gd', wall: 'w4', kind: 'door', position: 2, width: 0.9, height: 2.1, sillHeight: 0.3, glazed: true },
+    { id: 'slide-floor', wall: 'w4', kind: 'window', position: 3.4, width: 1.2, height: 2, sillHeight: 0, operation: 'sliding' }
+  ] }
+  const { xml, notes } = toSh3d(doc)
+  const back = Object.fromEntries(toOfp(xml).ofp.openings.map(o => [o.id, [o.kind, o.operation ?? null, o.leaves ?? 1, o.hingeEnd ?? null, o.swingSide ?? null, o.openAngle ?? 90, o.glazed ?? false]]))
+  assertEqual(back, {
+    win0: ['window', null, 1, null, null, 90, false], win1: ['window', 'sideHung', 1, 'start', 'left', 90, false],
+    d2: ['door', 'swing', 2, 'end', 'right', 90, false], d1: ['door', 'swing', 1, 'end', 'right', 60, false], step: ['door', 'swing', 1, 'start', 'left', 90, false],
+    // the two that flip, as the report says
+    gd: ['window', 'sideHung', 1, 'start', 'left', 90, false], 'slide-floor': ['door', 'sliding', 1, null, null, 90, true]
+  }, 'read back')
+  assert(notes.some(n => /^The glazed door does not start at the floor .*: gd$/.test(n)), `no note for gd: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^The window starts at the floor and is the catalogue's slider window.*: slide-floor$/.test(n)), `no note for slide-floor: ${notes.join(' | ')}`)
+  assert(!notes.some(n => /win0|win1|step/.test(n) && /read back into OFP it is a/.test(n)), `a flip noted that does not happen: ${notes.join(' | ')}`)
+  // a double door read back takes its group's name
+  const pair = toOfp(toSh3d(example('07-city-apartment')).xml).ofp.openings.find(o => o.id === 'utility-doors')
+  assertEqual(pair.extensions.sweethome3d.name, 'Double door', 'the group\'s name')
+})
+
 test('items: a rug with no color of its own is shown in a color, and says so; a rug with one keeps it', () => {
   const doc = example('07-city-apartment')
   const { xml, notes } = toSh3d(doc)

@@ -66,6 +66,23 @@ export function forOpening (kind, operation, leaves = 1, glazed = false) {
   return PIECES[`eTeks#${id}`]
 }
 
+// What a door or window piece is, from what a file encodes: its catalogue id
+// and whether its hole starts at the floor (within FLOOR_TOLERANCE, m). The
+// default catalogue's door frames are doorways and its doors (garage door
+// included) doors; its French windows and slider window, which this writer
+// uses for glazed doors as well as windows, are doors at the floor and windows
+// above it; its other windows are windows wherever they are. A piece from
+// another catalogue, or none, goes by the floor alone.
+export const FLOOR_TOLERANCE = 0.02
+const DUAL_USE = /^eTeks#(frenchWindow|doubleFrenchWindow|sliderWindow)/
+export function openingKind (catalogId, atFloor, hasSashes) {
+  const id = /^eTeks#/.test(catalogId ?? '') ? catalogId : undefined
+  if (id && /frame/i.test(id) && !hasSashes) return 'doorway'
+  if (id && /door/i.test(id)) return 'door'
+  if (id && !DUAL_USE.test(id)) return 'window'
+  return atFloor ? 'door' : 'window'
+}
+
 // Doors whose leaves Sweet Home 3D can swing open (6.0 and later). Their
 // models name each hinge `sweethome3d_hinge_N` and the leaf on it
 // `sweethome3d_opening_on_hinge_N`; a `transformation` named after the hinge

@@ -67,13 +67,24 @@ export function forOpening (kind, operation, leaves = 1, glazed = false) {
 }
 
 // What a door or window piece is, from what a file encodes: its catalogue id
-// and whether its hole starts at the floor (within FLOOR_TOLERANCE, m). The
-// default catalogue's door frames are doorways and its doors (garage door
-// included) doors; its French windows and slider window, which this writer
+// and whether its hole starts at the floor (startsAtFloor). The default
+// catalogue's door frames are doorways and its doors (garage door included,
+// and every door piece in it has "door" in its id) doors; its French windows and slider window, which this writer
 // uses for glazed doors as well as windows, are doors at the floor and windows
 // above it; its other windows are windows wherever they are. A piece from
 // another catalogue, or none, goes by the floor alone.
 export const FLOOR_TOLERANCE = 0.02
+// Whether a hole whose bottom is this high above the floor, in metres, starts
+// at the floor: rounded to a tenth of a millimetre first, so the writer (from
+// the sill) and the reader (from the piece it wrote) land on the same side.
+export const startsAtFloor = bottom => Math.round(bottom * 10000) / 10000 <= FLOOR_TOLERANCE
+// Whether the reader will take an opening the writer draws with this piece
+// for the other of door and window (a door above the floor drawn as a French
+// or slider window, a window at the floor drawn as the slider window).
+export function flipsKind (op, piece, sill, hasSashes) {
+  if (op.kind === 'doorway') return false
+  return openingKind(piece.catalogId, startsAtFloor(sill), hasSashes) !== (op.kind === 'window' ? 'window' : 'door')
+}
 const DUAL_USE = /^eTeks#(frenchWindow|doubleFrenchWindow|sliderWindow)/
 export function openingKind (catalogId, atFloor, hasSashes) {
   const id = /^eTeks#/.test(catalogId ?? '') ? catalogId : undefined

@@ -194,7 +194,8 @@ Whatever OFP has no place for is kept per element in
   light OFP has;
 - whether a door or window piece is a door, a window or a doorway, and how
   it opens, comes from what the file encodes, not its name: a default
-  catalogue door frame is a doorway, its doors (garage door included) are
+  catalogue door frame is a doorway, its doors (garage door included; every
+  door piece in the catalogue has "door" in its id) are
   doors, and its other windows are windows wherever they are. Its French
   windows and slider window, which the writer uses for glazed doors as well
   as windows, and any piece from another catalogue, are doors when the hole

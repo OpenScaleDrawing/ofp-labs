@@ -13,7 +13,7 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { FACE_INSET, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, FLOOR_TOLERANCE, forType, forOpening, openingKind } from './catalogue.mjs'
+import { FACE_INSET, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening, flipsKind } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
@@ -357,11 +357,10 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     const piece = forOpening(op.kind, operation, op.leaves, op.glazed === true)
     const glassy = piece.catalogId === 'eTeks#frenchWindow85x200' || piece.catalogId === 'eTeks#doubleFrenchWindow126x200' || piece.catalogId === 'eTeks#sliderWindow126x200'
     // the reader tells door from window by the piece and the floor: say so where that turns this one into the other
-    const kindBack = openingKind(piece.catalogId, sill <= FLOOR_TOLERANCE, SASH_OPS.has(operation))
-    if (!isDoorway && kindBack !== (isWindow ? 'window' : 'door')) {
+    if (flipsKind(op, piece, sill, SASH_OPS.has(operation))) {
       lose(isWindow
-        ? 'The window starts at the floor and is the catalogue\'s slider window, which is also used for sliding doors, so read back into OFP it is a sliding door'
-        : 'The glazed door does not start at the floor and is a catalogue French or slider window, so read back into OFP it is a window', op.id)
+        ? 'The window starts at the floor and is drawn as the catalogue\'s slider window, which is also used for sliding doors, so read back into OFP it is a sliding door'
+        : 'The door does not start at the floor and is drawn as a catalogue French or slider window, so read back into OFP it is a window', op.id)
     }
     if (!isWindow && !isDoorway && op.glazed === true && !glassy) lose('The catalogue has no glazed door that opens this way, so the door is shown solid', op.id)
     if (!isWindow && !isDoorway && op.glazed !== true && glassy) lose('The door is shown glazed: the catalogue has no solid door of more than two leaves, and its double French window is glazed', op.id)

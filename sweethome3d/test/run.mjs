@@ -1556,9 +1556,18 @@ test('openings: a window-only piece is a window and a door-only piece a door wha
     // the two that flip, as the report says
     gd: ['window', 'sideHung', 1, 'start', 'left', 90, false], 'slide-floor': ['door', 'sliding', 1, null, null, 90, true]
   }, 'read back')
-  assert(notes.some(n => /^The glazed door does not start at the floor .*: gd$/.test(n)), `no note for gd: ${notes.join(' | ')}`)
-  assert(notes.some(n => /^The window starts at the floor and is the catalogue's slider window.*: slide-floor$/.test(n)), `no note for slide-floor: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^The door does not start at the floor and is drawn as a catalogue French or slider window.*: gd$/.test(n)), `no note for gd: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^The window starts at the floor and is drawn as the catalogue's slider window.*: slide-floor$/.test(n)), `no note for slide-floor: ${notes.join(' | ')}`)
   assert(!notes.some(n => /win0|win1|step/.test(n) && /read back into OFP it is a/.test(n)), `a flip noted that does not happen: ${notes.join(' | ')}`)
+  // a solid door of three leaves is drawn as the double French window: the report says door, not glazed door
+  const three = toSh3d({ ...doc, openings: [{ id: 'd3', wall: 'w1', kind: 'door', position: 2.5, width: 2.1, height: 2.1, leaves: 3, sillHeight: 0.3 }] })
+  assert(three.notes.some(n => /^The door does not start at the floor .*: d3$/.test(n)), `no note for d3: ${three.notes.join(' | ')}`)
+  // the writer and the reader put a hole 2 cm up on the same side of the floor test
+  for (const [sill, kind] of [[0.02, 'door'], [0.0201, 'window']]) {
+    const r = toSh3d({ ...doc, openings: [{ id: 'sw', wall: 'w1', kind: 'window', position: 2.5, width: 1.2, height: 2, sillHeight: sill, operation: 'sliding' }] })
+    assertEqual(toOfp(r.xml).ofp.openings[0].kind, kind, `a sliding window ${sill} m up`)
+    assertEqual(r.notes.some(n => /: sw$/.test(n) && /read back into OFP it is a sliding door/.test(n)), kind === 'door', `the report for ${sill} m`)
+  }
   // a double door read back takes its group's name
   const pair = toOfp(toSh3d(example('07-city-apartment')).xml).ofp.openings.find(o => o.id === 'utility-doors')
   assertEqual(pair.extensions.sweethome3d.name, 'Double door', 'the group\'s name')

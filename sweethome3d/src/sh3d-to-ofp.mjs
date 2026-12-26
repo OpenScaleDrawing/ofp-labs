@@ -15,7 +15,7 @@
 import { parseXml, children as kids } from './xml.mjs'
 import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
 import { entryOf, appOnlyEntries } from './entries.mjs'
-import { openingKind, FLOOR_TOLERANCE } from './catalogue.mjs'
+import { openingKind, startsAtFloor } from './catalogue.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
 
@@ -356,7 +356,7 @@ export function convert (xmlText) {
       // slider window at floor level is a sliding door.
       const kindId = readableId(a.catalogId)
       const holeBottom = f(a.elevation, 0) + h * (1 - f(a.wallTop, 0) - f(a.wallHeight, 1))
-      const kind = openingKind(a.catalogId, holeBottom <= FLOOR_TOLERANCE * 100, sashes.length > 0)
+      const kind = openingKind(a.catalogId, startsAtFloor(holeBottom / 100), sashes.length > 0)
       const isDoorway = kind === 'doorway', isWindow = kind === 'window'
       if (!best) {
         unhosted++

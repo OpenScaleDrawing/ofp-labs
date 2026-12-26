@@ -13,6 +13,7 @@ import {
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround
 } from './ofp.mjs'
 import { ringArea, worktopPieces } from './geometry.mjs'
+import { forOpening, flipsKind } from './catalogue.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 
 const SASH_OPS = new Set(['swing', 'sideHung'])
@@ -28,6 +29,16 @@ export const EXCLUSIONS = [
     when: src => src.kind !== 'doorway' && !(KEPT_OPS[src.kind === 'window' ? 'window' : 'door'].includes(src.operation ?? (src.kind === 'window' ? 'fixed' : 'swing')))
   },
   { kind: 'openings', props: ['kind'], why: 'a gate is written as a door', when: src => src.kind === 'gate' },
+  {
+    // the writer's report says so: a door above the floor drawn as a French or
+    // slider window reads back as a window, a window at the floor drawn as
+    // the slider window as a sliding door
+    kind: 'openings', props: ['kind', 'operation', 'hingeEnd', 'swingSide', 'leaves', 'openAngle'], why: 'the piece the opening is drawn with reads back as the other of door and window',
+    when: src => {
+      const operation = src.operation ?? (src.kind === 'window' ? 'fixed' : 'swing')
+      return flipsKind(src, forOpening(src.kind, operation, src.leaves, src.glazed === true), openingSill(src), SASH_OPS.has(operation))
+    }
+  },
   {
     kind: 'openings', props: ['operation', 'hingeEnd', 'swingSide', 'leaves', 'openAngle'], why: 'a solid sliding door is the catalogue\'s door, which nothing marks as sliding',
     when: src => src.kind !== 'window' && src.kind !== 'doorway' && src.operation === 'sliding' && src.glazed !== true

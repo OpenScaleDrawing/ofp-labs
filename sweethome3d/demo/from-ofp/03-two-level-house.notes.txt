@@ -1,15 +1,14 @@
 03-two-level-house.json
-not written: level offset (sheet placement; coordinates stay level-local): first
-not written: wall reference line side (written centred): g-w1, g-w2, g-w3, g-w4, f-w1, f-w2, f-w3, f-w4
-not written: wall material: f-balustrade, f-balustrade-end
-not written: open wall connections (a railing piece joins nothing): f-balustrade-end
-not written: opening glazed: g-front-door
-not written: opening finish.material: g-front-door
-not written: stair segments, risers and landings (comes back as an item and a floor opening): stair-1
-not written: stair treadFinish: stair-1
-not written: room use (the name is kept): g-hall, f-landing
-not written: metadata.description: file
-not written: displayUnits: file
+The file's description is not kept.
+The units the file prefers to show measurements in are not kept: Sweet Home 3D uses its own unit setting.
+Where the level is drawn on the sheet is not kept; in 3D it stands over the level below, as its coordinates say: first
+The wall is placed by its center line, so which face it was drawn along is not kept: g-w1, g-w2, g-w3, g-w4, f-w1, f-w2, f-w3, f-w4
+The wall's material is not kept; only its colors are written: f-balustrade, f-balustrade-end
+The balustrade is not joined to the walls it meets: it is a railing, which Sweet Home 3D does not join: f-balustrade-end
+The opening's material is not kept; only its color is written: g-front-door
+The finish of the stair's treads is not kept: stair-1
+The staircase shows the catalogue staircase's own 12 steps, whatever its number of risers. Read back into OFP, it is an item and a floor opening: stair-1
+What the room is used for is not kept; its name is: g-hall, f-landing
 
 read back from 03-two-level-house.sh3d: valid OFP
 

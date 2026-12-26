@@ -1,7 +1,7 @@
 // What OpenCalque works out from a drawing's geometry rather than storing:
 // which wall a door or window is in, how big an object of a kind is, how a
 // wall's thickness lies about its line, and whether an old drawing needs a
-// migration first. Each mirrors a function of OpenCalque 2.23.0 (named below),
+// migration first. Each mirrors a function of OpenCalque 2.30.0 (named below),
 // which a converter inside OpenCalque would call instead.
 
 import { KINDS } from './tables.mjs'
@@ -140,14 +140,16 @@ export function sizeOf(kind, props) {
 }
 
 // What OpenCalque's reader would change in a drawing of an older format, as it
-// brings it up to 18 (`migrations.ts`), as far as this converter reads it. By
+// brings it up to 19 (`migrations.ts`), as far as this converter reads it. By
 // default a drawing that needs any of it is refused: opening and saving it in
 // OpenCalque does the migration properly. Read with best effort, it is
 // converted as it stands, and each reason is reported.
 //
 // Not checked: the repairs to view lines (format 6), which touch only
-// elevations and views, and this converter leaves those out anyway.
-export const FORMAT_VERSION = 18
+// elevations and views, and this converter leaves those out anyway. Format 19
+// added floor openings (a slab's `hole`) and changes nothing in a drawing of
+// 18, so an 18 is read as it stands.
+export const FORMAT_VERSION = 19
 const FORMER_KINDS = ['arch.sink', 'arch.hob', 'arch.dishwasher']
 
 // Why a drawing's format version cannot be read at all, or null.

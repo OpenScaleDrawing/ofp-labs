@@ -16,8 +16,8 @@ import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
 import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../bin/zip.mjs'
-import { PIECES } from '../src/catalogue.mjs'
-import { convert as toSh3d, FORMAT_VERSION } from '../src/ofp-to-sh3d.mjs'
+import { PIECES, STAIRCASE_CLIMB, HINGED } from '../src/catalogue.mjs'
+import { convert as toSh3d, FORMAT_VERSION, FRAME } from '../src/ofp-to-sh3d.mjs'
 import { parseXml } from '../src/xml.mjs'
 import { readSh3d, listZip, embeddedEntry, isHomeXml, crc32 as webCrc32, NotSh3d, OldSh3d, Damaged, TooLarge, MAX_HOME_BYTES, INFLATE_SLICE } from '../src/read-sh3d.mjs'
 import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib'
@@ -372,9 +372,9 @@ test('entries: every fixture, both ways, gives well-formed entries, complete: fa
 })
 
 // Every note has its entries, and every entry but the appOnly ones comes
-// from a note: a note is one entry with its own text; a "not written: what:
-// a, b" (or "items what: a, b") note is one entry per element (a corner pair "a:end b:start" one per
-// wall, a count one for the file, "file" the file), grouped under what.
+// from a note: a note is one entry with its own text; a "what: a, b" note is
+// one entry per element (a corner pair "a:end b:start" one per wall), grouped
+// under what.
 export function notesMatchEntries (notes, entries) {
   const left = entries.filter(e => e.kind !== 'appOnly')
   const take = (pred, why) => {
@@ -385,13 +385,11 @@ export function notesMatchEntries (notes, entries) {
   for (const line of notes) {
     if (left.some(e => e.text === line)) { take(e => e.text === line, `"${line}"`); continue }
     const groups = new Set(left.map(e => e.group).filter(Boolean))
-    const head = g => [`not written: ${g}: `, `items ${g}: `].find(h => line.startsWith(h))
+    const head = g => (line.startsWith(`${g}: `) ? `${g}: ` : undefined)
     const what = [...groups].find(head)
     if (!what) throw new Error(`no entry for "${line}"`)
     for (const item of line.slice(head(what).length).split(', ')) {
-      if (item === 'file') take(e => e.group === what && e.fileLevel, `${line}: the file`)
-      else if (/^\d+$/.test(item)) take(e => e.group === what && e.fileLevel && e.text === `${what}: ${item}`, `${line}: the count`)
-      else if (/^\S+:(start|end) \S+:(start|end)$/.test(item)) for (const end of item.split(' ')) take(e => e.group === what && e.elementId === end.replace(/:(start|end)$/, ''), `${line}: ${end}`)
+      if (/^\S+:(start|end) \S+:(start|end)$/.test(item)) for (const end of item.split(' ')) take(e => e.group === what && e.elementId === end.replace(/:(start|end)$/, ''), `${line}: ${end}`)
       else take(e => e.group === what && e.elementId === item.replace(/ \(.*\)$/, ''), `${line}: ${item}`)
     }
   }
@@ -431,7 +429,7 @@ test('entries: the note check catches a note with no entry, a missing element an
   const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
   const threw = fn => { try { fn() } catch { return true } return false }
   assert(threw(() => notesMatchEntries([...r.notes, 'something new'], r.entries)), 'a note with no entry')
-  const views = r.entries.findIndex(e => e.group === 'views')
+  const views = r.entries.findIndex(e => e.group === 'Saved views are not kept')
   assert(threw(() => notesMatchEntries(r.notes, r.entries.filter((_, i) => i !== views))), 'a missing element of a list')
   assert(threw(() => notesMatchEntries(r.notes, [...r.entries, { kind: 'lost', fileLevel: true, text: 'stray' }])), 'an entry with no note')
 })
@@ -450,7 +448,7 @@ test('entries: an element that is not written gets only its lost entry, both way
   const r = toSh3d(structuredClone(UNPLACEABLE))
   for (const id of ['o', 'i', 's', 'd', 'l']) assertEqual(r.entries.filter(e => e.elementId === id).map(e => e.kind), ['lost'], `ofp -> sh3d: ${id}`)
   notesMatchEntries(r.notes, r.entries)
-  assert(!r.notes.some(n => /^not written: (tags|style): /.test(n)), `a note lists properties of elements not written: ${r.notes.join(' | ')}`)
+  assert(!r.notes.some(n => /^(Tags are not kept|How the element is drawn on plan \(its style\) is not kept): /.test(n)), `a note lists properties of elements not written: ${r.notes.join(' | ')}`)
   const xml = "<home><room id='r' name='Spike'><point x='0' y='0'/><point x='100' y='0'/><point x='200' y='0'/></room><polyline id='p' dashStyle='CUSTOMIZED' startArrowStyle='DELTA'><point x='0' y='0'/><point x='1' y='1'/></polyline></home>"
   const back = convert(xml)
   assertEqual(back.entries.filter(e => e.elementId === 'r').map(e => e.kind), ['lost'], 'sh3d -> ofp: a degenerate room')
@@ -482,17 +480,17 @@ test('entries: lost names only elements not written; an element written that los
   }
   const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
   assertEqual(r.entries.filter(e => ['sep-1', 'view-all'].includes(e.elementId)).map(e => e.kind), ['lost', 'lost'], 'a separator and a view are left out')
-  assert(r.entries.some(e => e.group === 'tags' && e.kind === 'changed'), 'tags on written elements')
+  assert(r.entries.some(e => e.group === 'Tags are not kept' && e.kind === 'changed'), 'tags on written elements')
   assert(lost > 0 && changed > 0, `precondition: ${lost} lost, ${changed} changed`)
 })
 
 test('entries: lists are split into one entry per element; the file is fileLevel, never an id', () => {
   const r = toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json')))
-  assertEqual(r.entries.filter(e => e.group === 'views').map(e => e.elementId), ['view-all', 'view-empty', 'view-no-appliances'], 'views')
-  assertEqual(r.entries.filter(e => e.group === 'room use (the name is kept)').map(e => e.elementId), ['room-kitchen', 'room-living'], 'room use')
-  assertEqual(r.entries.filter(e => e.group === 'tags').length, 9, 'tags')
+  assertEqual(r.entries.filter(e => e.group === 'Saved views are not kept').map(e => e.elementId), ['view-all', 'view-empty', 'view-no-appliances'], 'views')
+  assertEqual(r.entries.filter(e => e.group === 'What the room is used for is not kept; its name is').map(e => e.elementId), ['room-kitchen', 'room-living'], 'room use')
+  assertEqual(r.entries.filter(e => e.group === 'Tags are not kept').length, 9, 'tags')
   assert(r.entries.every(e => !/, /.test(e.elementId ?? '')), 'an elementId holds a list')
-  assert(r.entries.some(e => e.fileLevel && e.text === 'displayUnits'), 'precondition: a file-level loss')
+  assert(r.entries.some(e => e.fileLevel && /^The units the file prefers/.test(e.text)), 'precondition: a file-level loss')
   assert(r.entries.every(e => e.elementId !== 'file'), 'an entry names "file" as its element')
 })
 
@@ -504,7 +502,7 @@ test('entries: count-only notes give one file-level entry each, with the number 
     { id: 'd', start: [8, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] }
   ] }
   const { notes, entries } = toSh3d(doc)
-  const counted = [/^T-junction connections \(coordinates kept\): 1$/, /^connections to separators: 1$/, /^1 corner connections not written/]
+  const counted = [/^1 T-junctions, /, /^1 wall connections to room separators /, /^1 corner connections are not kept/]
   for (const re of counted) {
     const hits = entries.filter(e => re.test(e.text))
     assertEqual(hits.map(e => [e.kind, e.fileLevel]), [['lost', true]], `${re}: ${notes.join(' | ')}`)
@@ -516,9 +514,9 @@ test('entries: a suffixed id comes out bare, its suffix in the text', () => {
   const doc = JSON.parse(read('ofp/02-open-plan-flat.json'))
   doc.items.find(i => i.id === 'cab-1').height = 1.2
   const { notes, entries } = toSh3d(doc)
-  assert(notes.some(n => /trimmed to it\): .*cab-1 \(under worktop-1\)/.test(n)), `precondition: the note names cab-1 with its suffix: ${notes.join(' | ')}`)
+  assert(notes.some(n => /worktop over it: .*cab-1 \(under worktop-1\)/.test(n)), `precondition: the note names cab-1 with its suffix: ${notes.join(' | ')}`)
   const e = entries.find(e => e.elementId === 'cab-1' && /underside/.test(e.text))
-  assertEqual(e && [e.kind, e.text], ['changed', 'item height above a worktop\'s underside (trimmed to it) (under worktop-1)'], 'entry')
+  assertEqual(e && [e.kind, e.text], ['changed', 'The item is cut down to the underside of the worktop over it (under worktop-1)'], 'entry')
   assert(entries.every(e => !/[ (]/.test(e.elementId ?? '')), 'an elementId carries a suffix')
 })
 
@@ -527,7 +525,7 @@ test('entries: a nearly parallel corner gives one entry for each of its walls', 
     { id: 'a', start: [0, 0], end: [4, 0], leftWidth: 0, rightWidth: 0.2, connections: [{ at: 'end', to: 'b', toEnd: 'start' }] },
     { id: 'b', start: [4, 0], end: [8, 0.05], leftWidth: 0.1, rightWidth: 0.1 }
   ] }
-  assertEqual(toSh3d(doc).entries.filter(e => /^corner ends left apart \(a:end b:start\)$/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
+  assertEqual(toSh3d(doc).entries.filter(e => /^Corner left open: .* \(a:end b:start\)$/.test(e.text)).map(e => [e.kind, e.elementId]), [['changed', 'a'], ['changed', 'b']], 'corner entries')
 })
 
 test('entries: the hosted count, the compass note and a renamed id are information', () => {
@@ -536,7 +534,7 @@ test('entries: the hosted count, the compass note and a renamed id are informati
   const doc = JSON.parse(read('ofp/01-single-room.json'))
   doc.walls[0].id = '1 wall'
   for (const w of doc.walls) for (const c of w.connections ?? []) if (c.to === JSON.parse(read('ofp/01-single-room.json')).walls[0].id) c.to = '1 wall'
-  const renamed = toSh3d(doc).entries.filter(e => /^id "1 wall" written as/.test(e.text))
+  const renamed = toSh3d(doc).entries.filter(e => /^Element "1 wall" is written with the id /.test(e.text))
   assertEqual(renamed.map(e => [e.kind, e.elementId]), [['info', '1 wall']], 'renamed id')
 })
 
@@ -827,6 +825,8 @@ const REQUIRED = {
   level: ['id', 'name', 'elevation', 'floorThickness', 'height'],
   pieceOfFurniture: ['name', 'x', 'y', 'width', 'depth', 'height'],
   doorOrWindow: ['name', 'x', 'y', 'width', 'depth', 'height'],
+  furnitureGroup: ['name'],
+  transformation: ['name', 'matrix'],
   sash: ['xAxis', 'yAxis', 'width', 'startAngle', 'endAngle'],
   wall: ['id', 'xStart', 'yStart', 'xEnd', 'yEnd', 'thickness'],
   room: [],
@@ -869,7 +869,8 @@ for (const name of ofpFixtures()) {
     assertEqual(writtenHomeProblems(xml), [], 'problems')
     // no zip to hold models: every piece is a default-catalogue piece, named by id and path
     const known = new Set(Object.values(PIECES).map(p => p.model))
-    for (const pc of homeOf(xml).children.filter(c => c.name === 'pieceOfFurniture' || c.name === 'doorOrWindow')) {
+    const all = node => node.children.flatMap(c => [c, ...all(c)])
+    for (const pc of all(homeOf(xml)).filter(c => c.name === 'pieceOfFurniture' || c.name === 'doorOrWindow')) {
       assert(pc.attrs.catalogId, `<${pc.name} id='${pc.attrs.id}'> has no catalogId`)
       assert(known.has(pc.attrs.model), `<${pc.name} id='${pc.attrs.id}'> model ${pc.attrs.model} is not a catalogue piece's`)
       const own = Object.values(PIECES).find(p => p.model === pc.attrs.model)
@@ -910,7 +911,10 @@ test('ofp -> sh3d: example 03\'s stair reaches the floor above and cuts the stai
   const a = JSON.parse(read('ofp/03-two-level-house.json'))
   const { xml } = toSh3d(a)
   const stair = parseXml(xml).children[0].children.find(c => c.attrs.id === 'stair-1')
-  assertEqual(stair.attrs.height, '265.0', 'stair height (cm)')
+  // the model's top tread is 0.723 of its height: the piece is taller than the rise by its handrail
+  assertEqual(stair.attrs.height, '366.5284', 'stair height (cm)')
+  assert(Math.abs(366.5284 * STAIRCASE_CLIMB - 265) < 0.01, 'its top tread at the rise of 265 cm')
+  assertEqual(stair.attrs.modelMirrored, undefined, 'the handrail stays on the open side (the wall is on the left)')
   const holes = toOfp(xml).ofp.floorOpenings
   assertEqual(holes.length, 1, 'floor openings read back')
   assertEqual(holes[0].level, 'first', 'floor opening level')
@@ -942,12 +946,12 @@ test('room outline: example 01\'s matches its derived polygon', () => {
 test('room outline: a room whose walls leave a gap is not written, and is noted', () => {
   const { xml, notes } = toSh3d(JSON.parse(read('ofp/wall-gap.json')))
   assert(!/<room/.test(xml), 'a room was written')
-  assert(notes.some(n => /room room-open: .*not enclosed.*not written/.test(n)), `no note: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^Room "room-open" is not written: the walls around it do not enclose it\.$/.test(n)), `no note: ${notes.join(' | ')}`)
 })
 
 test('room outline: a point inside a wall finds no outline', () => {
   const doc = JSON.parse(read('ofp/01-single-room.json'))
-  assertEqual(roomOutline({ id: 'r', point: [2, -0.15] }, doc), { reason: 'its point is inside a wall' }, 'result')
+  assertEqual(roomOutline({ id: 'r', point: [2, -0.15] }, doc), { reason: 'the point that marks it is inside a wall' }, 'result')
 })
 
 test('room outline: a diagonal separator gives two rooms, not one', () => {
@@ -1050,7 +1054,7 @@ test('README: every demo output in the manifest has a row in the "Opened in Swee
   assert(manifest.outputs.length === 3, `manifest lists ${manifest.outputs.length} outputs`)
   assert(!manifest.outputs.some(o => o.example.startsWith('04-')) && !existsSync(join(ROOT, 'demo/from-ofp/04-basic-shed-base.sh3d')) && !readme.includes('demo/from-ofp/04-'), 'example 04 is test only, not a demo')
   for (const o of manifest.outputs) {
-    const row = readme.split('\n').find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
+    const row = readme.split(/\r?\n/).find(l => l.startsWith('|') && l.includes(`\`demo/${o.sh3d}\``))
     assert(row, `no README row for demo/${o.sh3d}`)
     if (!o.openedInApp) assert(/\| not opened \|$/.test(row), `README row for demo/${o.sh3d} does not say "not opened" for the file as it is now`)
     else assert(!/not opened/.test(row), `README row for demo/${o.sh3d} says "not opened", but the manifest records these bytes as opened`)
@@ -1092,7 +1096,7 @@ test('corners: a nearly parallel join is left as it is, and noted', () => {
   const { xml, notes } = toSh3d(doc)
   const [a, b] = homeOf(xml).children.filter(c => c.name === 'wall').map(w => w.attrs)
   assertEqual([a.xEnd, a.yEnd, b.xStart, b.yStart], ['400.0', '10.0', '400.0', '0.0'], 'ends unmoved')
-  assert(notes.some(n => /corner ends left apart.*a:end b:start/.test(n)), `no note: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^Corner left open: .*: a:end b:start$/.test(n)), `no note: ${notes.join(' | ')}`)
   assertEqual(compare(normalise(doc), normalise(viaSh3d(doc))), [], 'round trip')
 })
 
@@ -1127,7 +1131,7 @@ test('items: a hosted item whose wall is missing does not crash the writer', () 
   doc.items = [{ id: 'rad', type: 'radiator', width: 1, depth: 0.1, host: { wall: 'gone', position: 1, face: 'left' }, derived: { position: [1, 0.2], rotation: 0 } }]
   const { xml, notes } = toSh3d(doc)
   assert(/<pieceOfFurniture id='rad' level='g'/.test(xml), 'item not written on the lowest level')
-  assert(notes.some(n => /item rad: its host wall gone is missing/.test(n)), 'no note')
+  assert(notes.some(n => /^Item "rad" hangs on wall "gone", which is missing; it is written where the file last placed it/.test(n)), 'no note')
 })
 
 // the order of <home>'s children in the DTD
@@ -1170,9 +1174,10 @@ test('levels: elevationIndex orders only the levels that share an elevation', ()
   assertEqual(homeOf(toSh3d(doc).xml).children.filter(c => c.name === 'level').map(l => l.attrs.elevationIndex), ['0', '0', '0', '1'], 'elevationIndex')
 })
 
-test('openings: every door and window frame reaches past its hole, so no frame face lies in a reveal or a wall face', () => {
+// (an open door's piece is the box round its open leaf: see the test of open doors)
+test('openings: every closed door and window frame reaches past its hole, so no frame face lies in a reveal or a wall face', () => {
   for (const name of ofpFixtures()) {
-    for (const p of homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'doorOrWindow')) {
+    for (const p of homeOf(toSh3d(JSON.parse(read(`ofp/${name}`))).xml).children.filter(c => c.name === 'doorOrWindow' && !c.children.some(k => k.name === 'transformation'))) {
       const a = Object.fromEntries(Object.entries(p.attrs).map(([k, v]) => [k, +v]))
       assert(a.wallLeft > 0 && a.wallLeft + a.wallWidth < 1, `${name} ${p.attrs.id}: frame does not reach past the jambs`)
       assert(a.wallTop > 0 && a.wallTop + a.wallHeight <= 1, `${name} ${p.attrs.id}: frame does not reach above the head`)
@@ -1190,20 +1195,32 @@ test('worktops: a unit under a worktop stops at its underside', () => {
 // ---- item types and the catalogue check ----
 
 test('item types: a random catalogue id matches no keyword; a readable one does', () => {
-  assertEqual(itemType('Black Wall lamp', { catalogId: 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' }), 'other', 'random id')
-  assertEqual(itemType(undefined, { catalogId: 'eTeks#bedsideTable' }), 'bedsideTable', 'eTeks id')
+  assertEqual(itemType({ catalogId: 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' }), 'other', 'random id')
+  assertEqual(itemType({ catalogId: 'eTeks#bedsideTable' }), 'bedsideTable', 'eTeks id')
+  assertEqual(itemType({}), 'other', 'no catalogue piece')
 })
 
-test('item types: the name decides before the tags, and the order of rules holds', () => {
-  assertEqual(itemType('Frame', { tags: 'Default, Photo, Picture, Mirror' }), 'picture', 'frame tagged mirror')
-  assertEqual(itemType('Cooker', { tags: 'Stove, Oven' }), 'rangeCooker', 'cooker tagged oven')
-  assertEqual(itemType('Gray table lamp'), 'floorLamp', 'table lamp')
-  assertEqual(itemType('Pendant lamp'), 'other', 'pendant lamp: OFP has no hanging light')
-  assertEqual(itemType('Black Standard Stovetop'), 'stovetop', 'stovetop')
-  assertEqual(itemType('Bar chair'), 'barStool', 'bar chair')
-  assertEqual(itemType('Mannequin', { tags: 'Default, Bed' }), 'bed', 'tags used when the name says nothing')
-  assertEqual(itemType('Sofa', { catalogId: 'eTeks#armchair' }), 'sofa', 'a renamed piece keeps its name\'s type')
-  assertEqual([itemType('Orange tree'), itemType('Range hood'), itemType('Range cooker')], ['tree', 'extractorHood', 'rangeCooker'], 'range')
+test('item types: the id decides before the tags, and the order of rules holds', () => {
+  assertEqual(itemType({ catalogId: 'eTeks#frame', tags: 'Default, Photo, Picture, Mirror' }), 'picture', 'frame tagged mirror')
+  assertEqual(itemType({ catalogId: 'eTeks#cooker', tags: 'Stove, Oven' }), 'rangeCooker', 'cooker tagged oven')
+  assertEqual(itemType({ catalogId: 'eTeks#armchair', tags: 'Sofa' }), 'armchair', 'the id before the tags')
+  assertEqual(itemType({ catalogId: 'SpaceMushrooms#xyz', tags: 'Default, Bed' }), 'bed', 'tags when the id says nothing')
+  // the order of the rules, on tags as the catalogue gives them
+  assertEqual(['Gray table lamp', 'Pendant lamp', 'Black Standard Stovetop', 'Bar chair', 'Orange tree', 'Range hood', 'Range cooker'].map(tags => itemType({ tags })),
+    ['floorLamp', 'other', 'stovetop', 'barStool', 'tree', 'extractorHood', 'rangeCooker'], 'rules')
+})
+
+test('sh3d -> ofp: an item is typed by its catalogue piece, never by the name typed in the file; a room gets no use', () => {
+  const xml = "<home><pieceOfFurniture id='a' name='Lit double' catalogId='eTeks#bed140x190' x='0' y='0' width='140' depth='190' height='50'/>" +
+    "<pieceOfFurniture id='b' name='Sofa' catalogId='eTeks#armchair' x='300' y='0' width='80' depth='80' height='80'/>" +
+    "<pieceOfFurniture id='c' name='Sofa' catalogId='SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR' x='500' y='0' width='200' depth='90' height='80'/>" +
+    "<pieceOfFurniture id='d' name='Balustrade' catalogId='eTeks#texturableBox' x='0' y='300' width='200' depth='5' height='90'/>" +
+    "<pieceOfFurniture id='e' name='Garde-corps' catalogId='eTeks#railing' x='0' y='400' width='200' depth='5' height='90'/>" +
+    "<room id='r' name='Kitchen'><point x='0' y='0'/><point x='400' y='0'/><point x='400' y='300'/><point x='0' y='300'/></room></home>"
+  const { ofp } = toOfp(xml)
+  assertEqual(ofp.items.map(i => [i.id, i.name, i.type]), [['a', 'Lit double', 'doubleBed'], ['b', 'Sofa', 'armchair'], ['c', 'Sofa', 'other'], ['d', 'Balustrade', 'other']], 'items')
+  assertEqual(ofp.walls.map(w => [w.id, w.name, w.construction]), [['e', 'Garde-corps', 'open']], 'a railing by its catalogue piece')
+  assertEqual([ofp.rooms[0].name, 'use' in ofp.rooms[0]], ['Kitchen', false], 'room')
 })
 
 test('catalogue check: reads .properties escapes, and skips, never passes, with no catalogue', () => {
@@ -1248,15 +1265,363 @@ test('walls: an open wall is the catalogue\'s railing along it, and reads back a
   const { xml } = toSh3d(doc)
   const home = homeOf(xml)
   assert(!home.children.some(c => c.name === 'wall' && c.attrs.id === 'f-balustrade'), 'the balustrade is still a wall')
-  const r = home.children.find(c => c.name === 'pieceOfFurniture' && c.attrs.id === 'f-balustrade')
-  assert(r, 'no railing piece')
-  assertEqual([r.attrs.catalogId, r.attrs.width, r.attrs.depth, r.attrs.height, r.attrs.elevation], ['eTeks#railing', '245.0', '5.0', '90.0', '0.0'], 'railing')
+  // 2.45 m: three railings of 81.67 cm, grouped under the wall's id
+  const g = home.children.find(c => c.name === 'furnitureGroup' && c.attrs.id === 'f-balustrade')
+  assert(g, 'no railing group')
+  assertEqual(g.children.map(r => [r.attrs.catalogId, r.attrs.x, r.attrs.y, r.attrs.width, r.attrs.depth, r.attrs.height, r.attrs.elevation]), [
+    ['eTeks#railing', '92.5', '-140.8333', '81.6667', '5.0', '90.0', '0.0'],
+    ['eTeks#railing', '92.5', '-222.5', '81.6667', '5.0', '90.0', '0.0'],
+    ['eTeks#railing', '92.5', '-304.1667', '81.6667', '5.0', '90.0', '0.0']], 'railings')
+  const short = home.children.find(c => c.name === 'pieceOfFurniture' && c.attrs.id === 'f-balustrade-end')
+  assertEqual(short && short.attrs.width, '92.5', 'a railing near the catalogue\'s own length is one piece')
   for (const c of home.children.filter(c => c.name === 'wall')) for (const k of ['wallAtStart', 'wallAtEnd']) assert(c.attrs[k] !== 'f-balustrade', `${c.attrs.id} joins the railing`)
   const back = toOfp(xml).ofp.walls.find(w => w.id === 'f-balustrade')
   assert(back && back.construction === 'open', 'not read back as an open wall')
   const orig = doc.walls.find(w => w.id === 'f-balustrade')
   for (const k of ['start', 'end']) for (let i = 0; i < 2; i++) assert(Math.abs(back[k][i] - orig[k][i]) < 0.001, `${k} moved: ${back[k]} vs ${orig[k]}`)
   assertEqual([back.leftWidth, back.rightWidth, back.height], [0.025, 0.025, 0.9], 'size')
+})
+
+// ---- the problems seen when examples 05-08 were opened in Sweet Home 3D ----
+
+const example = n => JSON.parse(read(`ofp/${n}.json`))
+const descendants = node => node.children.flatMap(c => [c, ...descendants(c)])
+const byId = (xml, id) => descendants(homeOf(xml)).find(c => c.attrs.id === id)
+const near = (p, q, what, tol = 0.001) => assert(Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol, `${what}: ${p} vs ${q}`)
+
+test('report: every message the writer gives is a sentence, with no OFP field names or British spellings', () => {
+  const docs = [...ofpFixtures().map(n => JSON.parse(read(`ofp/${n}`))), COUNTED, structuredClone(UNPLACEABLE)]
+  let n = 0
+  for (const doc of docs) {
+    for (const e of toSh3d(doc).entries) {
+      // ids are quoted, or come in a suffix in brackets
+      const text = e.text.replace(/"[^"]*"/g, '"…"').replace(/ \((under|[a-z0-9-]+:(start|end)) [^)]*\)$/, '')
+      assert(!/\b[a-z]+[A-Z]\w*/.test(text), `a field name: ${e.text}`)
+      assert(!/[a-z]\.[a-z]/i.test(text), `a dotted field name: ${e.text}`)
+      assert(!/centre|colour|metre|grey/i.test(text), `British spelling: ${e.text}`)
+      assert(/^[A-Z0-9]/.test(text), `not a sentence: ${e.text}`)
+      n++
+    }
+  }
+  assert(n > 100, `precondition: only ${n} entries`)
+})
+
+test('levels: the mezzanine\'s rooms are written, bounded by the double-height walls of the level below', () => {
+  const doc = example('08-loft-apartment')
+  const { xml, notes } = toSh3d(doc)
+  for (const id of ['bedroom', 'bathroom']) {
+    const r = byId(xml, id)
+    assert(r && r.name === 'room' && r.attrs.level === 'mezzanine', `room ${id} not written on the mezzanine: ${notes.join(' | ')}`)
+    assert(r.attrs.floorVisible !== 'false', `room ${id} has no floor`)
+  }
+  assertEqual(byId(xml, 'mezzanine').attrs.elevation, '270.0', 'the mezzanine floor\'s height')
+  within1pct(Math.abs(ringArea(roomOutline(doc.rooms.find(r => r.id === 'bathroom'), doc).ring)), 3.6 * 1.8, 'bathroom')
+  // walls that stop below the mezzanine's cut plane do not bound it
+  const low = structuredClone(doc)
+  for (const w of low.walls) if (w.level === 'main') w.height = 2.5
+  assertEqual(roomOutline(low.rooms.find(r => r.id === 'bedroom'), low), { reason: 'the walls around it do not enclose it' }, 'with walls that stop short')
+})
+
+test('stairs: the handrail goes on the side away from the wall, and the cut-out turns with it', () => {
+  const doc = example('08-loft-apartment')
+  const { xml } = toSh3d(doc)
+  const st = byId(xml, 'stairs')
+  assertEqual([st.attrs.catalogId, st.attrs.modelMirrored], ['eTeks#staircase', 'true'], 'the wall is on the stair\'s right, so the model is mirrored')
+  const hole = toOfp(xml).ofp.floorOpenings
+  assertEqual(hole.length, 1, 'one floor opening read back')
+  const want = doc.floorOpenings[0].polygon.outer
+  assertEqual(hole[0].polygon.outer.length, want.length, 'its corners')
+  for (const p of want) assert(hole[0].polygon.outer.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.001), `corner ${p} not read back`)
+  // with the wall on the other side, the handrail stays on the model's right
+  const moved = structuredClone(doc)
+  moved.stairs[0].start = [6.05, 7.75]
+  assertEqual(byId(toSh3d(moved).xml, 'stairs').attrs.modelMirrored, undefined, 'wall on the left')
+})
+
+test('stairs: a stair with landings is a group: a staircase per flight and a box per landing, at their heights', () => {
+  const doc = example('06-modern-open-plan-house')
+  const { xml } = toSh3d(doc)
+  const g = byId(xml, 'stairs')
+  assertEqual(g.name, 'furnitureGroup', 'a group')
+  const rise = 2.9, per = rise / 16
+  assertEqual(g.children.map(c => c.attrs.catalogId), ['eTeks#staircase', 'eTeks#texturableBox', 'eTeks#staircase', 'eTeks#texturableBox', 'eTeks#staircase'], 'pieces')
+  const cmOf = v => Number(v) / 100
+  const [f1, l1, f2, l2, f3] = g.children.map(c => c.attrs)
+  for (const [f, before, risers, what] of [[f1, 0, 3, 'first flight'], [f2, 3, 9, 'second flight'], [f3, 12, 4, 'third flight']]) {
+    assert(Math.abs(cmOf(f.elevation) - before * per) < 1e-4, `${what} starts at ${f.elevation} cm`)
+    assert(Math.abs(cmOf(f.height) * STAIRCASE_CLIMB - risers * per) < 1e-4, `${what}'s top tread at ${cmOf(f.height) * STAIRCASE_CLIMB} m, not ${risers * per}`)
+  }
+  for (const [l, top, what] of [[l1, 3 * per, 'first landing'], [l2, 12 * per, 'second landing']]) assert(Math.abs(cmOf(l.elevation) + cmOf(l.height) - top) < 1e-4, `${what}'s top`)
+  assert(f3.staircaseCutOutShape && !f1.staircaseCutOutShape && !f2.staircaseCutOutShape, 'only the top flight cuts the floor')
+  // read back: one stair item over the whole, cutting the stairwell exactly
+  const back = toOfp(xml).ofp
+  assertEqual(back.items.filter(i => i.id.startsWith('stairs')).map(i => i.id), ['stairs'], 'one item read back')
+  const want = doc.floorOpenings[0].polygon.outer, got = back.floorOpenings[0].polygon.outer
+  assertEqual(got.length, want.length, 'stairwell corners')
+  for (const p of want) assert(got.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.001), `stairwell corner ${p} not read back`)
+  assertEqual(compare(normalise(doc), normalise(back)).filter(d => /stairs|floorOpenings/.test(d)), [], 'stair and stairwell compare equal')
+})
+
+test('openings: a double door is the catalogue\'s double French window with two leaves, and reads back as one', () => {
+  const doc = example('05-victorian-semi')
+  const { xml, notes } = toSh3d(doc)
+  const d = byId(xml, 'garden-doors')
+  assertEqual([d.attrs.catalogId, d.children.filter(c => c.name === 'sash').length], ['eTeks#doubleFrenchWindow126x200', 2], 'piece and leaves')
+  const op = toOfp(xml).ofp.openings.find(o => o.id === 'garden-doors')
+  assertEqual([op.kind, op.operation, op.leaves, op.glazed], ['door', 'swing', 2, true], 'read back')
+  assert(!notes.some(n => /garden-doors/.test(n)), `a note about the garden doors: ${notes.join(' | ')}`)
+})
+
+test('openings: a solid double door is two of the catalogue\'s doors, hinged at the outer jambs, and reads back as one', () => {
+  const solid = toSh3d(example('07-city-apartment'))
+  const g = byId(solid.xml, 'utility-doors')
+  assertEqual(g.name, 'furnitureGroup', 'a group under the opening\'s id')
+  assertEqual(g.children.map(c => [c.name, c.attrs.catalogId, c.attrs.width, c.attrs.modelMirrored ?? null, c.children.filter(k => k.name === 'sash').length]),
+    [['doorOrWindow', 'eTeks#door', '40.6234', null, 1], ['doorOrWindow', 'eTeks#door', '40.6234', 'true', 1]], 'two one-leaf doors, open, the second mirrored')
+  // their holes meet: 32 cm leaves either side of the opening's centre
+  const holeCentre = c => Number(c.attrs.x) + (c.attrs.modelMirrored === 'true' ? -1 : 1) * (Number(c.attrs.wallLeft) + Number(c.attrs.wallWidth) / 2 - 0.5) * Number(c.attrs.width)
+  const [a, b] = g.children.map(holeCentre)
+  assert(Math.abs(b - a - 32) < 1e-4, `the holes' centres are ${b - a} cm apart`)
+  assert(!solid.notes.some(n => /utility-doors/.test(n)), `a note about the utility doors: ${solid.notes.join(' | ')}`)
+  // every hinge and swing reads back, as the comparison sees them
+  const doc = twoLevels()
+  doc.walls = [{ id: 'w', level: 'g', start: [0, 0], end: [8, 0], leftWidth: 0.1, rightWidth: 0.1 }]
+  doc.openings = [['start', 'left'], ['start', 'right'], ['end', 'left'], ['end', 'right']].map(([hingeEnd, swingSide], i) =>
+    ({ id: `d${i}`, wall: 'w', kind: 'door', position: 1 + i * 2, width: 1.4, leaves: 2, hingeEnd, swingSide }))
+  const back = viaSh3d(doc)
+  assertEqual(back.openings.map(o => [o.id, o.leaves, o.hingeEnd, o.swingSide, o.glazed ?? false]), doc.openings.map(o => [o.id, 2, o.hingeEnd, o.swingSide, false]), 'read back')
+  assertEqual(compare(normalise(doc), normalise(back)).filter(d => d.startsWith('openings')), [], 'opening differences')
+})
+
+test('openings: a glazed door is the French window, or for a sliding door the slider window; a solid one stays a door', () => {
+  const { xml } = toSh3d(example('06-modern-open-plan-house'))
+  for (const id of ['living-doors', 'dining-doors', 'master-balcony-doors']) assertEqual(byId(xml, id).attrs.catalogId, 'eTeks#sliderWindow126x200', id)
+  const back = toOfp(xml).ofp.openings.find(o => o.id === 'living-doors')
+  assertEqual([back.kind, back.operation, back.glazed], ['door', 'sliding', true], 'a glazed sliding door reads back')
+  const doc = twoLevels()
+  doc.walls = [{ id: 'w', level: 'g', start: [0, 0], end: [6, 0], leftWidth: 0.1, rightWidth: 0.1 }]
+  doc.openings = [
+    { id: 'glass', wall: 'w', kind: 'door', position: 1, width: 0.9, glazed: true },
+    { id: 'solid', wall: 'w', kind: 'door', position: 2.5, width: 0.9 },
+    { id: 'slide', wall: 'w', kind: 'door', position: 4.5, width: 1.6, operation: 'sliding' }
+  ]
+  const x = toSh3d(doc).xml
+  assertEqual(['glass', 'solid', 'slide'].map(id => byId(x, id).attrs.catalogId), ['eTeks#frenchWindow85x200', 'eTeks#door', 'eTeks#door'], 'pieces')
+  assertEqual(toOfp(x).ofp.openings.map(o => [o.id, o.kind, o.glazed ?? false]), [['glass', 'door', true], ['solid', 'door', false], ['slide', 'door', false]], 'read back')
+})
+
+test('walls: a long balustrade is a row of railings near their own length, and reads back as one open wall', () => {
+  const doc = example('06-modern-open-plan-house')
+  const { xml } = toSh3d(doc)
+  const g = byId(xml, 'rail-rear')
+  assertEqual(g.name, 'furnitureGroup', 'a group')
+  assertEqual(g.children.length, 15, '14.5 m in railings of about 94 cm')
+  for (const r of g.children) assertEqual([r.attrs.catalogId, r.attrs.width], ['eTeks#railing', '96.6667'], 'each railing')
+  const back = toOfp(xml).ofp.walls.find(w => w.id === 'rail-rear')
+  assert(back && back.construction === 'open', 'not read back as one open wall')
+  const orig = doc.walls.find(w => w.id === 'rail-rear')
+  near(back.start, orig.start, 'start')
+  near(back.end, orig.end, 'end')
+  // a group of railings that do not run end to end is read as its pieces
+  const gap = "<home><furnitureGroup id='g' name='Fence'><pieceOfFurniture id='a' name='Railing' catalogId='eTeks#railing' x='50' y='0' width='100' depth='5' height='90'/><pieceOfFurniture id='b' name='Railing' catalogId='eTeks#railing' x='300' y='0' width='100' depth='5' height='90'/></furnitureGroup></home>"
+  assertEqual(toOfp(gap).ofp.walls.map(w => w.id), ['a', 'b'], 'railings with a gap')
+})
+
+// Sweet Home 3D turns each leaf by its transformation in the model's own
+// coordinates, then stretches the model's box to the piece. Done here the same
+// way, every open door must keep the closed door's stretch (so the leaf turns
+// rigidly) and have its leaf at its openAngle.
+test('openings: a swinging door is written open by its openAngle, its leaf turned on its hinges as Sweet Home 3D turns it', () => {
+  let n = 0
+  for (const name of ['07-city-apartment', '05-victorian-semi', '01-single-room']) {
+    const doc = example(name)
+    for (const p of descendants(homeOf(toSh3d(doc).xml)).filter(c => c.name === 'doorOrWindow' && HINGED[c.attrs.catalogId])) {
+      const a = Object.fromEntries(Object.entries(p.attrs).map(([k, v]) => [k, Number(v)]))
+      const model = HINGED[p.attrs.catalogId]
+      const moves = p.children.filter(c => c.name === 'transformation')
+      const opId = p.attrs.id.replace(/-leaf-\d$/, '')
+      const op = doc.openings.find(o => o.id === opId)
+      const openAngle = op.openAngle ?? 90
+      if (openAngle === 0) { assertEqual(moves.length, 0, `${p.attrs.id}: closed, but turned`); continue }
+      assertEqual(moves.map(m => m.attrs.name), model.leaves.map(l => l.hinge), `${p.attrs.id}: one turn per hinge`)
+      const W = a.width / 100, D = a.depth / 100
+      const holeW = a.wallWidth * W, t = a.wallThickness * D
+      const leafPts = model.leaves.flatMap(l => l.outline)
+      const mw = Math.max(model.frame[0][1], ...leafPts.map(q => q[0])) - Math.min(model.frame[0][0], ...leafPts.map(q => q[0]))
+      const md = Math.max(model.frame[1][1], ...leafPts.map(q => q[1])) - Math.min(model.frame[1][0], ...leafPts.map(q => q[1]))
+      const dx = (holeW + 2 * FRAME) / mw, dz = (t + 2 * FRAME) / md
+      // the model with its leaves turned, and the stretch that fits it to the piece
+      const pts = [[model.frame[0][0], model.frame[1][0]], [model.frame[0][1], model.frame[1][1]]]
+      const turned = []
+      model.leaves.forEach((l, k) => {
+        const m = moves[k].attrs.matrix.split(' ').map(Number)
+        const apply = ([x, z]) => [m[0] * x + m[2] * z + m[3], m[8] * x + m[10] * z + m[11]]
+        pts.push(...l.outline.map(apply))
+        turned.push({ l, apply })
+      })
+      const sx = W / (Math.max(...pts.map(q => q[0])) - Math.min(...pts.map(q => q[0])))
+      const sz = D / (Math.max(...pts.map(q => q[1])) - Math.min(...pts.map(q => q[1])))
+      assert(Math.abs(sx - dx) < 1e-5 * dx && Math.abs(sz - dz) < 1e-5 * dz, `${p.attrs.id}: stretched ${sx}, ${sz}, not the closed door's ${dx}, ${dz}`)
+      for (const { l, apply } of turned) {
+        const h = l.pivot, q = apply([h[0] + (l.side === 'left' ? 0.5 : -0.5), h[1]]), hh = apply(h)
+        const turn = Math.atan2(sz * (q[1] - hh[1]), sx * (q[0] - hh[0]) * (l.side === 'left' ? 1 : -1)) * 180 / Math.PI
+        assert(Math.abs(Math.abs(turn) - openAngle) < 1e-4, `${p.attrs.id} ${l.hinge}: turned ${turn}°, not ${openAngle}°`)
+      }
+      n++
+    }
+  }
+  assert(n >= 10, `precondition: only ${n} open doors checked`)
+  // closed: no turn, and the piece is the closed door
+  const doc = example('01-single-room')
+  doc.openings.find(o => o.id === 'door-1').openAngle = 0
+  const d = byId(toSh3d(doc).xml, 'door-1')
+  assertEqual([d.children.filter(c => c.name === 'transformation').length, d.attrs.width], [0, '92.0'], 'a closed door')
+  // and the angle reads back
+  doc.openings.find(o => o.id === 'door-1').openAngle = 60
+  assertEqual(viaSh3d(doc).openings.find(o => o.id === 'door-1').openAngle, 60, 'openAngle read back')
+})
+
+test('items: an appliance standing in a cabinet is a little narrower and a little forward of it, and says so', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  const oven = byId(xml, 'oven').attrs, unit = byId(xml, 'oven-unit').attrs
+  assertEqual([unit.x, unit.y, unit.width, unit.depth], ['720.0', '-30.0', '60.0', '60.0'], 'the cabinet as it is')
+  // the oven faces up the page (rotation 180), into the kitchen: forward is +y in OFP, -y in Sweet Home 3D
+  // the catalogue oven's face lies 0.038 / 0.4775 of its depth behind its box's front, so its box
+  // comes forward by that (4.77 cm at 60 cm deep) plus 5 mm, putting its face 5 mm in front of the unit
+  assertEqual([oven.x, oven.y, oven.width, oven.depth], ['720.0', '-35.2749', '58.0', '60.0'], 'the oven: 2 cm narrower, its face 5 mm forward, as deep')
+  // the dishwasher's model has no inset recorded: its box comes forward 5 mm
+  assertEqual(byId(xml, 'dishwasher').attrs.y, '-30.5', 'the dishwasher: 5 mm forward')
+  assert(notes.some(n => /^The appliance stands in a cabinet, .*: oven \(in oven-unit\), dishwasher \(in units\)$/.test(n)), `no note: ${notes.join(' | ')}`)
+  // the fridge stands beside the cabinets, not in one
+  assertEqual(byId(xml, 'fridge').attrs.width, '60.0', 'the fridge')
+  // the trip back excuses the change, and only that
+  const back = viaSh3d(doc)
+  assertEqual(compare(normalise(doc), normalise(back)).filter(d => /oven|dishwasher/.test(d)), [], 'compared')
+  const moved = structuredClone(back)
+  moved.items.find(i => i.id === 'oven').height = 0.7
+  assert(compare(normalise(doc), normalise(moved)).some(d => /items oven\.height/.test(d)), 'a real change to the oven is still seen')
+})
+
+test('walls: a glass balustrade says it is drawn as a railing with balusters; other walls keep the general line', () => {
+  const { notes } = toSh3d(example('06-modern-open-plan-house'))
+  assert(notes.includes('A glass balustrade is drawn as the catalogue\'s railing with balusters, which has no glass panel: rail-1, rail-2, rail-3, rail-left, rail-rear, rail-right'), `no note: ${notes.join(' | ')}`)
+  const general = notes.find(n => n.startsWith('The wall\'s material is not kept; only its colors are written: '))
+  assert(general && !/rail-/.test(general) && /g-left/.test(general), `the general line: ${general}`)
+})
+
+test('sh3d -> ofp: door, window or doorway, and how it opens, come from the catalogue piece and whether the hole starts at the floor, never the name', () => {
+  // our own glazed sliding door, its name taken out: still a sliding door
+  const xml = toSh3d(example('06-modern-open-plan-house')).xml.replace(/ name='Sliding door'/g, " name='x'")
+  const living = toOfp(xml).ofp.openings.find(o => o.id === 'living-doors')
+  assertEqual([living.kind, living.operation, living.glazed], ['door', 'sliding', true], 'the glazed sliding door')
+  const wall = "<wall id='w' xStart='0' yStart='0' xEnd='2000' yEnd='0' height='250' thickness='20'/>"
+  const dw = (id, name, catalogId, x, elevation, height = 200) => `<doorOrWindow id='${id}' name='${name}' ${catalogId ? `catalogId='${catalogId}' ` : ''}x='${x}' y='0' elevation='${elevation}' width='90' depth='20' height='${height}'/>`
+  const home = `<home>${[
+    dw('slider-floor', 'Window', 'eTeks#sliderWindow126x200', 100, 0),
+    dw('slider-sill', 'Door', 'eTeks#sliderWindow126x200', 300, 90, 120),
+    dw('hung', 'Sliding door', 'eTeks#doubleHungWindow80x122', 500, 90, 120),
+    dw('garage', 'Window', 'eTeks#garageDoor', 700, 0),
+    dw('frame', 'Window', 'eTeks#doorFrame', 900, 0),
+    dw('fixed-sill', 'Door', 'eTeks#fixedWindow85x123', 1100, 90, 120),
+    dw('own-floor', 'Window', 'SpaceMushrooms#tvQ2uS7qW3XDAJgBxQLeR', 1300, 1),
+    dw('own-sill', 'Door', undefined, 1500, 60, 120)
+  ].join('')}${wall}</home>`
+  const got = Object.fromEntries(toOfp(home).ofp.openings.map(o => [o.id, [o.kind, o.operation ?? null]]))
+  assertEqual(got, {
+    'slider-floor': ['door', 'sliding'], 'slider-sill': ['window', 'sliding'], hung: ['window', 'verticalSliding'], garage: ['door', 'verticalSliding'],
+    frame: ['doorway', null], 'fixed-sill': ['window', null], 'own-floor': ['door', null], 'own-sill': ['window', null]
+  }, 'kind and operation')
+  // a solid sliding door is the catalogue's door, and comes back swinging, as its report says
+  const { notes } = toSh3d(example('anchor-end'))
+  assert(notes.some(n => /^The solid sliding door is shown as the catalogue's door.*: door-slide$/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
+test('openings: a window-only piece is a window and a door-only piece a door whatever the height; the dual-use ones go by the floor, and the writer says where they flip', () => {
+  const walls = [[0, 0, 5, 0], [5, 0, 5, 4], [5, 4, 0, 4], [0, 4, 0, 0]].map(([a, b, c, d], i) => ({ id: `w${i + 1}`, start: [a, b], end: [c, d], leftWidth: 0.1, rightWidth: 0.1, height: 2.5 }))
+  const doc = { openfloorplan: '0.0.1', walls, openings: [
+    { id: 'win0', wall: 'w1', kind: 'window', position: 1, width: 1.2, height: 2.2, sillHeight: 0 },
+    { id: 'win1', wall: 'w1', kind: 'window', position: 3, width: 1.2, height: 2.2, sillHeight: 0.01, operation: 'sideHung' },
+    { id: 'd2', wall: 'w2', kind: 'door', position: 1.5, width: 1.6, height: 2.1, leaves: 2, hingeEnd: 'end', swingSide: 'right' },
+    { id: 'd1', wall: 'w3', kind: 'door', position: 2, width: 0.9, height: 2.1, hingeEnd: 'end', swingSide: 'right', openAngle: 60 },
+    { id: 'step', wall: 'w3', kind: 'door', position: 4, width: 0.8, height: 2, sillHeight: 0.15 },
+    { id: 'gd', wall: 'w4', kind: 'door', position: 2, width: 0.9, height: 2.1, sillHeight: 0.3, glazed: true },
+    { id: 'slide-floor', wall: 'w4', kind: 'window', position: 3.4, width: 1.2, height: 2, sillHeight: 0, operation: 'sliding' }
+  ] }
+  const { xml, notes } = toSh3d(doc)
+  const back = Object.fromEntries(toOfp(xml).ofp.openings.map(o => [o.id, [o.kind, o.operation ?? null, o.leaves ?? 1, o.hingeEnd ?? null, o.swingSide ?? null, o.openAngle ?? 90, o.glazed ?? false]]))
+  assertEqual(back, {
+    win0: ['window', null, 1, null, null, 90, false], win1: ['window', 'sideHung', 1, 'start', 'left', 90, false],
+    d2: ['door', 'swing', 2, 'end', 'right', 90, false], d1: ['door', 'swing', 1, 'end', 'right', 60, false], step: ['door', 'swing', 1, 'start', 'left', 90, false],
+    // the two that flip, as the report says
+    gd: ['window', 'sideHung', 1, 'start', 'left', 90, false], 'slide-floor': ['door', 'sliding', 1, null, null, 90, true]
+  }, 'read back')
+  assert(notes.some(n => /^The door does not start at the floor and is drawn as a catalogue French or slider window.*: gd$/.test(n)), `no note for gd: ${notes.join(' | ')}`)
+  assert(notes.some(n => /^The window starts at the floor and is drawn as the catalogue's slider window.*: slide-floor$/.test(n)), `no note for slide-floor: ${notes.join(' | ')}`)
+  assert(!notes.some(n => /win0|win1|step/.test(n) && /read back into OFP it is a/.test(n)), `a flip noted that does not happen: ${notes.join(' | ')}`)
+  // a solid door of three leaves is drawn as the double French window: the report says door, not glazed door
+  const three = toSh3d({ ...doc, openings: [{ id: 'd3', wall: 'w1', kind: 'door', position: 2.5, width: 2.1, height: 2.1, leaves: 3, sillHeight: 0.3 }] })
+  assert(three.notes.some(n => /^The door does not start at the floor .*: d3$/.test(n)), `no note for d3: ${three.notes.join(' | ')}`)
+  // the writer and the reader put a hole 2 cm up on the same side of the floor test
+  for (const [sill, kind] of [[0.02, 'door'], [0.0201, 'window']]) {
+    const r = toSh3d({ ...doc, openings: [{ id: 'sw', wall: 'w1', kind: 'window', position: 2.5, width: 1.2, height: 2, sillHeight: sill, operation: 'sliding' }] })
+    assertEqual(toOfp(r.xml).ofp.openings[0].kind, kind, `a sliding window ${sill} m up`)
+    assertEqual(r.notes.some(n => /: sw$/.test(n) && /read back into OFP it is a sliding door/.test(n)), kind === 'door', `the report for ${sill} m`)
+  }
+  // a double door read back takes its group's name
+  const pair = toOfp(toSh3d(example('07-city-apartment')).xml).ofp.openings.find(o => o.id === 'utility-doors')
+  assertEqual(pair.extensions.sweethome3d.name, 'Double door', 'the group\'s name')
+})
+
+test('items: a rug with no color of its own is shown in a color, and says so; a rug with one keeps it', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  assertEqual(byId(xml, 'rug').attrs.color, 'FF8C4A3C', 'the shown color')
+  assert(notes.some(n => /^The rug has no color of its own.*: rug$/.test(n)), `no note: ${notes.join(' | ')}`)
+  doc.items.find(i => i.id === 'rug').finish = { color: '#123456' }
+  assertEqual(byId(toSh3d(doc).xml, 'rug').attrs.color, 'FF123456', 'its own color')
+})
+
+test('worktops: an L-shaped worktop is two boxes, one per rectangle, not one over the rectangle around it', () => {
+  const doc = example('05-victorian-semi')
+  const { xml, notes } = toSh3d(doc)
+  const a = byId(xml, 'worktop').attrs, b = byId(xml, 'worktop-2').attrs
+  const dims = [a, b].map(p => [Number(p.width), Number(p.depth)].map(Math.round)).sort()
+  assertEqual(dims, [[260, 60], [60, 136]], 'the two rectangles, in cm')
+  assert(notes.some(n => /2 plain boxes side by side.*: worktop$/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
+test('stairs: a landing written as a box takes the staircase\'s wood color when the stair has none', () => {
+  const doc = example('06-modern-open-plan-house')
+  const landings = [...toSh3d(doc).xml.matchAll(/<pieceOfFurniture [^>]*catalogId='eTeks#texturableBox'[^>]*>/g)].map(m => m[0]).filter(s => /name='Staircase'/.test(s))
+  assert(landings.length === 2, `expected 2 landings, found ${landings.length}`)
+  assert(landings.every(s => /color='FF92540B'/.test(s)), landings.join('\n'))
+})
+
+test('items: a dishwasher with no color of its own is shown in stainless steel gray, and says so', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  assertEqual(byId(xml, 'dishwasher').attrs.color, 'FFB4B8BC', 'the shown color')
+  assert(notes.some(n => /^The dishwasher has no color of its own.*: dishwasher$/.test(n)), `no note: ${notes.join(' | ')}`)
+  doc.items.find(i => i.id === 'dishwasher').finish = { color: '#123456' }
+  assertEqual(byId(toSh3d(doc).xml, 'dishwasher').attrs.color, 'FF123456', 'its own color')
+})
+
+test('items: a wall-hung television is a dark box, not the catalogue television on its foot; a television on a stand is', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  const tv = byId(xml, 'tv').attrs
+  assert(!/flatTV/.test(tv.catalogId ?? ''), `written as ${tv.catalogId}`)
+  assertEqual(tv.color, 'FF1E1E1E', 'the screen color')
+  assert(notes.some(n => /no wall-hung television.*: tv$/.test(n)), `no note: ${notes.join(' | ')}`)
+  // a plain box says nothing of what it is, so it reads back as a general item
+  assertEqual(toOfp(xml).ofp.items.find(i => i.id === 'tv').type, 'other', 'read back as a general item')
+  const stand = { ...doc.items.find(i => i.id === 'tv'), id: 'tv-stand', type: 'tvStand', host: undefined, elevation: undefined, position: [8, 4] }
+  delete stand.host
+  doc.items.push(stand)
+  const s = toSh3d(doc).xml
+  assertEqual(byId(s, 'tv-stand').attrs.catalogId, 'eTeks#flatTV', 'a television on a stand')
+  assertEqual(toOfp(s).ofp.items.find(i => i.id === 'tv-stand').type, 'tvStand', 'read back as a television on a stand')
 })
 
 // ---- run ----

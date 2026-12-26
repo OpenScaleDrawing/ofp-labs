@@ -15,6 +15,7 @@
 import { parseXml, children as kids } from './xml.mjs'
 import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
 import { entryOf, appOnlyEntries } from './entries.mjs'
+import { openingKind, startsAtFloor } from './catalogue.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
 
@@ -35,8 +36,10 @@ const ext = o => {
   return Object.keys(e).length ? { sweethome3d: e } : undefined
 }
 
-// Name keywords -> OFP item type, first match wins. English names only.
-// Lights other than lamps (pendant, ceiling, wall lights, spotlights) have no
+// Keywords of a catalogue piece's readable id (and, in the catalogue, its
+// tags) -> OFP item type, first match wins. Never the name a file gives a
+// piece, which anyone can type: an item is typed only by what its catalogue
+// piece says it is. Lights other than lamps (pendant, ceiling, wall lights, spotlights) have no
 // OFP type, so they stay "other"; a table, desk or night lamp is a floorLamp,
 // the only light OFP 0.0.1 has.
 const TYPE = [
@@ -44,7 +47,7 @@ const TYPE = [
   [/pendant|ceiling|hanging lamp|wall (lamp|light)|uplight|spotlight|light source|outdoor light/i, 'other'],
   [/lamp/i, 'floorLamp'], [/nightstand/i, 'bedsideTable'], [/ottoman|pouf/i, 'ottoman'], [/bush|shrub|hedge/i, 'shrub'],
   [/bar (chair|stool)|stool/i, 'barStool'], [/hanging cabinet|upper cabinet|wall cabinet/i, 'wallCabinet'],
-  [/cooktop|hob\b|stovetop/i, 'stovetop'], [/cooker|stove|\brange\b(?! ?hood)/i, 'rangeCooker'], [/wall shelf/i, 'wallShelf'], [/tv (unit|stand)|tv bench/i, 'tvUnit'],
+  [/cooktop|hob\b|stovetop/i, 'stovetop'], [/cooker|stove|\brange\b(?! ?hood)/i, 'rangeCooker'], [/wall shelf/i, 'wallShelf'], [/tv (unit|stand)|tv bench/i, 'tvUnit'], [/flat tv/i, 'tvStand'],
   [/double ?bed|bed ?140|bed ?160|bed140|bed160/i, 'doubleBed'], [/bunk|bed ?90|bed90|single bed/i, 'singleBed'], [/crib|cot/i, 'cotBed'], [/\bbed\b|bed$/i, 'bed'],
   [/bedside|night ?table/i, 'bedsideTable'], [/wardrobe|closet/i, 'wardrobe'], [/chest|drawers|dresser/i, 'chestOfDrawers'],
   [/bookcase|bookshelf/i, 'bookcase'], [/shelf|shelves/i, 'shelves'], [/armchair/i, 'armchair'], [/sofa|couch|settee/i, 'sofa'],
@@ -61,20 +64,16 @@ const match = text => TYPE.find(([re]) => re.test(text))?.[1] ?? 'other'
 // Only eTeks's catalogue ids are words ("eTeks#bed140x190"); newer ones are
 // random letters, which would match keywords by chance.
 export const readableId = catalogId => (/^eTeks#/.test(catalogId ?? '') ? catalogId.slice(6).replace(/([a-z])([A-Z])/g, '$1 $2') : '')
-// The name decides; then a readable id (a renamed piece keeps the type of its
-// name); then a catalogue piece's tags, since tags list neighbouring things
+// The readable id decides; then a catalogue piece's tags (the catalogue
+// check has them; a saved file does not), since tags list neighbouring things
 // too (a frame is tagged Mirror).
-export const itemType = (name, { catalogId, tags } = {}) => {
-  for (const text of [name, readableId(catalogId), tags]) {
+export const itemType = ({ catalogId, tags } = {}) => {
+  for (const text of [readableId(catalogId), tags]) {
     const t = text ? match(text) : 'other'
     if (t !== 'other') return t
   }
   return 'other'
 }
-
-const USE = [[/bed|chambre/i, 'bedroom'], [/living|lounge|salon|family/i, 'living'], [/dining/i, 'dining'], [/kitchen/i, 'kitchen'],
-  [/bath|shower/i, 'bathroom'], [/toilet|wc/i, 'toilet'], [/laundry|utility/i, 'utility'], [/hall|entr|corridor/i, 'hall'],
-  [/landing/i, 'landing'], [/office|study/i, 'study'], [/storage|closet|cellar|dressing/i, 'storage'], [/garage/i, 'garage']]
 
 const UNIT_SQUARE = 'M0,0 v1 h1 v-1 z'
 const DASH = { SOLID: 'solid', DOT: 'dotted', DASH: 'dashed', DASH_DOT: 'dashDot', DASH_DOT_DOT: 'dashDotDot' }
@@ -97,6 +96,104 @@ function interiorPoint (ring) {
     if (best) return [(best[0] + best[1]) / 2, y]
   }
   return c
+}
+
+// by its catalogue piece, not its name
+const isRailing = el => el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(readableId(el.attrs.catalogId))
+
+// A group of railings end to end along one line: one railing piece over the
+// whole run, named and identified as the group. Otherwise undefined.
+function railingRun (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length < 2 || !parts.every(isRailing)) return undefined
+  const a0 = f(parts[0].attrs.angle, 0)
+  const same = (p, q) => Math.abs(p - q) < 0.01
+  if (!parts.every(p => same(f(p.attrs.angle, 0), a0) && same(f(p.attrs.depth), f(parts[0].attrs.depth)) && same(f(p.attrs.height), f(parts[0].attrs.height)) && same(f(p.attrs.elevation, 0), f(parts[0].attrs.elevation, 0)))) return undefined
+  const ux = Math.cos(a0), uy = Math.sin(a0)
+  const spans = parts.map(p => {
+    const t = f(p.attrs.x) * ux + f(p.attrs.y) * uy, half = f(p.attrs.width) / 2
+    return { p, from: t - half, to: t + half, off: -f(p.attrs.x) * uy + f(p.attrs.y) * ux }
+  }).sort((p, q) => p.from - q.from)
+  for (let i = 1; i < spans.length; i++) if (!same(spans[i].from, spans[i - 1].to) || !same(spans[i].off, spans[0].off)) return undefined
+  const from = spans[0].from, to = spans.at(-1).to, mid = (from + to) / 2, off = spans[0].off
+  const attrs = { ...parts[0].attrs, id: g.attrs.id, name: g.attrs.name, x: String(mid * ux - off * uy), y: String(mid * uy + off * ux), width: String(to - from) }
+  if (g.attrs.level !== undefined) attrs.level = g.attrs.level
+  return { name: 'pieceOfFurniture', attrs, children: [] }
+}
+
+// A group of staircases and plain boxes (flights and landings), one of them
+// cutting the floor above: one staircase piece over the box round them all
+// (turned with them if they all face one way), carrying that cut-out in its
+// own frame. Otherwise undefined.
+function stairGroup (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length < 2 || !parts.every(p => p.name === 'pieceOfFurniture' && /staircase|box/i.test(readableId(p.attrs.catalogId)))) return undefined
+  const cutters = parts.filter(p => p.attrs.staircaseCutOutShape)
+  if (cutters.length !== 1) return undefined
+  const angles = parts.map(p => f(p.attrs.angle, 0))
+  const th = angles.every(a => Math.abs(a - angles[0]) < 1e-6) ? angles[0] : 0
+  const c = Math.cos(th), s = Math.sin(th)
+  const local = ([x, y]) => [x * c + y * s, -x * s + y * c] // into the frame turned by th
+  const world = ([u, v]) => [u * c - v * s, u * s + v * c]
+  const cornersOf = p => {
+    const x = f(p.attrs.x), y = f(p.attrs.y), w = f(p.attrs.width), d = f(p.attrs.depth), a = f(p.attrs.angle, 0)
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * w / 2 * Math.cos(a) - j * d / 2 * Math.sin(a), y + i * w / 2 * Math.sin(a) + j * d / 2 * Math.cos(a)])
+  }
+  const pts = parts.flatMap(cornersOf).map(local)
+  const u0 = Math.min(...pts.map(p => p[0])), u1 = Math.max(...pts.map(p => p[0])), v0 = Math.min(...pts.map(p => p[1])), v1 = Math.max(...pts.map(p => p[1]))
+  const ring = parseStraightPath(cutters[0].attrs.staircaseCutOutShape)
+  if (!ring) return undefined
+  // the cutter's cut-out in world coordinates, then in the whole box's unit square
+  const k = cutters[0].attrs, kx = f(k.x), ky = f(k.y), kw = f(k.width), kd = f(k.depth), ka = f(k.angle, 0)
+  const cut = ring.map(([u, v]) => {
+    const lx = ((k.modelMirrored === 'true' ? 1 - u : u) - 0.5) * kw, ly = (v - 0.5) * kd
+    const [lu, lv] = local([kx + lx * Math.cos(ka) - ly * Math.sin(ka), ky + lx * Math.sin(ka) + ly * Math.cos(ka)])
+    return [(lu - u0) / (u1 - u0), (lv - v0) / (v1 - v0)]
+  })
+  const r7 = x => Math.round(x * 1e7) / 1e7
+  const bottom = Math.min(...parts.map(p => f(p.attrs.elevation, 0))), top = Math.max(...parts.map(p => f(p.attrs.elevation, 0) + f(p.attrs.height)))
+  const [x, y] = world([(u0 + u1) / 2, (v0 + v1) / 2])
+  const attrs = {
+    id: g.attrs.id, name: g.attrs.name, level: g.attrs.level ?? parts[0].attrs.level, x: String(x), y: String(y), angle: th ? String(th) : undefined,
+    width: String(u1 - u0), depth: String(v1 - v0), elevation: String(bottom), height: String(top - bottom), color: k.color,
+    staircaseCutOutShape: 'M' + cut.map(([u, v]) => `${r7(u)},${r7(v)}`).join(' L') + ' z'
+  }
+  return { name: 'pieceOfFurniture', attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v !== undefined)), children: [] }
+}
+
+// Two doors of one leaf each, side by side in one line, facing the same way:
+// one door of two leaves over both holes, named and identified as the group,
+// its leaves in the group's order. Otherwise undefined.
+function doorPair (g) {
+  const parts = g.children.filter(c => c.name !== 'property' && c.name !== 'textStyle')
+  if (parts.length !== 2 || !parts.every(p => p.name === 'doorOrWindow' && kids(p, 'sash').length === 1)) return undefined
+  const [a, b] = parts.map(p => p.attrs)
+  const same = (p, q) => Math.abs(p - q) < 0.01
+  const th = f(a.angle, 0)
+  if (!same(f(b.angle, 0), th) || !['elevation', 'height', 'depth'].every(k => same(f(a[k], 0), f(b[k], 0)))) return undefined
+  const ux = Math.cos(th), uy = Math.sin(th)
+  const spans = parts.map(p => {
+    const q = p.attrs, w = f(q.width), mir = q.modelMirrored === 'true' ? -1 : 1
+    const t = f(q.x) * ux + f(q.y) * uy, ww = f(q.wallWidth, 1), wl = f(q.wallLeft, 0)
+    const hole = t + mir * (wl + ww / 2 - 0.5) * w
+    return { p, t, w, mir, from: t - w / 2, to: t + w / 2, holeFrom: hole - ww * w / 2, holeTo: hole + ww * w / 2, off: -f(q.x) * uy + f(q.y) * ux }
+  })
+  if (!same(spans[0].off, spans[1].off)) return undefined
+  const [lo, hi] = [...spans].sort((p, q) => p.holeFrom - q.holeFrom)
+  if (Math.abs(lo.holeTo - hi.holeFrom) > 0.5) return undefined // the holes meet
+  const from = Math.min(lo.from, hi.from), to = Math.max(lo.to, hi.to), W = to - from, mid = (from + to) / 2, off = spans[0].off
+  const r7 = x => String(Math.round(x * 1e7) / 1e7)
+  // each leaf as an unmirrored sash of the whole
+  const sashes = spans.map(({ p, t, w, mir }) => {
+    const sa = kids(p, 'sash')[0].attrs
+    const hinge = t + (mir === 1 ? f(sa.xAxis) - 0.5 : 0.5 - f(sa.xAxis)) * w
+    const turn = v => (mir === 1 ? f(v) : Math.PI - f(v))
+    return { name: 'sash', attrs: { ...sa, xAxis: r7((hinge - from) / W), width: r7(f(sa.width) * w / W), startAngle: r7(turn(sa.startAngle)), endAngle: r7(turn(sa.endAngle)) }, children: [] }
+  })
+  const attrs = { ...a, id: g.attrs.id, name: g.attrs.name, x: r7(mid * ux - off * uy), y: r7(mid * uy + off * ux), width: r7(W), wallLeft: r7((lo.holeFrom - from) / W), wallWidth: r7((hi.holeTo - lo.holeFrom) / W) }
+  delete attrs.modelMirrored
+  if (g.attrs.level !== undefined) attrs.level = g.attrs.level
+  return { name: 'doorOrWindow', attrs, children: sashes }
 }
 
 export function convert (xmlText) {
@@ -215,10 +312,14 @@ export function convert (xmlText) {
   if (oneSided) note('lost', null, `${oneSided} one-sided wallAtStart/wallAtEnd references (Sweet Home 3D draws no join for them): no connection written`)
 
   // ---- furniture, doors and windows (groups flattened, group name as a tag) ----
+  // except a group that is one railing, one staircase or one double door in several pieces,
+  // as the OFP writer makes them: that is read as the one piece it stands for
   const pieces = []
   ;(function walk (els, group, groupLevel) {
     for (const el of els) {
-      if (el.name === 'furnitureGroup') walk(el.children, [...(group || []), el.attrs.name], el.attrs.level ?? groupLevel)
+      const whole = el.name === 'furnitureGroup' ? (railingRun(el) ?? stairGroup(el) ?? doorPair(el)) : undefined
+      if (whole) pieces.push({ el: whole, group, level: whole.attrs.level ?? el.attrs.level ?? groupLevel })
+      else if (el.name === 'furnitureGroup') walk(el.children, [...(group || []), el.attrs.name], el.attrs.level ?? groupLevel)
       else if (['pieceOfFurniture', 'doorOrWindow', 'light', 'shelfUnit'].includes(el.name)) pieces.push({ el, group, level: el.attrs.level ?? groupLevel })
     }
   })(home.children)
@@ -250,9 +351,13 @@ export function convert (xmlText) {
         if (!best || across < best.across) best = { s, along, across, L }
       }
       const sashes = kids(el, 'sash')
-      const name = `${readableId(a.catalogId)} ${a.name || ''}`
-      const isWindow = /window|hatch/i.test(name) && !/french/i.test(name)
-      const isDoorway = /frame/i.test(a.name || '') && !sashes.length && !/window/i.test(name)
+      // Door, window or doorway, and how it opens, from what the file
+      // encodes, never from the name typed for it (openingKind): so the
+      // slider window at floor level is a sliding door.
+      const kindId = readableId(a.catalogId)
+      const holeBottom = f(a.elevation, 0) + h * (1 - f(a.wallTop, 0) - f(a.wallHeight, 1))
+      const kind = openingKind(a.catalogId, startsAtFloor(holeBottom / 100), sashes.length > 0)
+      const isDoorway = kind === 'doorway', isWindow = kind === 'window'
       if (!best) {
         unhosted++
         asItem = `doorOrWindow "${a.name}" at (${x}, ${y}): no host wall found, written as an item`
@@ -300,10 +405,11 @@ export function convert (xmlText) {
             if (sashes.length > 1) op.leaves = sashes.length
             const open = Math.abs(sweep) * 180 / Math.PI
             if (Math.abs(open - 90) > 0.5 && !isWindow) op.openAngle = r3(Math.min(open, 180))
-          } else if (/slid/i.test(name)) op.operation = 'sliding'
-          else if (/double-hung|hung/i.test(name)) op.operation = 'verticalSliding'
-          else if (!isWindow) note('changed', op.id, `door ${op.id} "${a.name}": no sash, kind unknown, operation omitted (reads as swing)`)
+          } else if (/slider|sliding/i.test(kindId)) op.operation = 'sliding'
+          else if (/hung|garage/i.test(kindId)) op.operation = 'verticalSliding'
+          else if (!isWindow) note('changed', op.id, `door ${op.id}: its catalogue piece does not say how it opens, and it has no sash; operation omitted (reads as swing)`)
         }
+        if (op.kind === 'door' && /french|slider/i.test(readableId(a.catalogId))) op.glazed = true
         if (color(a.color)) op.finish = { color: color(a.color) }
         if (group) op.tags = group
         op.extensions = ext({ catalogId: a.catalogId, name: a.name, angle: f(a.angle), depth: d, wallThickness: a.wallThickness, wallDistance: a.wallDistance, cutOutShape: cut, sashes: sashes.length || undefined, boundToWall: a.boundToWall, modelMirrored: a.modelMirrored })
@@ -313,7 +419,7 @@ export function convert (xmlText) {
       }
     }
     // A railing piece is an open wall (a balustrade) along its length.
-    if (el.name === 'pieceOfFurniture' && /railing|balustrade|banister/i.test(`${a.name || ''} ${readableId(a.catalogId)}`)) {
+    if (isRailing(el)) {
       const ux = Math.cos(angle) * w / 2, uy = Math.sin(angle) * w / 2
       const wall = {
         id: uid(a.id || `railing-${ofp.walls.length}`), name: a.name, level: lvl(level), start: P(x - ux, y - uy), end: P(x + ux, y + uy),
@@ -326,7 +432,7 @@ export function convert (xmlText) {
       continue
     }
     const item = {
-      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType(a.name, { catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
+      id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType({ catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
       level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) / 100)
     }
     if (f(a.elevation, 0)) item.elevation = r4(f(a.elevation) / 100)
@@ -348,8 +454,9 @@ export function convert (xmlText) {
       const ring = parseStraightPath(a.staircaseCutOutShape)
       if (above && ring) {
         const c = Math.cos(angle), sn = Math.sin(angle)
+        // the cut-out turns with a mirrored model
         const corner = ([u, v]) => {
-          const lx = (u - 0.5) * w, ly = (v - 0.5) * d
+          const lx = ((a.modelMirrored === 'true' ? 1 - u : u) - 0.5) * w, ly = (v - 0.5) * d
           return P(x + lx * c - ly * sn, y + lx * sn + ly * c)
         }
         ofp.floorOpenings.push({ id: uid(`${item.id}-hole`), level: levelMap[above.attrs.id], polygon: { outer: ring.map(corner) } })
@@ -376,7 +483,6 @@ export function convert (xmlText) {
     const touches = ringTouchesItself(ring)
     if (touches && !a.name) { note('lost', a.id || null, `area ${a.id || ''}: its outline crosses or touches itself, which an OFP ring may not; dropped`); continue }
     if (a.name) {
-      const use = USE.find(([re]) => re.test(a.name))?.[1]
       // the name is drawn at the centre of the polygon's bounding box plus
       // its offsets: that is the OFP room's point when it lies inside
       const cm = kids(rm, 'point').map(p => [f(p.attrs.x), f(p.attrs.y)])
@@ -385,7 +491,8 @@ export function convert (xmlText) {
       const pt = insideRing(namePt, ring) ? namePt : interiorPoint(ring)
       const id = uid(a.id || `room-${ofp.rooms.length}`)
       if (touches) note('changed', id, `room ${id}: its outline crosses or touches itself, which an OFP ring may not; written without derived.polygon (its outline is found from the walls)`)
-      ofp.rooms.push({ id, name: a.name, use, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
+      // Sweet Home 3D has no room types: the room keeps its name, and no use
+      ofp.rooms.push({ id, name: a.name, level: lvl(a.level), point: [r4(pt[0]), r4(pt[1])], floorFinish, derived: touches ? undefined : { polygon: { outer: ring }, area: r4(Math.abs(ringArea(ring))) }, extensions: roomExt })
     } else {
       ofp.areas.push({ id: uid(a.id || `area-${ofp.areas.length}`), level: lvl(a.level), polygon: { outer: ring }, floorFinish, extensions: roomExt })
     }

@@ -90,3 +90,60 @@ export function ringTouchesItself (ring, eps = 1e-9) {
   }
   return false
 }
+
+// An outline made of rectangles (an L-shaped worktop): the fewest rectangles
+// found by cutting it into strips across its first edge and joining those that
+// line up, each as { centre, width, depth, rotation } with rotation in degrees,
+// clockwise, of its width edge from the x axis. Null when an edge is not in line
+// with, or square to, the first edge.
+export function rectanglesOf (outer) {
+  if (!Array.isArray(outer) || outer.length < 4) return null
+  const [a, b] = outer
+  const theta = Math.atan2(b[1] - a[1], b[0] - a[0])
+  const c = Math.cos(theta), s = Math.sin(theta)
+  const into = ([x, y]) => [x * c + y * s, -x * s + y * c]
+  const back = ([x, y]) => [r4(x * c - y * s), r4(x * s + y * c)]
+  const ring = outer.map(into)
+  const EPS = 1e-6
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length]
+    if (Math.abs(p[0] - q[0]) > EPS && Math.abs(p[1] - q[1]) > EPS) return null
+  }
+  const lines = k => ring.map(p => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
+  const xs = lines(0), ys = lines(1)
+  const filled = (i, j) => insideRing([(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2], ring)
+  const done = []
+  let open = new Map()
+  for (let j = 0; j < ys.length - 1; j++) {
+    const next = new Map()
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (!filled(i, j)) continue
+      let k = i
+      while (k + 1 < xs.length - 1 && filled(k + 1, j)) k++
+      const key = `${i}-${k + 1}`
+      const rect = open.get(key) ?? { i0: i, i1: k + 1, j0: j }
+      rect.j1 = j + 1
+      next.set(key, rect)
+      i = k
+    }
+    for (const [key, rect] of open) if (!next.has(key)) done.push(rect)
+    open = next
+  }
+  done.push(...open.values())
+  if (!done.length) return null
+  const rotation = r4(((-theta * 180 / Math.PI) % 360 + 360) % 360)
+  return done.map(({ i0, i1, j0, j1 }) => ({
+    centre: back([(xs[i0] + xs[i1]) / 2, (ys[j0] + ys[j1]) / 2]),
+    width: r4(xs[i1] - xs[i0]), depth: r4(ys[j1] - ys[j0]), rotation
+  }))
+}
+
+// The boxes a worktop is written as: one per rectangle of an outline made of
+// rectangles, else one over the rectangle around its outline.
+export function worktopPieces (outer) {
+  const rects = rectanglesOf(outer)
+  if (rects) return { rects, exact: true }
+  const xs = outer.map(p => p[0]), ys = outer.map(p => p[1])
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+  return { rects: [{ centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, rotation: 0 }], exact: false }
+}

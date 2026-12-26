@@ -6,10 +6,13 @@
 // ignored, separators as lines, at 1 cm; the fill is 4-connected, and every
 // separator and every wall's centre line is drawn as a 4-connected line, so
 // that nothing thinner than a cell lets the fill through. The fill's outer boundary is
-// simplified (Douglas-Peucker, 1.5 cm). Walls of lower levels, joins, and
-// holes made by free-standing walls are not considered.
+// simplified (Douglas-Peucker, 1.5 cm). Walls and separators of other levels
+// count where the spec shows them on the room's level: where their height
+// crosses its cut plane (a double-height wall bounds the rooms of a
+// mezzanine). Joins, and holes made by free-standing walls, are not
+// considered.
 
-import { levelIndex } from './ofp.mjs'
+import { levelIndex, wallHeight } from './ofp.mjs'
 
 const CELL = 0.01
 const TOLERANCE = 0.015
@@ -20,9 +23,17 @@ export function roomOutline (room, doc) {
   const levels = levelIndex(doc)
   const levelOf = e => (levels.levels.length ? levels.of(e.level).id : undefined)
   const here = levelOf(room)
+  // spec section 13.4: on its own level's plan, or crossing this level's cut plane
+  const cut = levels.levels.length ? levels.of(room.level).elevation + (levels.of(room.level).cutHeight ?? 1.2) : 0
+  const shown = (e, height) => {
+    if (levelOf(e) === here) return true
+    if (!levels.levels.length) return false
+    const bottom = levels.of(e.level).elevation
+    return bottom <= cut && bottom + height > cut
+  }
   const quads = [], lines = []
   for (const w of doc.walls || []) {
-    if (levelOf(w) !== here) continue
+    if (!shown(w, wallHeight(w, levels))) continue
     const dx = w.end[0] - w.start[0], dy = w.end[1] - w.start[1], L = Math.hypot(dx, dy)
     if (!L) continue
     const left = [-dy / L, dx / L], lw = w.leftWidth ?? 0, rw = w.rightWidth ?? 0
@@ -31,14 +42,14 @@ export function roomOutline (room, doc) {
     // the centre line, inside the body, closes walls thinner than a cell
     lines.push([at(w.start, (lw - rw) / 2), at(w.end, (lw - rw) / 2)])
   }
-  for (const s of doc.separators || []) if (levelOf(s) === here) lines.push([s.start, s.end])
-  if (!quads.length && !lines.length) return { reason: 'no walls or separators on its level' }
+  for (const s of doc.separators || []) if (shown(s, levels.levels.length ? levels.of(s.level).height : 0)) lines.push([s.start, s.end])
+  if (!quads.length && !lines.length) return { reason: 'there are no walls or room separators on its level' }
 
   const pts = [...quads.flat(), ...lines.flat(), room.point]
   const minX = Math.min(...pts.map(p => p[0])) - 3 * CELL, minY = Math.min(...pts.map(p => p[1])) - 3 * CELL
   const nx = Math.ceil((Math.max(...pts.map(p => p[0])) + 3 * CELL - minX) / CELL)
   const ny = Math.ceil((Math.max(...pts.map(p => p[1])) + 3 * CELL - minY) / CELL)
-  if (nx * ny > MAX_CELLS) return { reason: `its level is too large to rasterise at ${CELL * 100} cm` }
+  if (nx * ny > MAX_CELLS) return { reason: `its level is too large to trace at ${CELL * 100} cm` }
   const grid = new Uint8Array(nx * ny) // 1 barrier, 2 filled
   const idx = (i, j) => j * nx + i
 
@@ -74,14 +85,14 @@ export function roomOutline (room, doc) {
   }
 
   const si = Math.floor((room.point[0] - minX) / CELL), sj = Math.floor((room.point[1] - minY) / CELL)
-  if (grid[idx(si, sj)] === 1) return { reason: 'its point is inside a wall' }
+  if (grid[idx(si, sj)] === 1) return { reason: 'the point that marks it is inside a wall' }
   const queue = new Int32Array(nx * ny)
   let head = 0, tail = 0
   queue[tail++] = idx(si, sj)
   grid[idx(si, sj)] = 2
   while (head < tail) {
     const c = queue[head++], i = c % nx, j = (c - i) / nx
-    if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) return { reason: 'it is not enclosed (the fill from its point escapes)' }
+    if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) return { reason: 'the walls around it do not enclose it' }
     for (const n of [c - 1, c + 1, c - nx, c + nx]) {
       if (grid[n] === 0) { grid[n] = 2; queue[tail++] = n }
     }

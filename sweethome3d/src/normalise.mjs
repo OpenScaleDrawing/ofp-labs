@@ -10,9 +10,10 @@
 
 import {
   levelIndex, wallById, joinedCentres, itemHeightUnderWorktops, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
-  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH
+  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround
 } from './ofp.mjs'
-import { ringArea } from './geometry.mjs'
+import { ringArea, worktopPieces } from './geometry.mjs'
+import { forOpening, flipsKind } from './catalogue.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 
 const SASH_OPS = new Set(['swing', 'sideHung'])
@@ -29,9 +30,27 @@ export const EXCLUSIONS = [
   },
   { kind: 'openings', props: ['kind'], why: 'a gate is written as a door', when: src => src.kind === 'gate' },
   {
+    // the writer's report says so: a door above the floor drawn as a French or
+    // slider window reads back as a window, a window at the floor drawn as
+    // the slider window as a sliding door
+    kind: 'openings', props: ['kind', 'operation', 'hingeEnd', 'swingSide', 'leaves', 'openAngle'], why: 'the piece the opening is drawn with reads back as the other of door and window',
+    when: src => {
+      const operation = src.operation ?? (src.kind === 'window' ? 'fixed' : 'swing')
+      return flipsKind(src, forOpening(src.kind, operation, src.leaves, src.glazed === true), openingSill(src), SASH_OPS.has(operation))
+    }
+  },
+  {
+    kind: 'openings', props: ['operation', 'hingeEnd', 'swingSide', 'leaves', 'openAngle'], why: 'a solid sliding door is the catalogue\'s door, which nothing marks as sliding',
+    when: src => src.kind !== 'window' && src.kind !== 'doorway' && src.operation === 'sliding' && src.glazed !== true
+  },
+  {
     kind: 'items', props: ['catalogId'], why: 'an item not read from Sweet Home 3D\'s default catalogue is written as that catalogue\'s piece for its type',
     when: src => !(src.vendor === 'sweethome3d' && src.catalogId && !src.extensions?.sweethome3d?.doorOrWindow && /^com\/eteks\/sweethome3d\/io\/resources\/.+\.obj$/.test(String(src.extensions?.sweethome3d?.model ?? '')))
   },
+  { kind: 'items', props: ['centre', 'width'], why: 'an appliance standing in a cabinet is written a little narrower and a little forward', when: src => src.inCabinet !== undefined },
+  { kind: 'items', props: ['color'], why: 'a rug with no color is given one, to show on a white floor', when: src => src.type === 'rug' && !src.finish?.color },
+  { kind: 'items', props: ['color'], why: 'a wall-hung television with no color is shown as a dark box', when: src => src.type === 'tv' && !src.finish?.color },
+  { kind: 'items', props: ['color'], why: 'a dishwasher with no color is shown in stainless steel gray', when: src => src.type === 'dishwasher' && !src.finish?.color },
   { kind: 'shapes', props: ['dash'], why: 'a dash pattern Sweet Home 3D does not name', when: src => !KEPT_DASH.has(src.style?.dash ?? 'solid') }
 ]
 
@@ -112,7 +131,9 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
       out.stairs[id(it.id)] = { level, ring: canonRing(rectangle(place.position, it.width, it.depth, place.rotation)) }
       continue
     }
-    src.items[id(it.id)] = it
+    // the source as compared, marked when it stands in a cabinet (EXCLUSIONS)
+    const cabinet = cabinetAround(it, doc, walls)
+    src.items[id(it.id)] = cabinet === undefined ? it : { ...it, inCabinet: cabinet }
     out.items[id(it.id)] = {
       level, centre: place.position, width: it.width, depth: it.depth, height: itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
       rotation: place.rotation, mirror: !!it.mirror, color: it.finish?.color, name: it.name ?? it.type,
@@ -120,14 +141,15 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     }
   }
   for (const wt of doc.worktops || []) {
-    const xs = wt.polygon.outer.map(p => p[0]), ys = wt.polygon.outer.map(p => p[1])
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    src.items[id(wt.id)] = wt
-    out.items[id(wt.id)] = {
-      level: lvl(wt.level), centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, height: t, elevation: top - t,
-      rotation: 0, mirror: false, color: wt.finish?.color, name: wt.name ?? WORKTOP_NAME, catalogId: undefined
-    }
+    worktopPieces(wt.polygon.outer).rects.forEach((r, k) => {
+      const pid = k === 0 ? wt.id : `${wt.id}-${k + 1}`
+      src.items[id(pid)] = wt
+      out.items[id(pid)] = {
+        level: lvl(wt.level), centre: r.centre, width: r.width, depth: r.depth, height: t, elevation: top - t,
+        rotation: r.rotation, mirror: false, color: wt.finish?.color, name: wt.name ?? WORKTOP_NAME, catalogId: undefined
+      }
+    })
   }
   for (const st of doc.stairs || []) {
     const fp = stairFootprint(st)

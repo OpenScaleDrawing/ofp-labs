@@ -51,6 +51,9 @@ const RUG_COLOR = 'FF8C4A3C' // a muted terracotta
 // The catalogue's only television stands on its own foot; a wall-hung one is
 // written as a box the size of the screen, in near-black.
 const SCREEN_COLOR = 'FF1E1E1E'
+// The catalogue dishwasher is white all over, hard to read against white units:
+// one with no color of its own is shown in stainless steel gray.
+const STAINLESS = 'FFB4B8BC'
 // The catalogue staircase's own blond wood (its material flblonde), for the
 // landings written as plain boxes beside it.
 const STAIR_WOOD = 'FF92540B'
@@ -295,6 +298,8 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     if (screenShown) lose('The catalogue has no wall-hung television, so it is shown as a dark box the size of the screen', it.id)
     else if (!p) lose('The catalogue has no piece for this type of item, so it is shown as a plain box of its size', it.id)
     // the catalogue's box is white, as most floors are: a rug with no colour of its own gets one
+    const steelShown = it.type === 'dishwasher' && !original && !argb(it.finish?.color)
+    if (steelShown) lose('The dishwasher has no color of its own, so it is shown in stainless steel gray, to stand out from white units', it.id)
     const rugShown = !p && it.type === 'rug' && !argb(it.finish?.color)
     if (rugShown) lose('The rug has no color of its own, so it is shown in terracotta, to stand out from the floor', it.id)
     // an appliance in a cabinet's footprint: a little narrower, and a little
@@ -312,7 +317,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
       x: X(at), y: Y(at), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
       width: cm(width), depth: cm(it.depth), height: cm(itHeight),
-      modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : undefined),
+      modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : steelShown ? STAINLESS : undefined),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
     }))

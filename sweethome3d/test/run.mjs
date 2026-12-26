@@ -1558,6 +1558,15 @@ test('stairs: a landing written as a box takes the staircase\'s wood color when 
   assert(landings.every(s => /color='FF92540B'/.test(s)), landings.join('\n'))
 })
 
+test('items: a dishwasher with no color of its own is shown in stainless steel gray, and says so', () => {
+  const doc = example('07-city-apartment')
+  const { xml, notes } = toSh3d(doc)
+  assertEqual(byId(xml, 'dishwasher').attrs.color, 'FFB4B8BC', 'the shown color')
+  assert(notes.some(n => /^The dishwasher has no color of its own.*: dishwasher$/.test(n)), `no note: ${notes.join(' | ')}`)
+  doc.items.find(i => i.id === 'dishwasher').finish = { color: '#123456' }
+  assertEqual(byId(toSh3d(doc).xml, 'dishwasher').attrs.color, 'FF123456', 'its own color')
+})
+
 test('items: a wall-hung television is a dark box, not the catalogue television on its foot; a television on a stand is', () => {
   const doc = example('07-city-apartment')
   const { xml, notes } = toSh3d(doc)

@@ -39,6 +39,7 @@ export const EXCLUSIONS = [
   { kind: 'items', props: ['centre', 'width'], why: 'an appliance standing in a cabinet is written a little narrower and a little forward', when: src => src.inCabinet !== undefined },
   { kind: 'items', props: ['color'], why: 'a rug with no color is given one, to show on a white floor', when: src => src.type === 'rug' && !src.finish?.color },
   { kind: 'items', props: ['color'], why: 'a wall-hung television with no color is shown as a dark box', when: src => src.type === 'tv' && !src.finish?.color },
+  { kind: 'items', props: ['color'], why: 'a dishwasher with no color is shown in stainless steel gray', when: src => src.type === 'dishwasher' && !src.finish?.color },
   { kind: 'shapes', props: ['dash'], why: 'a dash pattern Sweet Home 3D does not name', when: src => !KEPT_DASH.has(src.style?.dash ?? 'solid') }
 ]
 

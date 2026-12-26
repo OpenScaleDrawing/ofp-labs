@@ -267,6 +267,10 @@ export default [
       equal([of('garden').kind, of('garden').operation, of('garden').leaves, of('garden').glazed, of('garden').swingSide ?? 'left', of('garden').sillHeight], ['door', 'swing', 2, true, 'left', undefined], 'back: a glazed double door')
       equal([of('half').kind, of('half').leaves, of('half').hingeEnd, of('half').glazed], ['door', 1, 'end', true], 'back: a glazed single door, hinged where it was')
       near(of('garden').height, 2.1, 1e-9, 'back: its height')
+      // A glazed door of an operation OpenCalque has no door for: one line, the window's.
+      const pivot = written(plan({ walls: ofp.walls, openings: [{ id: 'p', wall: 'w', kind: 'door', position: 2, width: 1, glazed: true, operation: 'pivot' }] }))
+      equal([pivot.node('p').kind, pivot.lists.losses.filter((l) => l.startsWith('p: '))], ['arch.window', ['p: a glazed pivot door: written as a full-height window, because OpenCalque has no such door and glazes only sliding doors; it has one glazed pane, drawn shut, and converted back to OFP it is a glazed swing door']], 'a glazed pivot door')
+      equal(toOfp(pivot.doc).ofp.openings[0].operation, 'swing', 'back: a swing door')
       const unmarked = structuredClone(doc)
       delete unmarked.nodes.garden.meta
       equal(toOfp(unmarked).ofp.openings.find((o) => o.id === 'garden').kind, 'window', 'without the mark it is a window')

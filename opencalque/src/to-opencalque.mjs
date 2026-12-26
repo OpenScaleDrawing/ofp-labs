@@ -437,7 +437,9 @@ class Writer {
     } else {
       if (o.kind === 'gate') this.entry('changed', o.id, 'a gate: OpenCalque has no gates, so it is drawn as a door')
       const { type, nearest } = doorTypeOf(o.operation, o.leaves ?? 1)
-      if (nearest) this.entry('changed', o.id, `${article(`${operationWords(o.operation)} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn as a ${type === 'Double' ? 'double' : 'single'} swing door`)
+      // A glazed one becomes a window below, and is reported there, once.
+      const glazedSwing = o.glazed && (type === 'Single' || type === 'Double')
+      if (nearest && !glazedSwing) this.entry('changed', o.id, `${article(`${operationWords(o.operation)} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn as a ${type === 'Double' ? 'double' : 'single'} swing door`)
       props.type = type
       props.height = mm(o.height ?? 2)
       if (o.sillHeight) props.sillHeight = mm(o.sillHeight)
@@ -449,7 +451,7 @@ class Writer {
         props.leaves = Math.min(4, Math.max(2, Math.round(o.leaves ?? 2)))
         props.opened = roundTo(Math.min(1, Math.max(0, o.openFraction ?? 1)) * 100, 0.001)
       }
-      if (o.glazed && (type === 'Single' || type === 'Double')) {
+      if (glazedSwing) {
         // OpenCalque glazes only its sliding doors: a glazed swing door is
         // written as a casement window from the floor, a pane for each leaf,
         // shut. `meta` (free-form data for tools, in OpenCalque's schema)
@@ -460,7 +462,10 @@ class Writer {
         Object.assign(props, { type: 'Casement', panes, angle: 0, height: mm(o.height ?? 2), sillHeight: mm(o.sillHeight ?? 0), sill: 0 })
         if (panes % 2 === 1) props.hinge = hinged
         glazedDoor = true
-        this.entry('changed', o.id, `a glazed ${o.kind === 'gate' ? 'gate' : 'door'}: written as a full-height window, because OpenCalque glazes only sliding doors; it has ${panes === 1 ? 'one glazed pane' : `${panes} glazed panes`}, drawn shut, and converted back to OFP it is a glazed door again`)
+        const door = o.kind === 'gate' ? 'gate' : 'door'
+        this.entry('changed', o.id, nearest
+          ? `${article(`glazed ${operationWords(o.operation)} ${door}`)}: written as a full-height window, because OpenCalque has no such ${door} and glazes only sliding doors; it has ${panes === 1 ? 'one glazed pane' : `${panes} glazed panes`}, drawn shut, and converted back to OFP it is a glazed swing ${door}`
+          : `a glazed ${door}: written as a full-height window, because OpenCalque glazes only sliding doors; it has ${panes === 1 ? 'one glazed pane' : `${panes} glazed panes`}, drawn shut, and converted back to OFP it is a glazed door again`)
       } else if (o.glazed && type !== 'Sliding') this.entry('changed', o.id, `a glazed ${o.kind === 'gate' ? 'gate' : 'door'}: OpenCalque glazes only its sliding doors, and draws this one with solid leaves`)
     }
     if (lost.length) this.entry('changed', o.id, `${listWords(lost.map((k) => OPENING_PROPERTIES[k]))} ${lost.length === 1 ? 'is' : 'are'} not converted: OpenCalque's doors and windows have no setting for ${lost.length === 1 ? 'it' : 'them'}`)

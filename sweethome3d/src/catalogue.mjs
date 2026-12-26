@@ -11,6 +11,12 @@
 const RES = 'com/eteks/sweethome3d/io/resources/'
 const piece = (id, model = `${id}.obj`, icon = `${id}.png`) => ({ catalogId: `eTeks#${id}`, model: RES + model, icon: RES + icon })
 
+// How far a piece's front face lies behind the front of its own box, as a
+// fraction of its depth: a handle or knobs stand proud of it. Measured from the
+// model: the catalogue "Oven" (a microwave) has its door face at z 0.197 and its
+// handle reaching 0.235, of a depth from -0.2425 to 0.235.
+export const FACE_INSET = { 'eTeks#oven': (0.235 - 0.197) / (0.235 + 0.2425) }
+
 export const PIECES = Object.fromEntries([
   piece('bed140x190'), piece('bed90x190'), piece('crib'), piece('bedsideTable'), piece('wardrobe'), piece('dresser'),
   piece('bookcase'), piece('armchair'), piece('sofa'), piece('coffeeTable'), piece('table'), piece('chair'), piece('chair2'),

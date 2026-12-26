@@ -13,7 +13,7 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening } from './catalogue.mjs'
+import { FACE_INSET, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
@@ -308,9 +308,11 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     let at = place.position, width = it.width
     if (cabinet && it.width > 2 * BUILT_IN_NARROWER) {
       const r = place.rotation * Math.PI / 180
-      at = [at[0] - Math.sin(r) * BUILT_IN_FORWARD, at[1] - Math.cos(r) * BUILT_IN_FORWARD]
+      // the model's own face may lie behind its box's front: bring that face, not the box, forward
+      const forward = BUILT_IN_FORWARD + (FACE_INSET[(original ?? p)?.catalogId] ?? 0) * it.depth
+      at = [at[0] - Math.sin(r) * forward, at[1] - Math.cos(r) * forward]
       width = it.width - BUILT_IN_NARROWER
-      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${cabinet}` })
+      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and with its front ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${cabinet}` })
     }
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',

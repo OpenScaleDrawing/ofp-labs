@@ -1487,7 +1487,11 @@ test('items: an appliance standing in a cabinet is a little narrower and a littl
   const oven = byId(xml, 'oven').attrs, unit = byId(xml, 'oven-unit').attrs
   assertEqual([unit.x, unit.y, unit.width, unit.depth], ['720.0', '-30.0', '60.0', '60.0'], 'the cabinet as it is')
   // the oven faces up the page (rotation 180), into the kitchen: forward is +y in OFP, -y in Sweet Home 3D
-  assertEqual([oven.x, oven.y, oven.width, oven.depth], ['720.0', '-30.5', '58.0', '60.0'], 'the oven: 2 cm narrower, 5 mm forward, as deep')
+  // the catalogue oven's face lies 0.038 / 0.4775 of its depth behind its box's front, so its box
+  // comes forward by that (4.77 cm at 60 cm deep) plus 5 mm, putting its face 5 mm in front of the unit
+  assertEqual([oven.x, oven.y, oven.width, oven.depth], ['720.0', '-35.2749', '58.0', '60.0'], 'the oven: 2 cm narrower, its face 5 mm forward, as deep')
+  // the dishwasher's model has no inset recorded: its box comes forward 5 mm
+  assertEqual(byId(xml, 'dishwasher').attrs.y, '-30.5', 'the dishwasher: 5 mm forward')
   assert(notes.some(n => /^The appliance stands in a cabinet, .*: oven \(in oven-unit\), dishwasher \(in units\)$/.test(n)), `no note: ${notes.join(' | ')}`)
   // the fridge stands beside the cabinets, not in one
   assertEqual(byId(xml, 'fridge').attrs.width, '60.0', 'the fridge')

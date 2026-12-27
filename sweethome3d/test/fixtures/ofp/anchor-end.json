@@ -2,7 +2,7 @@
   "openfloorplan": "0.0.1",
   "metadata": {
     "name": "Openings measured from either end",
-    "description": "A 5.0 m by 4.0 m room traced anticlockwise along its interior faces, with doors and windows measured from the start or the end of their walls, single, double and three-pane leaves, a sliding door and window, and an arched doorway.",
+    "description": "A 5.0 m by 4.0 m room traced anticlockwise along its interior faces, with doors and windows measured from the start or the end of their walls, single, double and three-pane leaves, a sliding door and window, an arched doorway, two windows that start at (or within a centimetre of) the floor, and a glazed door up a step, which reads back as a window.",
     "generator": { "tool": "ofp-labs test file, hand-written" }
   },
   "walls": [
@@ -25,6 +25,9 @@
     { "id": "window-three", "wall": "w2", "kind": "window", "anchor": "end", "position": 1.5, "width": 1.8,
       "height": 1.3, "sillHeight": 1.0, "operation": "sideHung", "leaves": 3, "hingeEnd": "end", "swingSide": "right" },
     { "id": "window-slide", "wall": "w4", "kind": "window", "position": 2.0, "width": 1.2, "operation": "sliding" },
+    { "id": "window-floor", "wall": "w1", "kind": "window", "position": 1.5, "width": 1.0, "height": 2.0, "sillHeight": 0 },
+    { "id": "window-low", "wall": "w2", "kind": "window", "position": 0.6, "width": 0.8, "height": 1.2, "sillHeight": 0.01, "operation": "sideHung" },
+    { "id": "door-raised", "wall": "w1", "kind": "door", "position": 2.9, "width": 0.8, "height": 2.0, "sillHeight": 0.3, "glazed": true },
     { "id": "arch", "wall": "w4", "kind": "doorway", "anchor": "end", "position": 0.8, "width": 0.9,
       "height": 2.2, "shape": "arched", "archRise": 0.3 }
   ],

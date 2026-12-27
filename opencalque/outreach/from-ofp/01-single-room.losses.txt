@@ -1,13 +1,13 @@
-metadata description, revision, created: OpenCalque keeps only a name, author, client and project
-views (Existing, Proposed): OpenCalque has no views of this kind
-w-south: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
-w-south: finishes on the faces of a wall: OpenCalque gives a wall one material
-w-east: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
-w-east: finishes on the faces of a wall: OpenCalque gives a wall one material
-w-north: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
-w-north: finishes on the faces of a wall: OpenCalque gives a wall one material
-w-west: tags "status:existing": OpenCalque has no tags, so the renovation status is lost
-w-west: finishes on the faces of a wall: OpenCalque gives a wall one material
-room-1: room use "bedroom": OpenCalque rooms have a name only
-window-1: inset, insetFace, revealFinish: not converted
-window-1: tags "status:new": OpenCalque has no tags, so the renovation status is lost
+the file's "description", "revision" and "created" entries in its metadata are not converted: OpenCalque keeps only a drawing's name, author, client and project
+the plan's saved views (Existing, Proposed) are not converted: OpenCalque has no views of this kind
+w-south: its tags ("status:existing") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost
+w-south: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w-east: its tags ("status:existing") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost
+w-east: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w-north: its tags ("status:existing") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost
+w-north: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w-west: its tags ("status:existing") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost
+w-west: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+room-1: the room's use (bedroom) is not converted: OpenCalque rooms have a name only
+window-1: its set-back in the wall (inset), which face its set-back is measured to and the finish of its reveals are not converted: OpenCalque's doors and windows have no setting for them
+window-1: its tags ("status:new") are not converted: OpenCalque has no tags, so its renovation status (new, existing or to be demolished) is lost

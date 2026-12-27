@@ -105,12 +105,12 @@ export default [
     },
   },
   {
-    name: 'best effort: a newer format is read as 18, with a newer-format warning, and the output passes',
+    name: 'best effort: a newer format is read as 19, with a newer-format warning, and the output passes',
     async run() {
-      const r = toOfp({ ...clone(sample('house')), version: 19 }, { bestEffort: true })
-      equal(r.warnings, [{ kind: 'newer-format', version: 19, known: 18 }], 'warnings')
-      equal(r.ofp.extensions.opencalque.formatVersion, 19, 'the version read is kept in the extension')
-      await passesChecks(r, 'format 19')
+      const r = toOfp({ ...clone(sample('house')), version: 20 }, { bestEffort: true })
+      equal(r.warnings, [{ kind: 'newer-format', version: 20, known: 19 }], 'warnings')
+      equal(r.ofp.extensions.opencalque.formatVersion, 20, 'the version read is kept in the extension')
+      await passesChecks(r, 'format 20')
     },
   },
   {
@@ -130,7 +130,7 @@ export default [
   {
     name: 'without best effort the same drawings are refused, with the same message as before',
     run() {
-      const docs = { ...TRIGGERS, 'format 19': () => ({ ...clone(sample('house')), version: 19 }), 'wall types in use': () => oldWallTypes().doc }
+      const docs = { ...TRIGGERS, 'format 20': () => ({ ...clone(sample('house')), version: 20 }), 'wall types in use': () => oldWallTypes().doc }
       for (const [label, make] of Object.entries(docs)) {
         const doc = make()
         const e = refusal(() => toOfp(doc))
@@ -167,7 +167,7 @@ export default [
     async run() {
       // house on two levels, the second with the given height and slab
       const twoLevels = (height, slab) => {
-        const doc = { ...clone(sample('house')), version: 19 }
+        const doc = { ...clone(sample('house')), version: 20 }
         const page = pageOf(doc)
         for (const n of Object.values(doc.nodes)) if (n.parent === page.id) n.parent = 'l1'
         doc.nodes.l1 = { id: 'l1', type: 'level', parent: page.id, order: 'a0', height: 2700 }

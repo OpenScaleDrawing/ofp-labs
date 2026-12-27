@@ -1,6 +1,6 @@
 {
   "format": "opencalque",
-  "version": 18,
+  "version": 19,
   "id": "doc_81f3da2ba8",
   "name": "Open-plan flat",
   "unit": "mm",
@@ -346,9 +346,9 @@
       "parent": "page_1",
       "order": "aJ",
       "layer": "layer_3",
-      "x": 3921.9,
+      "x": 3887.5,
       "y": -2156.2,
-      "text": "coffeeTable",
+      "text": "coffee table",
       "size": 125
     },
     "radiator-1": {

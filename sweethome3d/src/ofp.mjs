@@ -170,6 +170,51 @@ export function stairFootprint (st) {
   return { straight: false, centre: [(minX + maxX) / 2, (minY + maxY) / 2], width: maxX - minX, depth: maxY - minY, rotation: 0, ring: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] }
 }
 
+// A staircase's segments as boxes on plan, bottom to top: each with its
+// type, centre, width (across the direction of travel), depth (along it),
+// rotation (the direction of travel), and the risers before it and in it.
+// A turn is the rectangle round its outline in the direction it is entered:
+// exact at 90 degrees, larger at other angles. A turn also has `turn`, the
+// side the stair turns to ('left' or 'right'), and its `angle`.
+export function stairParts (st) {
+  const r = th => [Math.cos(rad(th)), -Math.sin(rad(th))] // right of travel
+  let c = st.start, th = st.direction, w = st.width, before = 0
+  const parts = []
+  for (const seg of st.segments || []) {
+    const ws = seg.width ?? st.width
+    const risers = seg.type === 'flight' || seg.type === 'winder' ? seg.risers ?? 0 : 0
+    const turn = (seg.type === 'landing' && seg.turn && seg.turn !== 'none') || seg.type === 'winder'
+    if (!turn) {
+      const len = seg.length ?? 0
+      parts.push({ type: seg.type, centre: add(c, dirVec(th), len / 2), width: ws, depth: len, rotation: mod360(th), risersBefore: before, risers })
+      c = add(c, dirVec(th), len)
+      w = ws
+      before += risers
+      continue
+    }
+    const a = seg.angle ?? 90, left = seg.turn === 'left'
+    const rv = r(th), u = dirVec(th)
+    const inner = add(c, rv, left ? -w / 2 : w / 2)
+    const other = add(c, rv, left ? w / 2 : -w / 2)
+    const th2 = left ? th - a : th + a
+    const rv2 = r(th2), u2 = dirVec(th2)
+    const exitOther = add(inner, rv2, left ? ws : -ws)
+    const den = u[0] * u2[1] - u[1] * u2[0]
+    const t = Math.abs(den) < 1e-12 ? 0 : ((exitOther[0] - other[0]) * u2[1] - (exitOther[1] - other[1]) * u2[0]) / den
+    const ring = [inner, other, add(other, u, t), exitOther]
+    // the rectangle round the outline, in the frame of the way in
+    const along = ring.map(p => (p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1])
+    const across = ring.map(p => (p[0] - c[0]) * rv[0] + (p[1] - c[1]) * rv[1])
+    const a0 = Math.min(...along), a1 = Math.max(...along), b0 = Math.min(...across), b1 = Math.max(...across)
+    parts.push({ type: seg.type, turn: left ? 'left' : 'right', angle: a, centre: add(add(c, u, (a0 + a1) / 2), rv, (b0 + b1) / 2), width: b1 - b0, depth: a1 - a0, rotation: mod360(th), risersBefore: before, risers })
+    c = add(inner, rv2, left ? ws / 2 : -ws / 2)
+    th = th2
+    w = ws
+    before += risers
+  }
+  return parts
+}
+
 // The corners of an item-like box: centre, width (across), depth (front to
 // back), turned clockwise by rotation degrees.
 export function rectangle (centre, width, depth, rotation) {
@@ -313,6 +358,38 @@ export function elementLevel (doc, id) {
     if (list === 'dimensions' && el.of) return [...(doc.walls || []), ...(doc.separators || [])].find(w => w.id === el.of.element)?.level
     if (list === 'stairs') return typeof el.from === 'string' ? el.from : undefined
     return el.level
+  }
+  return undefined
+}
+
+// An appliance standing in a kitchen cabinet's footprint (an oven in a tall
+// oven unit, a dishwasher under a run of units), on the same level and
+// overlapping its heights: the cabinet's id, else undefined. The writer makes
+// such an appliance a little narrower than the cabinet and brings it a little
+// forward, so their sides and fronts do not share a plane.
+const BUILT_IN = new Set(['oven', 'dishwasher', 'fridge', 'fridgeFreezer', 'washingMachine', 'tumbleDryer'])
+export const BUILT_IN_NARROWER = 0.02 // m, 1 cm each side
+export const BUILT_IN_FORWARD = 0.005 // m
+export function cabinetAround (item, doc, walls = wallById(doc)) {
+  if (!BUILT_IN.has(item.type)) return undefined
+  const level = it => (it.host ? walls.get(it.host.wall)?.level : it.level)
+  const place = itemPlacement(item, walls)
+  if (!place) return undefined
+  const lo = item.elevation ?? 0, hi = lo + itemHeight(item)
+  const corners = rectangle(place.position, item.width, item.depth, place.rotation)
+  for (const cab of doc.items || []) {
+    if (cab === item || cab.type !== 'kitchenCabinet' || (level(cab) ?? null) !== (level(item) ?? null)) continue
+    const cp = itemPlacement(cab, walls)
+    if (!cp) continue
+    const clo = cab.elevation ?? 0, chi = clo + itemHeight(cab)
+    if (!(lo < chi - 1e-9 && clo < hi - 1e-9)) continue
+    // every corner of the appliance within the cabinet, in the cabinet's frame
+    const a = cp.rotation * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+    const inside = corners.every(([x, y]) => {
+      const dx = x - cp.position[0], dy = y - cp.position[1]
+      return Math.abs(dx * c - dy * s) <= cab.width / 2 + 1e-3 && Math.abs(dx * s + dy * c) <= cab.depth / 2 + 1e-3
+    })
+    if (inside) return cab.id
   }
   return undefined
 }

@@ -1,7 +1,7 @@
 // Checks of what the converter writes, both ways.
 //
 // checkOfp runs the OFP spec's own checks. checkOpenCalque runs three layers,
-// ported from OpenCalque 2.23.0 (MIT, see THIRD-PARTY-NOTICES.md): its published
+// ported from OpenCalque 2.30.0 (MIT, see THIRD-PARTY-NOTICES.md): its published
 // schema, the structural rules of its `checkIntegrity`, and the parameters of
 // each object against its kind. They are partial copies of OpenCalque's reader:
 // they cannot see how a drawing looks, nor what else OpenCalque would repair as

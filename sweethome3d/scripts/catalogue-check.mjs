@@ -7,7 +7,7 @@
 //    with the same model and icon paths. A miss fails: Sweet Home 3D would
 //    not find that piece.
 // 2. Every piece in the catalogue gets an OFP type from the reader's rules
-//    (its catalogue id, name and tags). Pieces that come out as "other" are
+//    (its catalogue id, then its tags; never its name). Pieces that come out as "other" are
 //    listed by category: the gaps to add keywords for. A report, not a failure.
 //
 // Exit: 0 every writer piece found; 1 any missing or different; 2 the
@@ -65,7 +65,7 @@ function main () {
 
   const types = new Map(), gaps = new Map()
   for (const c of catalogue) {
-    const type = c.doorOrWindow === 'true' ? '(door or window)' : itemType(c.name, { catalogId: c.id, tags: c.tags })
+    const type = c.doorOrWindow === 'true' ? '(door or window)' : itemType({ catalogId: c.id, tags: c.tags })
     types.set(type, (types.get(type) ?? 0) + 1)
     if (type === 'other') {
       const cat = c.category ?? '(no category)'

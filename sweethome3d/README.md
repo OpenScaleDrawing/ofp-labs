@@ -16,8 +16,10 @@ three demo files and in files written from Gridsnap templates (below).
 **Opened in Sweet Home 3D 7.6.1** (Diarmid, 2026-12-18; table below). All
 three demo files, written with catalogue pieces, opened and looked good, with
 two remarks: example 03's balustrade was a solid wall (now the catalogue's
-railing, seen right), and doors show closed in 3D (the catalogue's door is
-closed, and the app has no setting to open doors; left as it is). Apart from
+railing, seen right), and doors show closed in 3D. That was the converter:
+it did not carry how far a door is open. Sweet Home 3D can show doors open
+(since 6.0), and swinging doors are now written open by their `openAngle`
+(never opened in the app yet). Apart from
 that, the writer is checked only against the reader (`consistency`), so the
 two could agree and both be wrong.
 
@@ -72,7 +74,7 @@ renderer commit, the OpenFloorPlan commit, the Node version and the ajv used.
 - `scripts/`: `validate.mjs`, `consistency.mjs`, `demo.mjs`,
   `local-demo-homes.mjs`, `catalogue-check.mjs`.
 - `test/`: `run.mjs` and hand-written fixtures. `test/fixtures/ofp/` holds
-  OFP's four examples (see `NOTICE.md`) and small cases; `test/fixtures/sh3d/`
+  OFP's examples 01–08 (see `NOTICE.md`) and small cases; `test/fixtures/sh3d/`
   holds hand-written Sweet Home 3D files.
 - `demo/from-ofp/`: OFP's examples 01–03 converted to `.sh3d`, with notes, drawn
   before (`<example>.svg`) and after (`<example>.from-sh3d.svg`) a trip
@@ -98,9 +100,15 @@ changed since he looked.
 | File | Opened, on which version | Result | As it is now |
 |---|---|---|---|
 | `test/fixtures/sh3d/ofp-test-1.sh3d` (hand-written zip, input to the reader) | this version | opens with no warnings; its door and window are the fixture's own box model, so they draw as blocks | opened (unchanged since) |
-| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting), then `f3f5e8d` (catalogue pieces) | opens; the four corners close; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`) |
-| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now"; at `f3f5e8d` looks good | opened (unchanged since `f3f5e8d`: OpenFloorPlan `3926ec8` changed the example's notes only) |
-| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D; at `cb251cb` (railings, OpenFloorPlan `3926ec8`): the two railings stand along the stairwell, and the 3D floor is cut only over the stair's top three quarters, as OFP's floor opening says | opened (unchanged since `cb251cb`) |
+| `demo/from-ofp/01-single-room.sh3d` | `1d255eb` (our own generated models, corners meeting), then `f3f5e8d` (catalogue pieces) | opens; the four corners close; at `f3f5e8d` looks good | not opened |
+| `demo/from-ofp/02-open-plan-flat.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: looks good, but the worktop's top flickered and windows were grey; at `cdc0863`: "Windows in 02 look like glass now"; at `f3f5e8d` looks good | not opened |
+| `demo/from-ofp/03-two-level-house.sh3d` | `1d255eb`, `cdc0863`, then `f3f5e8d` | first: 3D and stair look good, but the plan was empty and the door's head flickered; at `cdc0863`: "the plan is not empty this time"; at `f3f5e8d` looks good, except the balustrade was a solid wall, and doors are closed in 3D; at `cb251cb` (railings, OpenFloorPlan `3926ec8`): the two railings stand along the stairwell, and the 3D floor is cut only over the stair's top three quarters, as OFP's floor opening says | not opened |
+
+Changed since Diarmid opened them: in all three, swinging doors are written
+open by their `openAngle`; in 02, the rug, which has no colour, is shown
+terracotta; in 03, the balustrade is a row of three railings, the front door
+(glazed) is the catalogue's French window, and the stair is taller, so that its
+top tread, not its handrail, reaches the floor above.
 
 Since `cdc0863`, `2b9ec17` changed our generated windows to built-in glass
 materials (never opened), and `f3f5e8d` superseded it: the writer names Sweet
@@ -136,15 +144,15 @@ Absent OFP values take the spec's defaults before anything is written.
 | OFP | Written as | Lost or approximated |
 |---|---|---|
 | levels | `level`; floor thickness = the gap to the level below's top (12 cm for the lowest) | `cutHeight`, `footprint`, `offset` (coordinates stay level-local) |
-| walls | the centre line, its joined ends moved to where the centre lines cross; thickness, height, side colours; corner joins on both walls | which side the reference line was on (comes back centred); a nearly parallel corner (within about 2°), or one whose crossing is beyond 10 thicknesses, keeps its ends apart; `material`, finish materials; `construction: "open"` (written solid); T-junctions; joins to separators; a third wall at one end |
+| walls | the centre line, its joined ends moved to where the centre lines cross; thickness, height, side colours; corner joins on both walls. An open wall (`construction: "open"`) is the catalogue's railing along its centre line: a row of railings near the railing's own length (94.4 cm), grouped under the wall's id, when it is longer, since the railing stretches posts and all | which side the reference line was on (comes back centred); a nearly parallel corner (within about 2°), or one whose crossing is beyond 10 thicknesses, keeps its ends apart; `material`, finish materials; an open wall's joins and finishes; T-junctions; joins to separators; a third wall at one end |
 | separators | nothing (they bound rooms) | the separator |
-| openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; the catalogue's door, door frame, garage door or window for the kind, operation and leaves; a name that gives the kind and operation back | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; `glazed`, `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction`, finish materials; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
-| rooms | a named room: the outline (`derived.polygon`, else found from the walls), name position, floor colour | `use`, floor material; a room whose outline cannot be found is not written |
+| openings | a door or window centred in the wall at the position measured from `anchor`, turned to it, as deep as the wall; outline; sashes for swing doors and side-hung windows; the catalogue's piece for the kind, operation, leaves and `glazed` (`forOpening` in `src/catalogue.mjs`): a glazed swing door of two or more leaves is the double French window, a solid one of two leaves two of the catalogue's doors side by side, one leaf wide each, the second mirrored so both hinge at the outer jambs, grouped under the opening's id, a glazed swing door the French window, a glazed sliding door the slider window, otherwise the door, door frame, garage door or window; a name, for people only (the reader does not read it). A swinging door is written open by its `openAngle` (default 90°) where the catalogue's model can open (the door and the two French windows: `HINGED` in `src/catalogue.mjs`): a `transformation` per hinge turns the leaf, and the piece is the box round the door with its leaf open, as Sweet Home 3D sizes it; a door of one leaf hinged at its end is the door mirrored, so its hinges are at that jamb | `anchor` (comes back measured from the start); operations other than swing, side-hung, fixed, sliding and vertical sliding (no sash; comes back as swing or fixed), and the hinge, side and leaves of the operations with no sash; a window's `openAngle`; a solid door of more than two leaves is shown glazed (the catalogue has no solid double door), and a glazed garage door solid; `inset`, `insetFace`, `revealFinish`, `leafConstruction`, `openFraction` (sliding and other doors are written closed), finish materials; a solid sliding door is the catalogue's door, which reads back as a swinging door; `gate` (written as a door); an arch with a rise other than half its width is a half ellipse, not OFP's circular arc |
+| rooms | a named room: the outline (`derived.polygon`, else found from the walls and separators shown on its level's plan, which include taller walls from lower levels, as the spec says), name position, floor colour. Its floor is at its level's elevation | `use`, floor material; a room whose outline cannot be found is not written |
 | areas | an unnamed room | `name`, holes, floor material |
-| items | the default catalogue's piece for the item's type (`src/catalogue.mjs`; the catalogue's plain box for a type with none), stretched to the item: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed). An item read from the default catalogue goes back as that same piece | the part of an item above a worktop's underside, where the worktop lies over it; `type` (except through the name), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
+| items | the default catalogue's piece for the item's type (`src/catalogue.mjs`; the catalogue's plain box for a type with none), stretched to the item: centre (a hosted item's resolved centre), size, elevation, rotation, mirror, colour, name (the type when unnamed). A rug with no colour is shown terracotta, since the box is as white as most floors. A dishwasher with no colour is shown stainless steel gray, since the catalogue dishwasher is as white as most units. An oven, dishwasher, fridge, washing machine or tumble dryer standing in a kitchen cabinet's footprint, on its level and overlapping its heights, is 2 cm narrower, with its front face 5 mm in front of the cabinet, so their faces do not flicker into each other (the catalogue oven, a microwave, has its face behind its handle, so its box comes forward further, by an amount measured from the model). A wall-hung television (`tv`) with no colour is a near-black box the size of the screen, since the catalogue's only television stands on its own foot; a television on a stand (`tvStand`) is that catalogue television. An item read from the default catalogue goes back as that same piece | the part of an item above a worktop's underside, where the worktop lies over it; `type` (it reads back only from the catalogue piece: a plain box reads back as `other`), other vendors' `catalogId`, `host`, finish material; a missing height becomes a typical one for the type, else 0.8 m |
 | worktops | the catalogue's plain box over the outline's bounding box, its top at the worktop's elevation | the outline; it comes back as an item |
-| stairs | one piece over the footprint, as high as the rise to the `to` level, as the catalogue's straight staircase for one straight run (else its plain box) and the linked floor opening's bounding box as its cut-out | segments, risers, landings, `treadFinish`; it comes back as an item and a floor opening |
-| floor openings | the linked stair's cut-out | a floor opening with no stair; an outline other than its bounding box in the stair's frame |
+| stairs | the catalogue's staircase for a single flight; otherwise a group, under the stair's id, of the catalogue's staircase for each flight and a plain box for each landing or winder, each at its height (a box from the stair's foot up to its landing). A staircase piece is as high as its flight's rise divided by 0.723, since the model's top tread is at 0.723 of its height and its handrail above that. The model's handrail is on its right going up; the model is mirrored when a wall runs along that side and not the other (else, for a stair that turns left first). The top flight carries the linked floor opening as its cut-out | risers (the model has its own 12 steps), `treadFinish`; winders are flat; a turn of other than 90° is the rectangle round it; it comes back as an item and a floor opening |
+| floor openings | the linked stair's cut-out, its whole outline, in the top flight's frame (mirrored with it) | a floor opening with no stair; holes in it |
 | shapes | `polyline` (ellipses and curves flattened, polygons closed), stroke, width, dash | fills, names, holes, curves, dash patterns Sweet Home 3D does not name |
 | labels | `label` at Sweet Home 3D's last-line baseline, estimated from nominal font metrics | `attachment` (the resolved position is written) |
 | dimensions | `dimensionLine`, offset negated | `of` (written free at its ends) |
@@ -161,18 +169,43 @@ Whatever OFP has no place for is kept per element in
 - a sloped wall is written at its higher height;
 - models, textures, icons, per-part materials, cameras, lights' sources, the
   3D environment, print settings and background images are not read;
-- furniture groups are flattened, each piece tagged with the group's name;
+- furniture groups are flattened, each piece tagged with the group's name,
+  except two kinds this writer makes: railings end to end along one line
+  are one open wall, staircases and plain boxes with one cut-out among
+  them are one stair item over the box round them all, and two one-leaf
+  doors whose holes meet in one line are one two-leaf door;
 - a stair is an item (its form is only in its model) plus a floor opening on
-  the level directly above, for cut-outs made of straight lines;
-- a door with no sash and no telling name has no operation;
+  the level directly above, for cut-outs made of straight lines (a mirrored
+  stair's cut-out mirrored with it);
+- a French window or slider window read as a door (below) is a glazed door;
+- a door whose catalogue piece does not say how it opens, and that has no
+  sash, has no operation;
 - a named room becomes an OFP room with its outline as `derived.polygon`, an
   unnamed one an area; a room outline that touches itself (which OFP does not
   allow) is dropped, leaving the room to be outlined from its walls;
-- item types and room uses come from English keywords in names, then in
-  eTeks's catalogue ids (newer ids are random letters, and are not used);
-  lights other than lamps (pendant, ceiling and wall lights, spotlights) have
-  no OFP 0.0.1 type and become `other`; table, desk and night lamps become
-  `floorLamp`, the only light OFP has;
+- the converters do not guess meaning from text people typed. Sweet Home 3D
+  has no room types, so rooms come across without one (a room keeps its
+  name). An item is typed from its catalogue piece only: keywords in eTeks's
+  readable catalogue ids (newer ids are random letters, and are not used),
+  never the piece's name, so a piece whose id says nothing, or a box, is a
+  general item (`other`) with its name kept. Lights other than lamps
+  (pendant, ceiling and wall lights, spotlights) have no OFP 0.0.1 type and
+  become `other`; table, desk and night lamps become `floorLamp`, the only
+  light OFP has;
+- whether a door or window piece is a door, a window or a doorway, and how
+  it opens, comes from what the file encodes, not its name: a default
+  catalogue door frame is a doorway, its doors (garage door included; every
+  door piece in the catalogue has "door" in its id) are
+  doors, and its other windows are windows wherever they are. Its French
+  windows and slider window, which the writer uses for glazed doors as well
+  as windows, and any piece from another catalogue, are doors when the hole
+  starts at the floor (within 2 cm) and windows otherwise, so the slider
+  window at floor level is a sliding door. The writer's report says where
+  this turns one of its openings into the other (a glazed door above the
+  floor, a sliding window at it). The catalogue id gives the operation (slider: sliding;
+  double-hung and garage door: vertical sliding); sashes give a swinging
+  door or side-hung window its leaves; a piece with a random or no
+  catalogue id and no sash keeps the default operation;
 - a label's centre is estimated from nominal font metrics;
 - arrowheads, custom dash patterns, 3D dimensions, and the compass's latitude
   and longitude (which Sweet Home 3D fills from the time zone) are not

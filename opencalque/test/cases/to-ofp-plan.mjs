@@ -42,7 +42,7 @@ const TRIGGERS = [
   ['format 9: a default material', 'studio', (d) => { d.version = 9; d.materials = { default: { id: 'default', name: 'Default' } } }, /"default" material/],
   ['format 10: a tag', 'studio', (d) => { d.version = 10; first(d, (n) => n.kind === 'arch.door').tag = true }, /door or window tags/],
   ['format 13: a former sink', 'studio', (d) => { d.version = 13; d.nodes.sink = { id: 'sink', type: 'parametric', parent: page(d), order: 'a0V', kind: 'arch.sink', props: {}, x: 0, y: 0 } }, /sinks, hobs or dishwashers/],
-  ['format 19', 'house', (d) => { d.version = 19 }, /newer than 18/],
+  ['format 20', 'house', (d) => { d.version = 20 }, /newer than 19/],
   ['no version', 'house', (d) => { delete d.version }, /not one OpenCalque writes/],
 ]
 

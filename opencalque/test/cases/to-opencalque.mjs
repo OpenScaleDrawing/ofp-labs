@@ -140,9 +140,9 @@ export default [
     async run() {
       const three = (await convert('03-two-level-house')).lists.losses
       ok(three.some((l) => /^f-balustrade: an open wall/.test(l)), `example 03:\n${three.join('\n')}`)
-      ok(three.some((l) => /^first: level offset/.test(l)), `example 03:\n${three.join('\n')}`)
+      ok(three.some((l) => /^first: this level is drawn shifted on the plan/.test(l)), `example 03:\n${three.join('\n')}`)
       const two = (await convert('02-open-plan-flat')).lists.losses
-      ok(two.some((l) => /^window-kitchen: window operation "topHung"/.test(l)), `example 02:\n${two.join('\n')}`)
+      ok(two.some((l) => /^window-kitchen: a top-hung window: /.test(l)), `example 02:\n${two.join('\n')}`)
     },
   },
   {
@@ -161,7 +161,7 @@ export default [
       const lists = toOpenCalque(zigzag)
       const flights = lists.nodes.filter((n) => n.kind === 'arch.stair')
       equal(flights.map((n) => [n.x, n.y, n.rotation ?? 0]), [[-500, 0, 0], [500, -2000, 90], [2500, -1000, 180]], 'three flights, each where the turns before it put it')
-      ok(lists.losses.some((x) => /^s: a staircase of flight, landing, flight, landing, flight: drawn as 3 straight flight/.test(x)), lists.losses.join('\n'))
+      ok(lists.losses.some((x) => /^s: a staircase of 3 flights and 2 landings: OpenCalque has no stair of this shape, so each flight is drawn as a straight stair of its own/.test(x)), lists.losses.join('\n'))
     },
   },
   {

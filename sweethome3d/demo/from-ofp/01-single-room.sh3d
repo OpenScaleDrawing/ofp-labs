@@ -1,8 +1,9 @@
 <?xml version='1.0'?>
 <home version='7400' name='Single bedroom.sh3d' wallHeight='240.0'>
   <property name='Author' value='A. Example'/>
-  <doorOrWindow id='door-1' name='Door' x='60.0' y='15.0' elevation='0.0' angle='0.0' width='92.0' depth='32.0' height='201.0' wallWidth='0.9782609' wallLeft='0.0108696' wallHeight='0.9950249' wallTop='0.0049751' catalogId='eTeks#door' icon='com/eteks/sweethome3d/io/resources/door.png' model='com/eteks/sweethome3d/io/resources/door.obj' wallThickness='0.9375' wallDistance='0.03125' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true' boundToWall='true'>
-    <sash xAxis='0.0108696' yAxis='0.03125' width='0.9782609' startAngle='0.0' endAngle='1.5707963'/>
+  <doorOrWindow id='door-1' name='Door' x='51.2027' y='-20.0546' elevation='0.0' angle='0.0' width='109.5946' depth='82.9508' height='201.0' wallWidth='0.8212085' wallLeft='0.1696669' wallHeight='0.9950249' wallTop='0.0049751' catalogId='eTeks#door' icon='com/eteks/sweethome3d/io/resources/door.png' model='com/eteks/sweethome3d/io/resources/door.obj' wallThickness='0.3616601' wallDistance='0.741765' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true' boundToWall='true'>
+    <sash xAxis='0.1696669' yAxis='0.741765' width='0.8212085' startAngle='0.0' endAngle='1.5707963'/>
+    <transformation name='sweethome3d_hinge_1' matrix='0.0 0.0 2.0855889 -0.4704393 0.0 1.0 0.0 0.0 -0.4794809 0.0 0.0 -0.1685666'/>
   </doorOrWindow>
   <doorOrWindow id='window-1' name='Window' x='200.0' y='-315.0' elevation='89.0' angle='3.1415927' width='122.0' depth='32.0' height='122.0' wallWidth='0.9836066' wallLeft='0.0081967' wallHeight='0.9836066' wallTop='0.0081967' catalogId='eTeks#doubleWindow126x123' icon='com/eteks/sweethome3d/io/resources/doubleWindow126x123.png' model='com/eteks/sweethome3d/io/resources/doubleWindow126x123.obj' wallThickness='0.9375' wallDistance='0.03125' cutOutShape='M0,0 v1 h1 v-1 z' wallCutOutOnBothSides='true' boundToWall='true'>
     <sash xAxis='0.0081967' yAxis='0.03125' width='0.4918033' startAngle='0.0' endAngle='1.5707963'/>

@@ -4,11 +4,12 @@ This folder holds material from three sources. Each keeps its own notice.
 
 ## OpenCalque (MIT)
 
-From OpenCalque, github.com/laurent512/opencalque, release 2.23.0
-(commit `789e8a944b61f6d11344e1fbe56d247bcb3e9e02`):
+From OpenCalque, github.com/laurent512/opencalque, release 2.30.0
+(commit `7c68dbd12fcf11ed51b438bcda13fd9bb68b9567`), unless said otherwise:
 
 - `vendor/opencalque/document.schema.json`, unchanged;
-- `samples/opencalque/*.opencalque`, the four example drawings, unchanged;
+- `samples/opencalque/*.opencalque`, the four example drawings, unchanged,
+  from release 2.23.0 (commit `789e8a944b61f6d11344e1fbe56d247bcb3e9e02`);
 - the document checks in `src/checks.mjs` (ported from `checkIntegrity` in
   `packages/core/src/document.ts` and `resolveParams` in
   `packages/core/src/registry.ts`), and the kind and parameter tables in
@@ -50,7 +51,7 @@ SOFTWARE.
 `vendor/fractional-indexing/index.js` is `src/index.js` of
 github.com/rocicorp/fractional-indexing at tag `v4.0.0` (commit
 `08423cf4eac1c143bb3d81f76f8b0207c8174ed4`), unchanged. It is the version
-OpenCalque 2.23.0 uses. Its authors dedicated it to the public domain:
+OpenCalque 2.30.0 uses (`^4.0.0`). Its authors dedicated it to the public domain:
 
 ```
 Creative Commons Legal Code

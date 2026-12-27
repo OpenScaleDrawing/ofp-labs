@@ -2,7 +2,7 @@ import { checkOfp, checkOpenCalque } from '../../src/checks.mjs'
 import { clone, equal, example, exampleNames, ok, sample, SAMPLE_NAMES, spec } from '../lib.mjs'
 
 // Each sample, raised to the current version so that only the doctoring fails.
-const current = (name) => ({ ...sample(name), version: 18 })
+const current = (name) => ({ ...sample(name), version: 19 })
 const first = (doc, test) => Object.values(doc.nodes).find(test)
 
 async function failsWith(doc, pattern) {
@@ -36,13 +36,13 @@ const doctored = [
 
 export default [
   ...SAMPLE_NAMES.map((name) => ({
-    name: `${name} fails only on its version, and passes at 18`,
+    name: `${name} fails only on its version, and passes at 19`,
     async run() {
       const s = await spec()
       const { errors } = checkOpenCalque(sample(name), s)
       equal(errors, ['schema: /version must be equal to constant'], `${name} as shipped`)
       const raised = checkOpenCalque(current(name), s)
-      equal(raised.errors, [], `${name} at version 18`)
+      equal(raised.errors, [], `${name} at version 19`)
     },
   })),
   ...doctored.map(([what, doctor, pattern]) => ({

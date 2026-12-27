@@ -1,0 +1,116 @@
+{
+  "openfloorplan": "0.0.1",
+  "metadata": {"name":"Victorian semi-detached house","description":"A simple UK Victorian-style semi-detached house on two storeys: three bedrooms and a bathroom upstairs; hall, living room with a bay window, kitchen and dining room, and toilet downstairs. The party wall is on the right. An invented house, not a survey or copy of a real one. Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.","created":"2026-12-21T00:00:00Z","generator":{"tool":"Claude Code","model":"claude-opus-5-5"},"northAngle":197},
+  "displayUnits": "m",
+  "levels": [
+    {"id":"ground","name":"Ground floor","elevation":0,"height":2.7},
+    {"id":"first","name":"First floor","elevation":2.95,"height":2.6,"offset":[7.5,0]}
+  ],
+  "scaleBars": [
+    {"id":"scale-1","position":[2.5,-1.75],"length":5,"divisions":5}
+  ],
+  "compasses": [
+    {"id":"north","position":[12.7,-1.35],"size":1.1}
+  ],
+  "walls": [
+    {"id":"g-side","name":"Side wall","level":"ground","start":[0,0],"end":[0,8.6],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-rear","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-rear","name":"Rear wall","level":"ground","start":[0,8.6],"end":[5.6,8.6],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-party","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-party","name":"Party wall","level":"ground","start":[5.6,8.6],"end":[5.6,0],"leftWidth":0.25,"rightWidth":0,"connections":[{"at":"end","to":"g-front-1","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-front-1","name":"Front wall, right of bay","level":"ground","start":[5.6,0],"end":[4.9,0],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-bay-1","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-bay-1","name":"Bay, right side","level":"ground","start":[4.9,0],"end":[4.4,-0.8],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-bay-2","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-bay-2","name":"Bay, front","level":"ground","start":[4.4,-0.8],"end":[3.2,-0.8],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-bay-3","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-bay-3","name":"Bay, left side","level":"ground","start":[3.2,-0.8],"end":[2.7,0],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-front-2","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-front-2","name":"Front wall, left of bay","level":"ground","start":[2.7,0],"end":[0,0],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"g-side","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"g-hall-right","name":"Wall beside hall","level":"ground","start":[1.95,0],"end":[1.95,5.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"g-front-2"},{"at":"end","to":"g-hall-end","toEnd":"end"}]},
+    {"id":"g-hall-end","name":"Wall between hall and kitchen","level":"ground","start":[0,5.95],"end":[1.95,5.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"g-side"}]},
+    {"id":"g-mid","name":"Wall between living room and kitchen","level":"ground","start":[1.95,3.95],"end":[5.6,3.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"g-hall-right"},{"at":"end","to":"g-party"}]},
+    {"id":"g-wc-front","name":"Toilet front wall","level":"ground","start":[0,4.45],"end":[0.95,4.45],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"g-side"},{"at":"end","to":"g-wc-right","toEnd":"start"}]},
+    {"id":"g-wc-right","name":"Toilet right wall","level":"ground","start":[0.95,4.45],"end":[0.95,5.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"end","to":"g-hall-end"}]},
+    {"id":"g-chimney-front","name":"Chimney breast, living room","level":"ground","start":[5.25,2.6],"end":[5.25,1.3],"leftWidth":0.35,"rightWidth":0},
+    {"id":"g-chimney-rear","name":"Chimney breast, dining area","level":"ground","start":[5.25,6.5],"end":[5.25,5.2],"leftWidth":0.35,"rightWidth":0},
+    {"id":"u-side","name":"Side wall","level":"first","start":[0,0],"end":[0,8.6],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"u-rear","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"u-rear","name":"Rear wall","level":"first","start":[0,8.6],"end":[5.6,8.6],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"u-party","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"u-party","name":"Party wall","level":"first","start":[5.6,8.6],"end":[5.6,0],"leftWidth":0.25,"rightWidth":0,"connections":[{"at":"end","to":"u-front","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"u-front","name":"Front wall","level":"first","start":[5.6,0],"end":[0,0],"leftWidth":0.3,"rightWidth":0,"connections":[{"at":"end","to":"u-side","toEnd":"start"}],"material":{"material":"brick","color":"#a4553a"}},
+    {"id":"u-landing-right","name":"Wall beside landing","level":"first","start":[1.95,0],"end":[1.95,3.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"u-front"},{"at":"end","to":"u-mid","toEnd":"start"}]},
+    {"id":"u-mid","name":"Wall between bedrooms 1 and 2","level":"first","start":[1.95,3.95],"end":[5.6,3.95],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"end","to":"u-party"}]},
+    {"id":"u-bed2-left","name":"Bedroom 2 left wall","level":"first","start":[2.45,3.95],"end":[2.45,8.6],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"u-mid"},{"at":"end","to":"u-rear"}]},
+    {"id":"u-bed3-front","name":"Bedroom 3 front wall","level":"first","start":[0,5.35],"end":[2.45,5.35],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"u-side"},{"at":"end","to":"u-bed2-left"}]},
+    {"id":"u-bathroom-rear","name":"Bathroom rear wall","level":"first","start":[0,2.05],"end":[1.95,2.05],"leftWidth":0.05,"rightWidth":0.05,"connections":[{"at":"start","to":"u-side"},{"at":"end","to":"u-landing-right"}]},
+    {"id":"u-balustrade","name":"Landing balustrade","level":"first","start":[0.875,2.05],"end":[0.875,4.4],"leftWidth":0.025,"rightWidth":0.025,"height":0.9,"construction":"open","material":{"material":"wood"},"connections":[{"at":"start","to":"u-bathroom-rear"}]},
+    {"id":"u-chimney-front","name":"Chimney breast, bedroom 1","level":"first","start":[5.25,2.6],"end":[5.25,1.3],"leftWidth":0.35,"rightWidth":0},
+    {"id":"u-chimney-rear","name":"Chimney breast, bedroom 2","level":"first","start":[5.25,6.5],"end":[5.25,5.2],"leftWidth":0.35,"rightWidth":0}
+  ],
+  "openings": [
+    {"id":"front-door","name":"Front door","wall":"g-front-2","kind":"door","position":1.3,"width":0.9,"height":2.1,"swingSide":"right","finish":{"material":"wood","color":"#1f3d2e"}},
+    {"id":"bay-window-1","wall":"g-bay-1","kind":"window","position":0.4715,"width":0.6,"sillHeight":0.6,"height":1.8,"operation":"verticalSliding"},
+    {"id":"bay-window-2","wall":"g-bay-2","kind":"window","position":0.6,"width":1,"sillHeight":0.6,"height":1.8,"operation":"verticalSliding"},
+    {"id":"bay-window-3","wall":"g-bay-3","kind":"window","position":0.4715,"width":0.6,"sillHeight":0.6,"height":1.8,"operation":"verticalSliding"},
+    {"id":"toilet-window","wall":"g-side","kind":"window","position":5.2,"width":0.5,"sillHeight":1.4,"height":0.9,"operation":"verticalSliding"},
+    {"id":"kitchen-window","wall":"g-rear","kind":"window","position":1.5,"width":1.2,"sillHeight":1.05,"height":1.2,"operation":"verticalSliding","leaves":2},
+    {"id":"garden-doors","name":"Garden doors","wall":"g-rear","kind":"door","position":4.3,"width":1.5,"height":2.1,"leaves":2,"glazed":true},
+    {"id":"living-door","name":"Living room door","wall":"g-hall-right","kind":"door","position":3.3,"width":0.8,"hingeEnd":"end","swingSide":"right"},
+    {"id":"kitchen-door","name":"Kitchen door","wall":"g-hall-end","kind":"door","position":1.45,"width":0.8,"hingeEnd":"end"},
+    {"id":"toilet-door","name":"Toilet door","wall":"g-wc-right","kind":"door","position":0.5,"width":0.7,"hingeEnd":"end","swingSide":"right"},
+    {"id":"bed1-window","wall":"u-front","kind":"window","position":1.8,"width":1.8,"sillHeight":0.8,"height":1.5,"operation":"verticalSliding","leaves":2},
+    {"id":"bathroom-window","wall":"u-front","kind":"window","position":4.6,"width":0.6,"sillHeight":1.1,"height":1.2,"operation":"verticalSliding"},
+    {"id":"landing-window","wall":"u-side","kind":"window","position":4.85,"width":0.6,"sillHeight":0.9,"height":1.4,"operation":"verticalSliding"},
+    {"id":"bed3-window","wall":"u-rear","kind":"window","position":1.6,"width":0.9,"sillHeight":0.8,"height":1.5,"operation":"verticalSliding"},
+    {"id":"bed2-window","wall":"u-rear","kind":"window","position":4.05,"width":1.2,"sillHeight":0.8,"height":1.5,"operation":"verticalSliding","leaves":2},
+    {"id":"bed1-door","name":"Bedroom 1 door","wall":"u-landing-right","kind":"door","position":3.4,"width":0.8,"hingeEnd":"end","swingSide":"right"},
+    {"id":"bed2-door","name":"Bedroom 2 door","wall":"u-bed2-left","kind":"door","position":0.8,"width":0.8,"swingSide":"right"},
+    {"id":"bed3-door","name":"Bedroom 3 door","wall":"u-bed3-front","kind":"door","position":1.9,"width":0.8,"hingeEnd":"end"},
+    {"id":"bathroom-door","name":"Bathroom door","wall":"u-bathroom-rear","kind":"door","position":1.4,"width":0.75,"hingeEnd":"end","swingSide":"right"}
+  ],
+  "rooms": [
+    {"id":"hall","name":"Hall","level":"ground","use":"hall","point":[1.4,2.3],"floorFinish":{"material":"tile"}},
+    {"id":"living","name":"Living room","level":"ground","use":"living","point":[3.3,0.8],"floorFinish":{"material":"wood"}},
+    {"id":"kitchen","name":"Kitchen and dining","level":"ground","use":"kitchen","point":[3.6,7.5],"floorFinish":{"material":"tile"}},
+    {"id":"toilet","name":"WC","level":"ground","use":"toilet","point":[0.45,5.02],"floorFinish":{"material":"tile"}},
+    {"id":"landing","name":"Landing","level":"first","use":"landing","point":[1.2,4.75],"floorFinish":{"material":"carpet"}},
+    {"id":"bedroom-1","name":"Bedroom 1","level":"first","use":"bedroom","point":[3.4,1.2],"floorFinish":{"material":"carpet"}},
+    {"id":"bedroom-2","name":"Bedroom 2","level":"first","use":"bedroom","point":[3.9,5.9],"floorFinish":{"material":"carpet"}},
+    {"id":"bedroom-3","name":"Bedroom 3","level":"first","use":"bedroom","point":[1.35,6.5],"floorFinish":{"material":"carpet"}},
+    {"id":"bathroom","name":"Bathroom","level":"first","use":"bathroom","point":[1.15,1.14],"floorFinish":{"material":"tile"}}
+  ],
+  "stairs": [
+    {"id":"stairs","from":"ground","to":"first","start":[0.425,1.4],"direction":0,"width":0.85,"segments":[{"type":"flight","risers":14,"length":3}],"finish":{"material":"wood"},"treadFinish":{"material":"carpet"}}
+  ],
+  "floorOpenings": [
+    {"id":"stairwell","level":"first","stair":"stairs","polygon":{"outer":[[0,2.1],[0.85,2.1],[0.85,4.4],[0,4.4]]}}
+  ],
+  "worktops": [
+    {"id":"worktop","level":"ground","polygon":{"outer":[[0,6.64],[0.6,6.64],[0.6,8],[2.6,8],[2.6,8.6],[0,8.6]]},"finish":{"material":"wood"}}
+  ],
+  "items": [
+    {"id":"sofa","type":"sofa","level":"ground","position":[4.15,3.45],"width":2,"depth":0.9,"height":0.85},
+    {"id":"armchair","type":"armchair","level":"ground","position":[2.45,1.7],"width":0.8,"depth":0.85,"height":0.85,"rotation":270},
+    {"id":"coffee-table","type":"coffeeTable","level":"ground","position":[4.15,2.3],"width":1,"depth":0.5,"height":0.45},
+    {"id":"tv-unit","type":"tvUnit","level":"ground","position":[5.4,0.65],"width":1.1,"depth":0.4,"height":0.5,"rotation":90},
+    {"id":"dining-table","type":"diningTable","level":"ground","position":[3.7,5.7],"width":1.4,"depth":0.8,"height":0.75},
+    {"id":"dining-chair-1","type":"diningChair","level":"ground","position":[3.35,6.3],"width":0.45,"depth":0.5,"height":0.9},
+    {"id":"dining-chair-2","type":"diningChair","level":"ground","position":[4.05,6.3],"width":0.45,"depth":0.5,"height":0.9},
+    {"id":"dining-chair-3","type":"diningChair","level":"ground","position":[3.35,5.1],"width":0.45,"depth":0.5,"height":0.9,"rotation":180},
+    {"id":"dining-chair-4","type":"diningChair","level":"ground","position":[4.05,5.1],"width":0.45,"depth":0.5,"height":0.9,"rotation":180},
+    {"id":"fridge","type":"fridgeFreezer","level":"ground","position":[0.325,6.32],"width":0.6,"depth":0.65,"height":1.8,"rotation":270},
+    {"id":"units-side","type":"kitchenCabinet","level":"ground","position":[0.3,7.32],"width":1.36,"depth":0.6,"height":0.87,"rotation":270},
+    {"id":"units-rear","type":"kitchenCabinet","level":"ground","position":[1.6,8.3],"width":2,"depth":0.6,"height":0.87},
+    {"id":"hob","type":"stovetop","level":"ground","position":[0.3,7.32],"width":0.6,"depth":0.5,"height":0.02,"rotation":270,"elevation":0.9},
+    {"id":"sink","type":"kitchenSink","level":"ground","position":[1.5,8.3],"width":0.8,"depth":0.5,"height":0.2,"elevation":0.7},
+    {"id":"wc-toilet","type":"toilet","level":"ground","position":[0.45,5.55],"width":0.4,"depth":0.7,"height":0.8},
+    {"id":"wc-basin","type":"basin","level":"ground","position":[0.3,4.63],"width":0.4,"depth":0.26,"height":0.2,"rotation":180,"elevation":0.65},
+    {"id":"bed-1","type":"doubleBed","level":"first","position":[4,2.9],"width":1.4,"depth":2,"height":1.1},
+    {"id":"bedside-1","type":"bedsideTable","level":"first","position":[3.08,3.7],"width":0.4,"depth":0.4,"height":0.55},
+    {"id":"bedside-2","type":"bedsideTable","level":"first","position":[4.92,3.7],"width":0.4,"depth":0.4,"height":0.55},
+    {"id":"wardrobe-1","type":"wardrobe","level":"first","position":[5.3,0.65],"width":1.2,"depth":0.6,"height":2,"rotation":90},
+    {"id":"bed-2","type":"doubleBed","level":"first","position":[3.5,7.2],"width":1.4,"depth":2,"height":1.1,"rotation":270},
+    {"id":"bedside-3","type":"bedsideTable","level":"first","position":[2.7,6.28],"width":0.4,"depth":0.4,"height":0.55,"rotation":270},
+    {"id":"bedside-4","type":"bedsideTable","level":"first","position":[2.7,8.12],"width":0.4,"depth":0.4,"height":0.55,"rotation":270},
+    {"id":"wardrobe-2","type":"wardrobe","level":"first","position":[5.3,4.6],"width":1.1,"depth":0.6,"height":2,"rotation":90},
+    {"id":"bed-3","type":"singleBed","level":"first","position":[0.5,7.6],"width":0.9,"depth":1.95,"height":1},
+    {"id":"drawers","type":"chestOfDrawers","level":"first","position":[2.17,7.6],"width":0.8,"depth":0.45,"height":0.9,"rotation":90},
+    {"id":"bath","type":"bath","level":"first","position":[0.35,0.9],"width":1.7,"depth":0.7,"height":0.55,"rotation":270},
+    {"id":"bathroom-toilet","type":"toilet","level":"first","position":[1.05,0.35],"width":0.4,"depth":0.7,"height":0.8,"rotation":180},
+    {"id":"bathroom-basin","type":"basin","level":"first","position":[1.7,0.75],"width":0.5,"depth":0.4,"height":0.2,"rotation":90,"elevation":0.65}
+  ]
+}

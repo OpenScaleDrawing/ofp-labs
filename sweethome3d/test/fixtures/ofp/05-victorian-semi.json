@@ -95,6 +95,7 @@
     {"id":"fridge","type":"fridgeFreezer","level":"ground","position":[0.325,6.32],"width":0.6,"depth":0.65,"height":1.8,"rotation":270},
     {"id":"units-side","type":"kitchenCabinet","level":"ground","position":[0.3,7.32],"width":1.36,"depth":0.6,"height":0.87,"rotation":270},
     {"id":"units-rear","type":"kitchenCabinet","level":"ground","position":[1.6,8.3],"width":2,"depth":0.6,"height":0.87},
+    {"id":"units-corner","type":"kitchenCabinet","level":"ground","position":[0.3,8.3],"width":0.6,"depth":0.6,"height":0.87},
     {"id":"hob","type":"stovetop","level":"ground","position":[0.3,7.32],"width":0.6,"depth":0.5,"height":0.02,"rotation":270,"elevation":0.9},
     {"id":"sink","type":"kitchenSink","level":"ground","position":[1.5,8.3],"width":0.8,"depth":0.5,"height":0.2,"elevation":0.7},
     {"id":"wc-toilet","type":"toilet","level":"ground","position":[0.45,5.55],"width":0.4,"depth":0.7,"height":0.8},

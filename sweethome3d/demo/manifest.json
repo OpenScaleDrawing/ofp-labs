@@ -14,7 +14,7 @@
       "sha256": "57850398384c6449a9307ee187cb34c1d23557a12d012881cf11a7ace52d3aea"
     }
   ],
-  "openFloorPlanCommit": "6839f4063856731b56f1a6f962fc8bc1b1510b00",
+  "openFloorPlanCommit": "3926ec80d669bcca6c58cf85aa697c2566f03022",
   "rendererCommit": "195b11a12bb744055806a8e9fb75ac5ad849a475",
   "node": "v22.22.2",
   "ajv": {
@@ -35,7 +35,7 @@
     {
       "example": "02-open-plan-flat",
       "sh3d": "from-ofp/02-open-plan-flat.sh3d",
-      "sh3dSha256": "39d8e8ca55d512c29b34ba51b8f46b149cb8c41aed318dac7953032437a28e90",
+      "sh3dSha256": "8e28858886023a89e8da32f40dd0a56f8175bdc18c3eb22efacc4561ae38fd48",
       "svg": "from-ofp/02-open-plan-flat.svg",
       "fromSh3dSvg": "from-ofp/02-open-plan-flat.from-sh3d.svg",
       "readBackValidated": true,

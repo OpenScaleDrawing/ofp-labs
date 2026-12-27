@@ -1189,7 +1189,20 @@ test('openings: every closed door and window frame reaches past its hole, so no 
 test('worktops: a unit under a worktop stops at its underside', () => {
   const home = homeOf(toSh3d(JSON.parse(read('ofp/02-open-plan-flat.json'))).xml)
   const h = id => home.children.find(c => c.attrs.id === id).attrs.height
-  assertEqual([h('cab-1'), h('sink-1'), h('fridge-1'), h('worktop-1')], ['87.0', '87.0', '180.0', '3.0'], 'heights')
+  assertEqual([h('cab-1'), h('sink-1'), h('fridge-1'), h('worktop-1')], ['87.0', '108.2034', '180.0', '3.0'], 'heights (the sink\'s is to the top of its tap)')
+})
+
+test('sinks and basins: the rim is at the item\'s height, with the tap above it, and reads back so', () => {
+  const doc = { openfloorplan: '0.0.1', metadata: { name: 'Sinks' }, items: [
+    { id: 'unit', type: 'kitchenCabinet', position: [0, 0], width: 0.6, depth: 0.6, height: 0.9 },
+    { id: 'sink', type: 'kitchenSink', position: [0.6, 0], width: 0.6, depth: 0.6 },
+    { id: 'basin', type: 'basin', position: [2, 0], width: 0.55, depth: 0.45, height: 0.85 }] }
+  const { xml } = toSh3d(doc)
+  const h = id => +homeOf(xml).children.find(c => c.attrs.id === id).attrs.height
+  // the catalogue sink is 105.716 cm high with its worktop at 85
+  assert(Math.abs(h('sink') * 85 / 105.716 - h('unit')) < 0.01, `sink worktop at ${h('sink') * 85 / 105.716}, counter at ${h('unit')}`)
+  const back = Object.fromEntries(toOfp(xml).ofp.items.map(i => [i.id, i.height]))
+  assertEqual([back.unit, back.sink, back.basin], [0.9, 0.9, 0.85], 'heights read back')
 })
 
 // ---- item types and the catalogue check ----

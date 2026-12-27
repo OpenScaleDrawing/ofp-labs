@@ -13,7 +13,7 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { FACE_INSET, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening, flipsKind } from './catalogue.mjs'
+import { FACE_INSET, RIM, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening, flipsKind } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
@@ -318,7 +318,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
       ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
       x: X(at), y: Y(at), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
-      width: cm(width), depth: cm(it.depth), height: cm(itHeight),
+      width: cm(width), depth: cm(it.depth), height: cm(itHeight / (RIM[(original ?? p)?.catalogId] ?? 1)),
       modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : steelShown ? STAINLESS : undefined),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined

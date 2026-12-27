@@ -17,6 +17,16 @@ const piece = (id, model = `${id}.obj`, icon = `${id}.png`) => ({ catalogId: `eT
 // handle reaching 0.235, of a depth from -0.2425 to 0.235.
 export const FACE_INSET = { 'eTeks#oven': (0.235 - 0.197) / (0.235 + 0.2425) }
 
+// How high a piece's rim stands, as a fraction of its own height: the rest is
+// its tap. An OFP sink or basin is as high as its rim, so that a sink unit is
+// level with the counters beside it. Measured from the models: the sink runs
+// from y -0.64 to 0.41716 with its worktop at 0.21, the washbasin from
+// -0.990076 to 0.99733 with its rim at 0.59624.
+export const RIM = {
+  'eTeks#sink': (0.21 + 0.64) / (0.41716 + 0.64),
+  'eTeks#washbasin': (0.59624 + 0.990076) / (0.99733 + 0.990076)
+}
+
 export const PIECES = Object.fromEntries([
   piece('bed140x190'), piece('bed90x190'), piece('crib'), piece('bedsideTable'), piece('wardrobe'), piece('dresser'),
   piece('bookcase'), piece('armchair'), piece('sofa'), piece('coffeeTable'), piece('table'), piece('chair'), piece('chair2'),

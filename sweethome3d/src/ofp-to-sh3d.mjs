@@ -131,6 +131,7 @@ function swungOpen (catalogId, { pw, pd, open, front }) {
 export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
   const { doc: ready, cuts, partOf, fitted } = fitSinks(doc)
+  const given = doc // labels hang on the plan's own items, not on what a cabinet is cut into
   doc = ready
   const notes = [], entries = []
   // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
@@ -624,14 +625,14 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   }
   const labelEls = []
   for (const lb of doc.labels || []) {
-    const pos = labelPosition(doc, lb)
+    const pos = labelPosition(given, lb)
     if (!pos) { note('lost', lb.id, `Label "${lb.id}" is attached to something that cannot be found, so it is not written.`); continue }
     if (lb.attachment) lose('The label is written where it is, but no longer moves with what it is attached to', lb.id)
     // Sweet Home 3D anchors the last line's baseline; OFP the block's centre
     const size = lb.size * 100, up = labelRaise(lb.text, size), a = (lb.rotation ?? 0) * Math.PI / 180
     const x = pos[0] * 100 - up * Math.sin(a), y = -pos[1] * 100 + up * Math.cos(a)
     labelEls.push(el('label', {
-      id: idFor(lb.id), level: levelAttr(lb.attachment ? { level: elementLevel(doc, lb.attachment.element) } : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
+      id: idFor(lb.id), level: levelAttr(lb.attachment ? { level: elementLevel(given, lb.attachment.element) } : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
     }, [el('textStyle', { fontSize: fmt(size) }), el('text', {}, lb.text)]))
   }
 

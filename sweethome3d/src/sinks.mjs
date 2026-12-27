@@ -24,14 +24,23 @@ export function fitSinks (doc) {
   const ids = new Set(['levels', 'walls', 'openings', 'rooms', 'areas', 'items', 'worktops', 'stairs', 'floorOpenings', 'shapes', 'labels', 'dimensions'].flatMap(k => (doc[k] || []).map(e => e.id)))
   const fresh = base => { let i = 2; while (ids.has(`${base}-${i}`)) i++; ids.add(`${base}-${i}`); return `${base}-${i}` }
 
+  const first = doc.levels?.[0]?.id, levelOf = e => e.level ?? first // an element naming no level is on the first
+  const isCabinet = c => (c.type === 'kitchenCabinet' || c.type === 'kitchenIsland') && !c.host && !c.elevation && c.position
+
   for (const sink of doc.items || []) {
     if (sink.type !== 'kitchenSink' || sink.host || !sink.position) continue
-    const over = (doc.worktops || []).find(w => (w.level ?? null) === (sink.level ?? null) && insideRing(sink.position, w.polygon.outer))
+    const over = (doc.worktops || []).find(w => levelOf(w) === levelOf(sink) && insideRing(sink.position, w.polygon.outer))
     if (!over) continue
     const top = over.elevation ?? 0.9
-    const cab = sink.elevation ? items.find(c => (c.type === 'kitchenCabinet' || c.type === 'kitchenIsland') && !c.host && !c.elevation &&
-      (c.level ?? null) === (sink.level ?? null) && frameIn(sink, c)) : undefined
-    if (sink.elevation && !cab) continue
+    // the cabinet it stands in; where it stands across two of a run, the two as one
+    const near = items.filter(c => isCabinet(c) && levelOf(c) === levelOf(sink))
+    const crossed = near.filter(c => { const f = square(sink, c); return f && Math.abs(f.across) < c.depth / 2 && Math.min(c.width / 2, f.along + f.w / 2) - Math.max(-c.width / 2, f.along - f.w / 2) > 0.01 })
+    let cab = crossed[0], gone = cab ? [cab] : []
+    for (const c of crossed.slice(1)) {
+      const one = joined(cab, c)
+      if (one) { cab = one; gone.push(c) }
+    }
+    if (cab && !frameIn(sink, cab)) { cab = undefined; gone = [] }
 
     let unit = { ...sink, height: top }
     delete unit.elevation
@@ -56,7 +65,7 @@ export function fitSinks (doc) {
     fitted.set(sink.id, over.id)
     items = items.flatMap(it => {
       if (it.id === sink.id) return [unit]
-      if (it !== cab) return [it]
+      if (it !== gone[0]) return gone.includes(it) ? [] : [it]
       return pieces.map((p, i) => {
         const id = i ? fresh(cab.id) : cab.id
         if (i) partOf.set(id, partOf.get(cab.id) ?? cab.id)
@@ -70,12 +79,25 @@ export function fitSinks (doc) {
 // The sink in the cabinet's own frame (x along its width, y towards its back), when
 // its centre is within the cabinet and it is square to it; else null.
 function frameIn (sink, cab) {
+  const f = square(sink, cab)
+  return f && Math.abs(f.along) < cab.width / 2 && Math.abs(f.across) < cab.depth / 2 ? f : null
+}
+
+// Two cabinets as one when they stand end to end in one line, alike; else null.
+function joined (p, q) {
+  const f = square(q, p), NEAR = 0.005
+  if (!f || p.type !== q.type || (p.rotation ?? 0) !== (q.rotation ?? 0) || Math.abs(p.depth - q.depth) > NEAR || Math.abs((p.height ?? 0) - (q.height ?? 0)) > NEAR) return null
+  if (Math.abs(f.across) > NEAR || Math.abs(Math.abs(f.along) - (p.width + q.width) / 2) > NEAR) return null
+  const lo = Math.min(-p.width / 2, f.along - q.width / 2), hi = Math.max(p.width / 2, f.along + q.width / 2), mid = (lo + hi) / 2
+  return { ...p, position: [r4(p.position[0] + f.u[0] * mid), r4(p.position[1] + f.u[1] * mid)], width: r4(hi - lo) }
+}
+
+function square (sink, cab) {
   const turn = (((sink.rotation ?? 0) - (cab.rotation ?? 0)) % 90 + 90) % 90
   if (Math.min(turn, 90 - turn) > 0.5) return null
   const a = (cab.rotation ?? 0) * Math.PI / 180, u = [Math.cos(a), -Math.sin(a)], v = [Math.sin(a), Math.cos(a)]
   const dx = sink.position[0] - cab.position[0], dy = sink.position[1] - cab.position[1]
   const along = dx * u[0] + dy * u[1], across = dx * v[0] + dy * v[1]
-  if (Math.abs(along) >= cab.width / 2 || Math.abs(across) >= cab.depth / 2) return null
   const quarter = Math.abs(Math.sin(((sink.rotation ?? 0) - (cab.rotation ?? 0)) * Math.PI / 180)) > 0.5
   return { u, v, along, across, w: quarter ? sink.depth : sink.width, d: quarter ? sink.width : sink.depth, quarter }
 }

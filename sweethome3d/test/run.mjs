@@ -1220,6 +1220,39 @@ test('worktops: a sink let into a run or an island shows its bowl: whole unit, c
   assertEqual(compare(normalise(doc), normalise(viaSh3d(doc))), [], 'round trip')
 })
 
+test('worktops: a sink across two cabinets, in a gap, standing in a run, or with levels named only in part still shows its bowl, at its own size', () => {
+  const cab = (id, x, more) => ({ id, type: 'kitchenCabinet', position: [x, 0], width: 1, depth: 0.6, height: 0.87, ...more })
+  const sink = (x, more) => ({ id: 'sink', type: 'kitchenSink', position: [x, 0], width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7, ...more })
+  const cases = {
+    across: { items: [cab('a', -0.5), cab('b', 0.5), sink(0.1)] },
+    'on the joint': { items: [cab('a', -0.5), cab('b', 0.5), sink(0)] },
+    'in a gap': { items: [cab('a', -0.9), cab('b', 0.9), sink(0)] },
+    standing: { items: [cab('a', 0, { width: 2 }), sink(0, { elevation: undefined, height: 0.87 })] },
+    'levels in part': { levels: [{ id: 'g', elevation: 0 }], items: [cab('a', 0, { width: 2, level: 'g' }), sink(0, { level: 'g' })] }
+  }
+  for (const [name, part] of Object.entries(cases)) {
+    const doc = { openfloorplan: '0.0.1', metadata: { name }, worktops: [{ id: 'top', polygon: { outer: [[-1.4, -0.3], [1.4, -0.3], [1.4, 0.3], [-1.4, 0.3]] } }], ...part }
+    const els = homeOf(toSh3d(doc).xml).children.filter(c => c.name === 'pieceOfFurniture').map(c => c.attrs)
+    const s = els.find(a => a.catalogId === 'eTeks#sink')
+    assertEqual([+s.width, +s.x, +s.elevation], [80, part.items.at(-1).position[0] * 100, 0], `${name}: sink's width, place and base`)
+    assert(Math.abs(+s.height * 85 / 105.716 - 90) < 0.01, `${name}: rim at ${+s.height * 85 / 105.716}`)
+    for (const a of els) if (a !== s) assert(Math.abs(+a.x - +s.x) >= (+a.width + +s.width) / 2 - 0.1 || Math.abs(+a.y - +s.y) >= (+a.depth + +s.depth) / 2 - 0.1, `${name}: ${a.id} stands in the sink`)
+    assertEqual(compare(normalise(doc), normalise(viaSh3d(doc))), [], `${name}: round trip`)
+  }
+})
+
+test('worktops: a label on a cabinet cut round a sink stays where it was, even when the sink takes the whole cabinet', () => {
+  for (const width of [3, 0.7]) {
+    const doc = { openfloorplan: '0.0.1', metadata: { name: 'Label' }, items: [
+      { id: 'run', type: 'kitchenCabinet', position: [0, 0], width, depth: 0.6, height: 0.87 },
+      { id: 'sink', type: 'kitchenSink', position: [0, 0], width: 0.6, depth: 0.5, height: 0.2, elevation: 0.7 }],
+    worktops: [{ id: 'top', polygon: { outer: [[-1.5, -0.3], [1.5, -0.3], [1.5, 0.3], [-1.5, 0.3]] } }],
+    labels: [{ id: 'l', text: 'Units', size: 0.1, attachment: { element: 'run' } }] }
+    const label = homeOf(toSh3d(doc).xml).children.find(c => c.name === 'label')
+    assertEqual(label && +label.attrs.x, 0, `run ${width} m wide`)
+  }
+})
+
 test('sinks and basins: the rim is at the item\'s height, with the tap above it, and reads back so', () => {
   const doc = { openfloorplan: '0.0.1', metadata: { name: 'Sinks' }, items: [
     { id: 'unit', type: 'kitchenCabinet', position: [0, 0], width: 0.6, depth: 0.6, height: 0.9 },

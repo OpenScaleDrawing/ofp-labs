@@ -173,9 +173,9 @@ export function normalise (given, { roomOutline = findOutline } = {}) {
     src.shapes[id(s.id)] = s
   }
   for (const lb of doc.labels || []) {
-    const position = labelPosition(doc, lb)
+    const position = labelPosition(given, lb)
     if (!position) continue
-    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? elementLevel(doc, lb.attachment.element) : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
+    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? elementLevel(given, lb.attachment.element) : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
   }
   for (const d of doc.dimensions || []) {
     const ends = dimensionEnds(doc, d)

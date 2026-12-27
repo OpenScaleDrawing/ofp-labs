@@ -5,6 +5,7 @@ The units the file prefers to show measurements in are not kept: Sweet Home 3D u
 The wall is placed by its center line, so which face it was drawn along is not kept: w1, w2, w3, w4
 The material of the wall's left-hand face is not kept; only its color is written: w4
 Room separators are not written, as Sweet Home 3D has none; the rooms they divide are written with their outlines: sep-1
+The sink is written as a whole unit up to the worktop's top, with the cabinet and the worktop cut round it, so that its bowl shows: sink-1
 The other software's catalogue piece is not kept; the item is written as the Sweet Home 3D catalogue's piece for its type: fridge-1
 The catalogue has no piece for this type of item, so it is shown as a plain box of its size: rug-1
 The rug has no color of its own, so it is shown in terracotta, to stand out from the floor: rug-1

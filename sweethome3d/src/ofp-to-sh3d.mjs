@@ -20,6 +20,7 @@ import {
   cabinetAround, BUILT_IN_NARROWER, BUILT_IN_FORWARD
 } from './ofp.mjs'
 import { insideRing, worktopPieces } from './geometry.mjs'
+import { fitSinks } from './sinks.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 import { entryOf } from './entries.mjs'
@@ -129,12 +130,16 @@ function swungOpen (catalogId, { pw, pd, open, front }) {
 
 export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
+  const { doc: ready, cuts, partOf, fitted } = fitSinks(doc)
+  doc = ready
   const notes = [], entries = []
   // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
   // Elements left out whole: they get their 'lost' entry and nothing about
   // their properties, which are not in the output either.
   const notWritten = new Set()
+  // a piece added where a cabinet was cut is spoken of only as that cabinet
   const note = (kind, id, text) => {
+    if (partOf.has(id)) return
     if (kind === 'lost' && id !== null) notWritten.add(id)
     notes.push(text)
     entries.push(entryOf(kind, id, text))
@@ -146,7 +151,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   // written for a reader who makes floor plan software, not for us.
   const lost = new Map() // "what" -> [ids, as the notes show them]
   const lose = (what, ids, { kind = 'changed', suffix } = {}) => {
-    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)))
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)) && !partOf.has(id))
     if (!list.length) return
     if (!lost.has(what)) lost.set(what, [])
     for (const id of list) {
@@ -280,7 +285,8 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     if (it.host && !walls.has(it.host.wall)) note('changed', it.id, `Item "${it.id}" hangs on wall "${it.host.wall}", which is missing; it is written where the file last placed it, on the lowest level.`)
     if (it.host) lose('The item is written where it hangs, but no longer moves with its wall', it.id)
     if (itemHeightDefaulted(it)) note('changed', it.id, `Item "${it.id}" has no height, so it is written ${fmt(itemHeight(it) * 100)} cm high${itemHeight({ type: it.type }) !== 0.8 ? ', a usual height for its type' : ''}.`)
-    const { height: itHeight, under } = itemHeightUnderWorktops(it, doc, place)
+    const { height: itHeight, under } = fitted.has(it.id) ? { height: it.height } : itemHeightUnderWorktops(it, doc, place)
+    if (fitted.has(it.id)) lose('The sink is written as a whole unit up to the worktop\'s top, with the cabinet and the worktop cut round it, so that its bowl shows', it.id)
     if (under) lose('The item is cut down to the underside of the worktop over it', it.id, { suffix: `under ${under}` })
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('The other software\'s catalogue piece is not kept; the item is written as the Sweet Home 3D catalogue\'s piece for its type', it.id)
     if (it.finish?.material) lose('The item\'s material is not kept; only its color is written', it.id)
@@ -312,7 +318,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       const forward = BUILT_IN_FORWARD + (FACE_INSET[(original ?? p)?.catalogId] ?? 0) * it.depth
       at = [at[0] - Math.sin(r) * forward, at[1] - Math.cos(r) * forward]
       width = it.width - BUILT_IN_NARROWER
-      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and with its front ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${cabinet}` })
+      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and with its front ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${partOf.get(cabinet) ?? cabinet}` })
     }
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
@@ -326,7 +332,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   }
   for (const wt of doc.worktops || []) {
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    const { rects, exact } = worktopPieces(wt.polygon.outer)
+    const { rects, exact } = worktopPieces(wt.polygon.outer, cuts.get(wt.id))
     if (!exact) lose('The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item', wt.id)
     else if (rects.length > 1) lose(`The worktop is written as ${rects.length} plain boxes side by side, one for each rectangle of its outline; read back into OFP, they are ${rects.length} items`, wt.id)
     else lose('The worktop is written as a plain box; read back into OFP, it is an item', wt.id)

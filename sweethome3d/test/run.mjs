@@ -1575,6 +1575,7 @@ test('openings: a window-only piece is a window and a door-only piece a door wha
 
 test('items: a rug with no color of its own is shown in a color, and says so; a rug with one keeps it', () => {
   const doc = example('07-city-apartment')
+  delete doc.items.find(i => i.id === 'rug').finish
   const { xml, notes } = toSh3d(doc)
   assertEqual(byId(xml, 'rug').attrs.color, 'FF8C4A3C', 'the shown color')
   assert(notes.some(n => /^The rug has no color of its own.*: rug$/.test(n)), `no note: ${notes.join(' | ')}`)

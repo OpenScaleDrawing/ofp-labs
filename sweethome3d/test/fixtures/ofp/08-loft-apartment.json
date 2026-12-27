@@ -66,6 +66,7 @@
     {"id":"oven-unit","type":"kitchenCabinet","level":"main","position":[5.15,0.3],"width":0.6,"depth":0.6,"height":2.2,"rotation":180},
     {"id":"oven","type":"oven","level":"main","position":[5.15,0.3],"width":0.6,"depth":0.6,"height":0.6,"rotation":180,"elevation":0.8},
     {"id":"units-front","type":"kitchenCabinet","level":"main","position":[5.675,0.3],"width":0.45,"depth":0.6,"height":0.87,"rotation":180},
+    {"id":"units-corner","type":"kitchenCabinet","level":"main","position":[6.2,0.3],"width":0.6,"depth":0.6,"height":0.87,"rotation":180},
     {"id":"units-right","type":"kitchenCabinet","level":"main","position":[6.2,2.43],"width":3.66,"depth":0.6,"height":0.87,"rotation":90},
     {"id":"sink","type":"kitchenSink","level":"main","position":[6.2,1.85],"width":0.8,"depth":0.5,"height":0.2,"rotation":90,"elevation":0.7},
     {"id":"dishwasher","type":"dishwasher","level":"main","position":[6.2,2.65],"width":0.6,"depth":0.6,"height":0.85,"rotation":90},

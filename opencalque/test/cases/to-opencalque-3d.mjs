@@ -190,6 +190,33 @@ export default [
     },
   },
   {
+    name: "a sink standing on the floor under a worktop, across two cabinets, on their joint or in a gap has its bowl clear, at its own size, whoever made the plan",
+    async run() {
+      const cab = (id, x, more) => ({ id, type: 'kitchenCabinet', position: [x, 0.3], width: 1, depth: 0.6, height: 0.87, ...more })
+      const sink = (x, more) => ({ id: 'sink', type: 'kitchenSink', position: [x, 0.3], width: 0.8, depth: 0.6, height: 0.2, elevation: 0.7, ...more })
+      const floor = { height: 0.87, elevation: undefined, vendor: 'gridsnap', catalogId: 'sink' }
+      const cases = {
+        'on the floor, between units': [[cab('a', 0.6, { vendor: 'gridsnap', catalogId: 'kitchen-counter' }), cab('b', 2.4), sink(1.5, floor)], 1.5],
+        'on the floor, in a run': [[cab('a', 1.5, { width: 3 }), sink(1.5, floor)], 1.5],
+        'across two': [[cab('a', 1), cab('b', 2), sink(1.6)], 1.6],
+        'on the joint': [[cab('a', 1), cab('b', 2), sink(1.5)], 1.5],
+        'two turned opposite ways': [[cab('a', 1), cab('b', 2, { rotation: 180 }), sink(1.6)], 1.6],
+      }
+      for (const [name, [items, at]] of Object.entries(cases)) {
+        const { doc, lists, node } = written(plan({ worktops: [{ id: 'top', polygon: { outer: [[0, 0], [3, 0], [3, 0.6], [0, 0.6]] } }], items }))
+        const span = (n) => { const x = [0, n.props.width].map((v) => n.x + v * Math.cos(((n.rotation ?? 0) * Math.PI) / 180)); return [Math.round(Math.min(...x)), Math.round(Math.max(...x))] }
+        equal([span(node('sink')), node('sink').props.height, node('sink').props.top, node('sink').props.fronts], [[at * 1000 - 400, at * 1000 + 400], 900, 'Sink', undefined], `${name}: the sink`)
+        for (const n of lists.nodes.filter((o) => o.kind === 'arch.baseunit' && o.id !== 'sink')) {
+          const [p, q] = [span(n), span(node('sink'))]
+          ok(p[1] <= q[0] + 1 || p[0] >= q[1] - 1, `${name}: ${n.id} at ${p} stands in the sink at ${q}`)
+        }
+        const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
+        near(tops.reduce((sum, n) => sum + n.props.width * n.props.depth, 0), 3000 * 600 - 800 * 600, 1, `${name}: the worktop less the sink`)
+        await passes(doc, name)
+      }
+    },
+  },
+  {
     name: 'an outline made of rectangles is cut into the fewest it can be; any other is not',
     run() {
       const l = rectanglesOf([[0, 6.64], [0.6, 6.64], [0.6, 8], [2.6, 8], [2.6, 8.6], [0, 8.6]])

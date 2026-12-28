@@ -261,38 +261,58 @@ class Writer {
     this.setIn = []
     this.sinkFit = new Map()
     this.runCuts = new Map()
+    // A sink standing on the floor with a worktop over it is set in that worktop
+    // too: it goes up to the worktop's top, by the sink's id.
+    this.standing = new Map()
     for (const i of items) {
       const spec = ITEM_KINDS[i.type]
       const e = typeof i.elevation === 'number' ? i.elevation : 0
-      if (spec?.props?.fronts !== 'None' || !(e > 0)) continue
+      if (spec?.props?.fronts !== 'None') continue
       const sink = spec.props.top === 'Sink'
+      if (!(e > 0)) {
+        const over = sink && (this.ofp.worktops ?? []).find((w) => isPlain(w) && Array.isArray(w.polygon?.outer) && this.parentOf(w) === this.parentOf(i) && inRing(i.position, w.polygon.outer))
+        if (!over) continue
+        this.standing.set(i.id, over.elevation ?? 0.9)
+      }
       const [w, d] = [mm(i.width), mm(i.depth)]
       const c = toOcPoint(i.position)
       const own = { x: c.x, y: c.y, rotation: angle(i.rotation ?? 0), flipX: !!i.mirror }
       let ring = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => toOfpPoint(place({ x, y }, own)))
-      const run = sink && items.map((r) => {
-        if (!['kitchenCabinet', 'kitchenIsland'].includes(r.type) || this.tallUnits.has(r.id) || this.parentOf(r) !== this.parentOf(i)) return null
+      // The kitchen cabinets it stands in: one, or neighbours in a run, across
+      // whose joint it stands. Each has its own frame; the first is the one the
+      // sink is placed by.
+      const runs = !sink ? [] : items.map((r) => {
+        if (!['kitchenCabinet', 'kitchenIsland'].includes(r.type) || this.tallUnits.has(r.id) || (r.elevation ?? 0) > 0 || this.parentOf(r) !== this.parentOf(i)) return null
         const [wc, dc] = [mm(r.width), mm(r.depth)]
         const frame = frameOf(r, 'arch.baseunit', { width: wc, depth: dc })
         const p = unplace(c, frame)
-        return p.x > 0 && p.x < wc && p.y > 0 && p.y < dc ? { r, wc, dc, frame, p } : null
-      }).find(Boolean)
-      if (run) {
-        const turned = Math.abs(angle((i.rotation ?? 0) - (run.r.rotation ?? 0))) % 180
-        if ((turned > 1 && turned < 179) || run.r.mirror) {
-          this.sinkFit.set(i.id, { across: run.r.id })
-        } else {
-          const [a, b] = [Math.max(0, run.p.x - w / 2), Math.min(run.wc, run.p.x + w / 2)]
-          const corner = place({ x: a, y: 0 }, run.frame)
-          this.sinkFit.set(i.id, { x: corner.x, y: corner.y, rotation: run.frame.rotation, width: roundTo(b - a, 0.1), depth: run.dc, run: run.r.id })
-          const cuts = this.runCuts.get(run.r.id) ?? { spans: [], sinks: [] }
-          cuts.spans.push([a, b])
+        const turned = Math.abs(angle((i.rotation ?? 0) - (r.rotation ?? 0))) % 180
+        const across = (turned > 1 && turned < 179) || !!r.mirror
+        const centred = p.x > 0 && p.x < wc
+        if (!(p.y > 0 && p.y < dc) || !(centred || (!across && Math.min(wc, p.x + w / 2) - Math.max(0, p.x - w / 2) > 10))) return null
+        return { r, wc, dc, frame, p, across, centred }
+      }).filter(Boolean).sort((x, y) => Number(y.centred) - Number(x.centred))
+      const [run] = runs
+      if (run?.across) this.sinkFit.set(i.id, { across: run.r.id })
+      else if (run) {
+        // How far the run goes on either side: its neighbours as deep as it, in line.
+        const inLine = runs.filter((o) => !o.across && Math.abs(o.dc - run.dc) < 5).map((o) => {
+          const ends = [0, o.wc].map((x) => unplace(place({ x, y: 0 }, o.frame), run.frame))
+          return { o, lo: Math.min(ends[0].x, ends[1].x), hi: Math.max(ends[0].x, ends[1].x) }
+        })
+        const a = Math.max(Math.min(...inLine.map(({ lo }) => lo)), run.p.x - w / 2), b = Math.min(Math.max(...inLine.map(({ hi }) => hi)), run.p.x + w / 2)
+        const corner = place({ x: a, y: 0 }, run.frame)
+        this.sinkFit.set(i.id, { x: corner.x, y: corner.y, rotation: run.frame.rotation, width: roundTo(b - a, 0.1), depth: run.dc, run: run.r.id })
+        for (const { o } of inLine) {
+          const [p, q] = [a, b].map((x) => unplace(place({ x, y: 0 }, run.frame), o.frame).x)
+          const cuts = this.runCuts.get(o.r.id) ?? { spans: [], sinks: [] }
+          cuts.spans.push([Math.max(0, Math.min(p, q)), Math.min(o.wc, Math.max(p, q))])
           cuts.sinks.push(i.id)
-          this.runCuts.set(run.r.id, cuts)
-          ring = [[a, 0], [b, 0], [b, run.dc], [a, run.dc]].map(([x, y]) => toOfpPoint(place({ x, y }, run.frame)))
+          this.runCuts.set(o.r.id, cuts)
         }
+        ring = [[a, 0], [b, 0], [b, run.dc], [a, run.dc]].map(([x, y]) => toOfpPoint(place({ x, y }, run.frame)))
       }
-      this.setIn.push({ id: i.id, what: sink ? 'sink' : 'hob', parent: this.parentOf(i), top: sink ? e + (i.height ?? 0) : e, centre: i.position, ring })
+      this.setIn.push({ id: i.id, what: sink ? 'sink' : 'hob', parent: this.parentOf(i), top: this.standing.get(i.id) ?? (sink ? e + (i.height ?? 0) : e), centre: i.position, ring })
     }
   }
 
@@ -720,7 +740,8 @@ class Writer {
     if (kind === 'arch.baseunit' && (props.top === 'Hob' || props.top === 'Sink')) {
       // Standing on the floor, a hob or a sink is a whole unit: OpenCalque's
       // base unit with a hob or a sink on its worktop, as high as it is.
-      if (!(e > 0)) {
+      const standing = this.standing.get(i.id)
+      if (!(e > 0) && standing === undefined) {
         delete props.fronts
         return z
       }
@@ -729,7 +750,7 @@ class Writer {
       // hob's underside, and its unit has nothing under its worktop. A sink's
       // rim is the sink's top, and its unit is whole, its body forming the
       // sides of its bowls; in a cabinet run, as deep as the run (`groupItems`).
-      props.height = mm(props.top === 'Sink' ? e + (i.height ?? 0) : e)
+      props.height = mm(standing ?? (props.top === 'Sink' ? e + (i.height ?? 0) : e))
       props[props.top === 'Hob' ? 'hobWidth' : 'sinkWidth'] = props.width
       const fit = this.sinkFit.get(i.id)
       if (props.top === 'Sink' && !fit?.across) {

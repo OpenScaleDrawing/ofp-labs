@@ -291,6 +291,29 @@ export default [
     },
   },
   {
+    name: 'a worktop turned on the plan is drawn as rectangles however its corners are rounded; one with a corner cut off is an outline',
+    async run() {
+      const shapes = { rectangle: [[0, 0], [2, 0], [2, 0.6], [0, 0.6]], L: [[0, 0], [3, 0], [3, 0.6], [0.6, 0.6], [0.6, 2], [0, 2]] }
+      const drawn = (outer, more = {}) => written(plan({ worktops: [{ id: 'top', polygon: { outer } }], ...more }))
+      for (const [name, ring] of Object.entries(shapes)) for (const turn of [17, 30, 45, 200]) for (const places of [3, 4, 6, 12]) {
+        const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+        const { lists, doc } = drawn(ring.map(([x, y]) => [x * c - y * s + 1.2345, x * s + y * c].map((v) => Number(v.toFixed(places)))))
+        const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
+        const what = `${name} turned ${turn} degrees, ${places} decimals`
+        equal(tops.length, name === 'L' ? 2 : 1, what)
+        const m2 = tops.reduce((sum, n) => sum + (n.props.width * n.props.depth) / 1e6, 0)
+        ok(Math.abs(m2 - (name === 'L' ? 2.64 : 1.2)) < 0.01, `${what}: ${m2} m²`)
+        if (places === 6) await passes(doc, what)
+      }
+      const cut = drawn([[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]])
+      equal(cut.lists.nodes.filter((n) => n.id === 'top').map((n) => n.type), ['polyline'], 'a corner cut off by 50 mm')
+      // A turned floor opening keeps its outline exactly.
+      const well = [[1, 1], [2.913, 1.585], [2.621, 2.541], [0.708, 1.956]]
+      const hole = written(plan({ levels: [{ id: 'g', elevation: 0, height: 2.4 }], floorOpenings: [{ id: 'well', level: 'g', polygon: { outer: well } }] }))
+      equal(hole.lists.nodes.filter((n) => n.id === 'well').map((n) => [n.type, n.points?.length]), [['slab', 4]], 'a turned floor opening')
+    },
+  },
+  {
     // OpenCalque makes a level's floor under its walls and the spaces they
     // close, and nowhere else (document schema, "level"; core rooms.ts,
     // levelFloor).

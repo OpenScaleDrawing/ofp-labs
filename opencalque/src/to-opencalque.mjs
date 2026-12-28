@@ -626,7 +626,7 @@ class Writer {
     const outer = el.polygon?.outer ?? []
     const holes = el.polygon?.holes ?? []
     const what = list === 'worktops' ? 'worktop' : 'floor opening'
-    if (list === 'floorOpenings' && !holes.length && !rectangleOf(outer) && outer.length >= 3) {
+    if (list === 'floorOpenings' && !holes.length && !rectangleOf(outer, 1e-6) && outer.length >= 3) {
       const inside = el.extensions?.opencalque?.inside
       return this.add({ ...this.base(el, list, parent, 'slab'), hole: true, points: outer.map(toOcPoint).map(roundPoint), ...(['below', 'cross', 'both'].includes(inside) ? { inside } : {}) })
     }
@@ -1013,14 +1013,53 @@ export function hostedPlace(wall, item) {
   return [centre, ofpAngleOf([-n[0], -n[1]])]
 }
 
+// How far out of square, in m, an outline may be and still be made of rectangles:
+// one turned on the plan has its corners rounded, each by up to 7 mm either way in
+// a file that keeps two decimals.
+const SQUARE = 0.015
+
+// The direction of an outline made of rectangles, as an angle from the x axis:
+// its longest edge's, which rounding turns least, by quarter turns to the one
+// nearest its first edge's.
+function squareTo(ring) {
+  const angleOf = ([p, q]) => Math.atan2(q[1] - p[1], q[0] - p[0])
+  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]])
+  const lengthOf = ([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1])
+  const longest = edges.reduce((best, e) => (lengthOf(e) > lengthOf(best) + 1e-9 ? e : best))
+  const [first, theta] = [angleOf(edges[0]), angleOf(longest)]
+  return theta + (Math.round((first - theta) / (Math.PI / 2)) * Math.PI) / 2
+}
+
+// A ring, in the frame it is square to, with its edges made exactly so: corners
+// less than SQUARE apart along an axis take one value. Null when an edge is
+// still at an angle.
+function squared(ring) {
+  const snap = (k) => {
+    const to = new Map()
+    let group = []
+    const close = () => { const mid = (group[0] + group.at(-1)) / 2; for (const v of group) to.set(v, mid) }
+    for (const v of ring.map((p) => p[k]).sort((a, b) => a - b)) {
+      if (group.length && v - group[0] > SQUARE) { close(); group = [] }
+      group.push(v)
+    }
+    close()
+    return to
+  }
+  const [xs, ys] = [snap(0), snap(1)]
+  const out = ring.map(([x, y]) => [xs.get(x), ys.get(y)])
+  return out.every((p, i) => { const q = out[(i + 1) % out.length]; return p[0] === q[0] || p[1] === q[1] }) ? out : null
+}
+
 // A ring that is a rectangle, in OpenCalque's frame: its first corner, its
-// sides along its own x (w) and y (d), and its rotation. Null otherwise.
-function rectangleOf(ring) {
+// sides along its own x (w) and y (d), and its rotation. Null when it is more
+// than `off` m out of square.
+function rectangleOf(ring, off = SQUARE) {
   if (ring.length !== 4) return null
   let p = ring.map(toOcPoint)
   for (let i = 0; i < 4; i++) {
     const [e1, e2] = [sub(p[(i + 1) % 4], p[i]), sub(p[(i + 2) % 4], p[(i + 1) % 4])]
-    if (Math.abs(e1.x * e2.x + e1.y * e2.y) > 1e-6 * length(e1) * length(e2) + 1e-9) return null
+    // How far one edge's end is from square to the other, in mm.
+    if (Math.abs(e1.x * e2.x + e1.y * e2.y) > off * 1000 * Math.max(length(e1), length(e2))) return null
   }
   if (cross(sub(p[1], p[0]), sub(p[2], p[1])) < 0) p = [p[0], p[3], p[2], p[1]]
   const rotation = directionOf(p[0], p[1])
@@ -1030,24 +1069,18 @@ function rectangleOf(ring) {
 // An outline made of rectangles, in OFP's frame, less holes: the fewest
 // rectangles found by cutting it into strips across its first edge and joining
 // those that line up, each a ring of four points. Null when an edge of the
-// outline or a hole is not in line with, or square to, its first edge, or the
+// outline or a hole is not in line with the rest, or square to it, or the
 // outline is not closed (fewer than four points); empty when the holes take it all.
 export function rectanglesOf(outer, holes = []) {
   if (!Array.isArray(outer) || outer.length < 4) return null
-  const [a, b] = outer
-  const theta = Math.atan2(b[1] - a[1], b[0] - a[0])
+  const theta = squareTo(outer)
   const [c, s] = [Math.cos(theta), Math.sin(theta)]
   const into = ([x, y]) => [x * c + y * s, -x * s + y * c]
   const back = ([x, y]) => [roundTo(x * c - y * s, 0.00001), roundTo(x * s + y * c, 0.00001)]
-  const rings = [outer, ...holes].map((ring) => ring.map(into))
   const EPS = 1e-6
-  for (const ring of rings) {
-    if (ring.length < 3) return null
-    for (let i = 0; i < ring.length; i++) {
-      const [p, q] = [ring[i], ring[(i + 1) % ring.length]]
-      if (Math.abs(p[0] - q[0]) > EPS && Math.abs(p[1] - q[1]) > EPS) return null
-    }
-  }
+  if (holes.some((hole) => hole.length < 3)) return null
+  const rings = [outer, ...holes].map((ring) => squared(ring.map(into)))
+  if (rings.includes(null)) return null
   const lines = (k) => rings.flat().map((p) => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
   const [xs, ys] = [lines(0), lines(1)]
   const filled = (i, j) => {

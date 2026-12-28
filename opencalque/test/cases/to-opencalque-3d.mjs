@@ -42,11 +42,15 @@ export default [
       ok(lists.losses.some((l) => /^c1: a dining chair at the table "t": OpenCalque's table always draws its own chairs/.test(l)), lists.losses.join('\n'))
       await passes(doc, 'table')
 
-      // Three chairs on one side and none on the other: OpenCalque's table
-      // would still draw one each side, so both are kept, and that is said.
-      const odd = written(plan({ items: [{ id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.4, depth: 0.8 }, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
-      ok(['c1', 'c2', 'c3'].every((id) => odd.node(id)), 'chairs that do not fit are written')
-      ok(odd.lists.losses.some((l) => /^t: OpenCalque's table always draws its own chairs \(here 4\), and the plan's chairs round it \(c1, c2, c3\)/.test(l)), odd.lists.losses.join('\n'))
+      // Never both: chairs spaced otherwise, tucked under the table's edge, from
+      // another tool, or on one side only are drawn by the table all the same,
+      // and a chair at its end, where it draws none, stays.
+      const table = { id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.6, depth: 0.9 }
+      const spaced = written(plan({ items: [{ ...table, vendor: 'gridsnap', catalogId: 'dining-table' }, ...[chair('c1', 3.4, 6.1), chair('c2', 4, 6.1), chair('c3', 3.4, 5.3, 180), chair('c4', 4, 5.3, 180), chair('end', 4.6, 5.7, 90)].map((c) => ({ ...c, vendor: 'gridsnap', catalogId: 'chair' }))] }))
+      equal([spaced.node('t').props.seats, ...['c1', 'c2', 'c3', 'c4', 'end'].map((id) => !!spaced.node(id))], [4, false, false, false, false, true], 'chairs another tool spaced its own way')
+      const odd = written(plan({ items: [table, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
+      equal([odd.node('t').props.seats, ...['c1', 'c2', 'c3'].map((id) => !!odd.node(id))], [6, false, false, false], 'three chairs on one side')
+      ok(odd.lists.losses.some((l) => /^t: OpenCalque's table draws as many chairs on each long side: 6 in all, where the plan has 3/.test(l)), odd.lists.losses.join('\n'))
     },
   },
   {
@@ -183,6 +187,72 @@ export default [
       const turned = written(ofp(30))
       equal(turned.lists.nodes.filter((n) => n.kind === 'arch.worktop').length, 1, 'a sink turned across the worktop: the worktop is whole')
       ok(turned.lists.losses.some((l) => l.startsWith('top: the worktop could not be cut round the sink unit "sink" and the hob unit "hob"') && l.includes("the sink's bowls")), turned.lists.losses.join('\n'))
+    },
+  },
+  {
+    name: "a sink standing on the floor under a worktop, across two cabinets, on their joint or in a gap has its bowl clear, at its own size, whoever made the plan",
+    async run() {
+      const cab = (id, x, more) => ({ id, type: 'kitchenCabinet', position: [x, 0.3], width: 1, depth: 0.6, height: 0.87, ...more })
+      const sink = (x, more) => ({ id: 'sink', type: 'kitchenSink', position: [x, 0.3], width: 0.8, depth: 0.6, height: 0.2, elevation: 0.7, ...more })
+      const floor = { height: 0.87, elevation: undefined, vendor: 'gridsnap', catalogId: 'sink' }
+      const cases = {
+        'on the floor, between units': [[cab('a', 0.6, { vendor: 'gridsnap', catalogId: 'kitchen-counter' }), cab('b', 2.4), sink(1.5, floor)], 1.5],
+        'on the floor, in a run': [[cab('a', 1.5, { width: 3 }), sink(1.5, floor)], 1.5],
+        'across two': [[cab('a', 1), cab('b', 2), sink(1.6)], 1.6],
+        'on the joint': [[cab('a', 1), cab('b', 2), sink(1.5)], 1.5],
+        'two turned opposite ways': [[cab('a', 1), cab('b', 2, { rotation: 180 }), sink(1.6)], 1.6],
+      }
+      for (const [name, [items, at]] of Object.entries(cases)) {
+        const { doc, lists, node } = written(plan({ worktops: [{ id: 'top', polygon: { outer: [[0, 0], [3, 0], [3, 0.6], [0, 0.6]] } }], items }))
+        const span = (n) => { const x = [0, n.props.width].map((v) => n.x + v * Math.cos(((n.rotation ?? 0) * Math.PI) / 180)); return [Math.round(Math.min(...x)), Math.round(Math.max(...x))] }
+        equal([span(node('sink')), node('sink').props.height, node('sink').props.top, node('sink').props.fronts], [[at * 1000 - 400, at * 1000 + 400], 900, 'Sink', undefined], `${name}: the sink`)
+        for (const n of lists.nodes.filter((o) => o.kind === 'arch.baseunit' && o.id !== 'sink')) {
+          const [p, q] = [span(n), span(node('sink'))]
+          ok(p[1] <= q[0] + 1 || p[0] >= q[1] - 1, `${name}: ${n.id} at ${p} stands in the sink at ${q}`)
+        }
+        const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
+        near(tops.reduce((sum, n) => sum + n.props.width * n.props.depth, 0), 3000 * 600 - 800 * 600, 1, `${name}: the worktop less the sink`)
+        await passes(doc, name)
+      }
+    },
+  },
+  {
+    name: 'a worktop the size of its sink goes; one ending at the sink, or two meeting there, are cut; a rim at the underside, a plinth or no height makes no difference',
+    async run() {
+      const sink = (more) => ({ id: 'sink', type: 'kitchenSink', position: [1.5, 0.3], width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7, ...more })
+      const run = (more) => ({ id: 'run', type: 'kitchenCabinet', position: [1.5, 0.3], width: 3, depth: 0.6, height: 0.87, ...more })
+      const top = (id, x0, x1) => ({ id, polygon: { outer: [[x0, 0], [x1, 0], [x1, 0.6], [x0, 0.6]] } })
+      const tops = (lists) => lists.nodes.filter((n) => n.kind === 'arch.worktop').reduce((sum, n) => sum + n.props.width * n.props.depth, 0)
+      const own = written(plan({ items: [sink({ width: 0.6, depth: 0.6, elevation: undefined, height: 0.87 })], worktops: [top('t', 1.2, 1.8)] }))
+      equal([tops(own.lists), own.lists.losses.some((l) => /^t: the worktop is no bigger than the sink unit "sink"/.test(l))], [0, true], 'a worktop the size of its sink')
+      const cases = {
+        'two worktops meeting at the sink': [[run(), sink()], [top('t', 0, 1.5), top('u', 1.5, 3)]],
+        'a rim at the underside': [[run(), sink({ height: 0.17 })], [top('t', 0, 3)]],
+        'no height given': [[run(), sink({ height: undefined })], [top('t', 0, 3)]],
+        'a plinth': [[run({ elevation: 0.1, height: 0.77 }), sink()], [top('t', 0, 3)]],
+      }
+      for (const [name, [items, worktops]] of Object.entries(cases)) {
+        const { doc, lists, node } = written(plan({ items, worktops }))
+        near(tops(lists), 3000 * 600 - 800 * 600, 1, `${name}: the worktop`)
+        equal([node('sink').props.height, node('run').props.width], [900, 1100], `${name}: the sink and the run`)
+        await passes(doc, name)
+      }
+    },
+  },
+  {
+    name: "chairs tucked under a table's ends stay; a table deeper than it is wide has its chairs along its long sides; chairs it has no room for are said to be left out",
+    async run() {
+      const chair = (id, x, y, rotation) => ({ id, type: 'diningChair', position: [x, y], width: 0.45, depth: 0.5, rotation })
+      const long = [chair('a', -0.4, 0.5, 0), chair('b', 0.4, 0.5, 0), chair('c', -0.4, -0.5, 180), chair('d', 0.4, -0.5, 180), chair('e1', -0.7, 0, 270), chair('e2', 0.7, 0, 90)]
+      const table = { id: 't', type: 'diningTable', position: [0, 0], width: 1.6, depth: 0.9 }
+      const chairs = (r) => r.lists.nodes.filter((n) => n.kind === 'arch.chair').map((n) => n.id).sort()
+      const ends = written(plan({ items: [table, ...long] }))
+      equal([ends.node('t').props.seats, chairs(ends)], [4, ['e1', 'e2']], 'end chairs')
+      const deep = written(plan({ items: [{ ...table, width: 0.9, depth: 1.6 }, ...long.map((c) => ({ ...c, position: [c.position[1], -c.position[0]], rotation: (c.rotation + 90) % 360 }))] }))
+      equal([deep.node('t').props.length, deep.node('t').props.width, deep.node('t').props.seats, chairs(deep)], [1600, 900, 4, ['e1', 'e2']], 'a deep table')
+      const many = written(plan({ items: [table, ...[-0.6, -0.2, 0.2, 0.6].flatMap((x, k) => [chair(`n${k}`, x, 0.6, 0), chair(`s${k}`, x, -0.6, 180)])] }))
+      equal([many.node('t').props.seats, many.lists.losses.filter((l) => /has room for 3 on this side, so this one is left out/.test(l)).length], [6, 2], 'eight chairs')
+      await passes(deep.doc, 'deep table')
     },
   },
   {

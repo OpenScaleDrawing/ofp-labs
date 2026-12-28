@@ -219,7 +219,7 @@
       "layer": "layer_3",
       "kind": "arch.worktop",
       "props": {
-        "width": 1200,
+        "width": 600,
         "depth": 600,
         "thickness": 30,
         "height": 900
@@ -255,7 +255,8 @@
         "top": "Sink",
         "width": 600,
         "depth": 600,
-        "height": 870
+        "height": 900,
+        "sinkWidth": 600
       },
       "x": 0,
       "y": -1300,

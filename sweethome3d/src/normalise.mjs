@@ -13,6 +13,7 @@ import {
   flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround
 } from './ofp.mjs'
 import { ringArea, worktopPieces } from './geometry.mjs'
+import { fitSinks } from './sinks.mjs'
 import { forOpening, flipsKind } from './catalogue.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 
@@ -66,7 +67,9 @@ const canonRing = ring => {
   return [...r.slice(k), ...r.slice(0, k)]
 }
 
-export function normalise (doc, { roomOutline = findOutline } = {}) {
+export function normalise (given, { roomOutline = findOutline } = {}) {
+  // as the writer writes it: sinks under worktops are units of their own
+  const { doc, cuts, fitted } = fitSinks(given)
   const levels = levelIndex(doc)
   const lvl = id => (levels.levels.length ? levels.of(id).index : null)
   const walls = wallById(doc)
@@ -135,14 +138,14 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     const cabinet = cabinetAround(it, doc, walls)
     src.items[id(it.id)] = cabinet === undefined ? it : { ...it, inCabinet: cabinet }
     out.items[id(it.id)] = {
-      level, centre: place.position, width: it.width, depth: it.depth, height: itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
+      level, centre: place.position, width: it.width, depth: it.depth, height: fitted.has(it.id) ? it.height : itemHeightUnderWorktops(it, doc, place).height, elevation: it.elevation ?? 0,
       rotation: place.rotation, mirror: !!it.mirror, color: it.finish?.color, name: it.name ?? it.type,
       catalogId: it.vendor === 'sweethome3d' ? it.catalogId : undefined
     }
   }
   for (const wt of doc.worktops || []) {
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    worktopPieces(wt.polygon.outer).rects.forEach((r, k) => {
+    worktopPieces(wt.polygon.outer, cuts.get(wt.id)).rects.forEach((r, k) => {
       const pid = k === 0 ? wt.id : `${wt.id}-${k + 1}`
       src.items[id(pid)] = wt
       out.items[id(pid)] = {
@@ -170,9 +173,9 @@ export function normalise (doc, { roomOutline = findOutline } = {}) {
     src.shapes[id(s.id)] = s
   }
   for (const lb of doc.labels || []) {
-    const position = labelPosition(doc, lb)
+    const position = labelPosition(given, lb)
     if (!position) continue
-    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? elementLevel(doc, lb.attachment.element) : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
+    out.labels[id(lb.id)] = { level: lvl(lb.attachment ? elementLevel(given, lb.attachment.element) : lb.level), text: lb.text, size: lb.size, position, rotation: mod360(lb.rotation ?? 0), fill: lb.style?.fill }
   }
   for (const d of doc.dimensions || []) {
     const ends = dimensionEnds(doc, d)

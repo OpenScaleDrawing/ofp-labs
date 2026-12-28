@@ -191,13 +191,14 @@ class Writer {
 
   // Items OpenCalque draws as part of another, found before anything is
   // written: the chairs a table draws for itself, and an oven built into a tall
-  // kitchen cabinet. Each such item is left out, said in `partOf`.
+  // kitchen cabinet. Each such item is left out, said in `partOf`. Items another
+  // tool made count; only OpenCalque's own, which go back as they were, do not.
   groupItems() {
     this.partOf = new Map()
     this.seats = new Map()
     this.tallUnits = new Map()
     this.notes = new Map()
-    const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor === undefined)
+    const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor !== 'opencalque')
     const note = (id, text) => this.notes.set(id, [...(this.notes.get(id) ?? []), text])
     // Where a point of the plan is in an item's own frame, as `item` writes it:
     // its box from (0, 0), x along its width (a table's length).
@@ -226,34 +227,33 @@ class Writer {
       }
       this.tallUnits.set(unit.id, sections)
     }
-    for (const table of items.filter((i) => ITEM_KINDS[i.type]?.kind === 'furn.table')) {
+    for (const table of items.filter((i) => ITEM_KINDS[i.type]?.kind === 'furn.table').map(lengthways)) {
       const [length, width] = [mm(table.width), mm(table.depth)]
       const frame = frameOf(table, 'furn.table', { length, width })
       const near = items
         .filter((c) => c.type === 'diningChair' && !this.partOf.has(c.id) && this.parentOf(c) === this.parentOf(table))
         .map((c) => ({ c, p: unplace(toOcPoint(c.position), frame) }))
-        .filter(({ p }) => p.x >= 0 && p.x <= length && ((p.y < 0 && p.y > -CHAIR_REACH) || (p.y > width && p.y < width + CHAIR_REACH)))
+        .filter(({ p }) => p.x >= 0 && p.x <= length && p.y > -CHAIR_REACH && p.y < width + CHAIR_REACH && Math.min(p.y, width - p.y) <= Math.min(p.x, length - p.x))
       if (!near.length) continue
       // OpenCalque's table draws floor(seats / 2) chairs along each long side,
       // whatever else is there, the k-th at (k + 0.5) × length / that many from
       // its end (warehouse furniture.json, furn.table): it cannot be drawn
-      // without them. Where the plan's chairs stand where they would, the table
-      // draws them and they are left out; elsewhere, both are drawn.
-      const sides = [near.filter(({ p }) => p.y < 0), near.filter(({ p }) => p.y > width)].map((side) => side.sort((a, b) => a.p.x - b.p.x))
-      const n = sides[0].length
-      const fits = n > 0 && sides[1].length === n && sides.every((side) => side.every(({ p }, k) => Math.abs(p.x - ((k + 0.5) * length) / n) <= CHAIR_FIT))
-      if (fits) {
-        this.seats.set(table.id, 2 * n)
-        for (const side of sides) {
-          side.forEach(({ c, p }, k) => {
-            const off = Math.round(Math.abs(p.x - ((k + 0.5) * length) / n))
-            this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`)
-          })
-        }
-      } else {
-        const seats = tableSeats(length)
-        note(table.id, `OpenCalque's table always draws its own chairs (here ${seats}), and the plan's chairs round it (${near.map(({ c }) => c.id).join(', ')}) do not stand where it would draw them, so both are drawn`)
+      // without them. So it draws the plan's chairs at its long sides, as many
+      // to each side as the fuller side has and fit, and they are left out as
+      // objects: drawn as well, they would be doubled. Chairs at its ends,
+      // where it draws none, stay objects: a chair is at the edge it is nearest,
+      // or furthest past.
+      const sides = [near.filter(({ p }) => p.y < width / 2), near.filter(({ p }) => p.y >= width / 2)].map((side) => side.sort((a, b) => a.p.x - b.p.x))
+      const n = Math.max(1, Math.min(Math.max(...sides.map((side) => side.length)), Math.floor(length / CHAIR_WIDTH)))
+      this.seats.set(table.id, 2 * n)
+      for (const side of sides) {
+        side.slice(n).forEach(({ c }) => this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table draws its own chairs, and has room for ${n} on this side, so this one is left out`))
+        side.slice(0, n).forEach(({ c, p }, k) => {
+          const off = Math.round(Math.abs(p.x - ((k + 0.5) * length) / n))
+          this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`)
+        })
       }
+      if (2 * n !== near.length) note(table.id, `OpenCalque's table draws as many chairs on each long side: ${2 * n} in all, where the plan has ${near.length}`)
     }
     // Hobs and sinks set in a worktop (`fitted`). A sink is a whole unit, as
     // its body forms the sides of its bowls (OpenCalque's kitchen.ts,
@@ -263,38 +263,62 @@ class Writer {
     this.setIn = []
     this.sinkFit = new Map()
     this.runCuts = new Map()
+    // The height of the worktop each sink is set in, by the sink's id: one standing
+    // on the floor with a worktop over it is set in that worktop too.
+    this.standing = new Map()
     for (const i of items) {
       const spec = ITEM_KINDS[i.type]
       const e = typeof i.elevation === 'number' ? i.elevation : 0
-      if (spec?.props?.fronts !== 'None' || !(e > 0)) continue
+      if (spec?.props?.fronts !== 'None') continue
       const sink = spec.props.top === 'Sink'
+      const centre = toOcPoint(i.position), half = { x: mm(i.width) / 2, y: mm(i.depth) / 2 }
+      const ground = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => toOfpPoint(place({ x: x * half.x, y: y * half.y }, { ...centre, rotation: angle(i.rotation ?? 0) })))
+      const over = sink && (this.ofp.worktops ?? []).find((w) => isPlain(w) && Array.isArray(w.polygon?.outer) && this.parentOf(w) === this.parentOf(i) && liesOver(ground, i.position, w.polygon.outer))
+      if (!(e > 0) && !over) continue
+      // Its rim is the worktop's top, whether it stands on the floor, gives no
+      // height, or stops at the worktop's underside.
+      const rim = e > 0 && typeof i.height === 'number' ? e + i.height : undefined
+      const level = over && (over.elevation ?? 0.9)
+      if (over && (rim === undefined || Math.abs(level - rim) <= (over.thickness ?? 0.03) + 0.005)) this.standing.set(i.id, level)
       const [w, d] = [mm(i.width), mm(i.depth)]
       const c = toOcPoint(i.position)
       const own = { x: c.x, y: c.y, rotation: angle(i.rotation ?? 0), flipX: !!i.mirror }
       let ring = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => toOfpPoint(place({ x, y }, own)))
-      const run = sink && items.map((r) => {
-        if (!['kitchenCabinet', 'kitchenIsland'].includes(r.type) || this.tallUnits.has(r.id) || this.parentOf(r) !== this.parentOf(i)) return null
+      // The kitchen cabinets it stands in: one, or neighbours in a run, across
+      // whose joint it stands. Each has its own frame; the first is the one the
+      // sink is placed by.
+      const runs = !sink ? [] : items.map((r) => {
+        if (!['kitchenCabinet', 'kitchenIsland'].includes(r.type) || this.tallUnits.has(r.id) || (r.elevation ?? 0) > PLINTH_RAISED || this.parentOf(r) !== this.parentOf(i)) return null
         const [wc, dc] = [mm(r.width), mm(r.depth)]
         const frame = frameOf(r, 'arch.baseunit', { width: wc, depth: dc })
         const p = unplace(c, frame)
-        return p.x > 0 && p.x < wc && p.y > 0 && p.y < dc ? { r, wc, dc, frame, p } : null
-      }).find(Boolean)
-      if (run) {
-        const turned = Math.abs(angle((i.rotation ?? 0) - (run.r.rotation ?? 0))) % 180
-        if ((turned > 1 && turned < 179) || run.r.mirror) {
-          this.sinkFit.set(i.id, { across: run.r.id })
-        } else {
-          const [a, b] = [Math.max(0, run.p.x - w / 2), Math.min(run.wc, run.p.x + w / 2)]
-          const corner = place({ x: a, y: 0 }, run.frame)
-          this.sinkFit.set(i.id, { x: corner.x, y: corner.y, rotation: run.frame.rotation, width: roundTo(b - a, 0.1), depth: run.dc, run: run.r.id })
-          const cuts = this.runCuts.get(run.r.id) ?? { spans: [], sinks: [] }
-          cuts.spans.push([a, b])
+        const turned = Math.abs(angle((i.rotation ?? 0) - (r.rotation ?? 0))) % 180
+        const across = (turned > 1 && turned < 179) || !!r.mirror
+        const centred = p.x > 0 && p.x < wc
+        if (!(p.y > 0 && p.y < dc) || !(centred || (!across && Math.min(wc, p.x + w / 2) - Math.max(0, p.x - w / 2) > 10))) return null
+        return { r, wc, dc, frame, p, across, centred }
+      }).filter(Boolean).sort((x, y) => Number(y.centred) - Number(x.centred))
+      const [run] = runs
+      if (run?.across) this.sinkFit.set(i.id, { across: run.r.id })
+      else if (run) {
+        // How far the run goes on either side: its neighbours as deep as it, in line.
+        const inLine = runs.filter((o) => !o.across && Math.abs(o.dc - run.dc) < 5).map((o) => {
+          const ends = [0, o.wc].map((x) => unplace(place({ x, y: 0 }, o.frame), run.frame))
+          return { o, lo: Math.min(ends[0].x, ends[1].x), hi: Math.max(ends[0].x, ends[1].x) }
+        })
+        const a = Math.max(Math.min(...inLine.map(({ lo }) => lo)), run.p.x - w / 2), b = Math.min(Math.max(...inLine.map(({ hi }) => hi)), run.p.x + w / 2)
+        const corner = place({ x: a, y: 0 }, run.frame)
+        this.sinkFit.set(i.id, { x: corner.x, y: corner.y, rotation: run.frame.rotation, width: roundTo(b - a, 0.1), depth: run.dc, run: run.r.id })
+        for (const { o } of inLine) {
+          const [p, q] = [a, b].map((x) => unplace(place({ x, y: 0 }, run.frame), o.frame).x)
+          const cuts = this.runCuts.get(o.r.id) ?? { spans: [], sinks: [] }
+          cuts.spans.push([Math.max(0, Math.min(p, q)), Math.min(o.wc, Math.max(p, q))])
           cuts.sinks.push(i.id)
-          this.runCuts.set(run.r.id, cuts)
-          ring = [[a, 0], [b, 0], [b, run.dc], [a, run.dc]].map(([x, y]) => toOfpPoint(place({ x, y }, run.frame)))
+          this.runCuts.set(o.r.id, cuts)
         }
+        ring = [[a, 0], [b, 0], [b, run.dc], [a, run.dc]].map(([x, y]) => toOfpPoint(place({ x, y }, run.frame)))
       }
-      this.setIn.push({ id: i.id, what: sink ? 'sink' : 'hob', parent: this.parentOf(i), top: sink ? e + (i.height ?? 0) : e, centre: i.position, ring })
+      this.setIn.push({ id: i.id, what: sink ? 'sink' : 'hob', parent: this.parentOf(i), top: this.standing.get(i.id) ?? (sink ? e + (i.height ?? 0) : e), centre: i.position, ring })
     }
   }
 
@@ -325,7 +349,7 @@ class Writer {
       if (!outline) return this.entry('changed', level.id, `${where}: no walls of its own close its rooms, and no walls of the levels below that rise past its floor go round them, so OpenCalque draws no floor under its rooms`)
       const openings = (this.ofp.floorOpenings ?? []).filter((f) => this.parentOf(f) === node && Array.isArray(f.polygon?.outer)).map((f) => f.polygon.outer)
       const pieces = rectanglesOf(outline, openings) ?? (openings.length ? null : [outline])
-      if (!pieces) return this.entry('changed', level.id, `${where}: no walls of its own close its rooms, so OpenCalque would draw no floor under them, and the floor inside the walls below could not be drawn less its floor openings, which are not rectangles in line with those walls: no floor is drawn`)
+      if (!pieces?.length) return this.entry('changed', level.id, `${where}: no walls of its own close its rooms, so OpenCalque would draw no floor under them, and the floor inside the walls below could not be drawn less its floor openings, which are not rectangles in line with those walls: no floor is drawn`)
       const thickness = this.nodes.find((n) => n.id === node)?.slab ?? 150
       for (const ring of pieces) this.add({ id: this.fresh(`${level.id}-floor`), type: 'slab', parent: node, layer: this.layerFor({}, 'floorOpenings'), points: ring.map(toOcPoint).map(roundPoint), thickness })
       this.entry('info', level.id, `${where}: no walls of its own close its rooms, so OpenCalque would draw no floor under them; a floor ${thickness} mm thick is drawn as ${pieces.length === 1 ? 'a slab' : `${pieces.length} slabs`} inside the walls of the level below that rise past it, less its floor openings`)
@@ -608,18 +632,19 @@ class Writer {
     // at the same height (`fitted`): the worktop is cut round it, so that it
     // does not cover the sink's bowls or the hob's worktop.
     const top = el.elevation ?? 0.9
-    const setIn = list === 'worktops' ? this.setIn.filter((u) => u.parent === parent && Math.abs(u.top - top) < 0.005 && inRing(u.centre, outer)) : []
-    const plain = rectangleOf(outer) && !holes.length ? [outer] : rectanglesOf(outer, holes)
+    const setIn = list === 'worktops' ? this.setIn.filter((u) => u.parent === parent && Math.abs(u.top - top) < 0.005 && liesOver(u.ring, u.centre, outer)) : []
+    const plain = rectangleOf(outer) && !holes.length ? [outer] : (rectanglesOf(outer, holes) ?? []).length ? rectanglesOf(outer, holes) : null
     const cut = setIn.length ? rectanglesOf(outer, [...holes, ...setIn.map((u) => u.ring)]) : null
     const rings = cut ?? plain
     const units = listWords(setIn.map((u) => `the ${u.what} unit "${u.id}"`))
+    if (cut && !cut.length) return this.entry('lost', el.id, `the worktop is no bigger than ${units} set in it, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}: left out`)
     if (setIn.length && !cut) this.entry('changed', el.id, `the worktop could not be cut round ${units}, as what would be left of it is not made of rectangles in line with it, so it is drawn whole and covers ${setIn.length === 1 ? 'that unit\'s own worktop' : 'their own worktops'}${setIn.some((u) => u.what === 'sink') ? ' and the sink\'s bowls' : ''}`)
     if (!rings) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
       if (holes.length) this.entry('changed', el.id, `the holes in the ${what}'s outline are not converted`)
       return this.entry('changed', el.id, `${article(what)} whose outline is not made of rectangles: OpenCalque's ${what}s are rectangles, so it is drawn as its outline only, ${list === 'worktops' ? 'with nothing in 3D' : 'which cuts no floor'}`)
     }
-    if (cut) this.entry('changed', el.id, `the worktop is cut round ${units}, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}, so it is drawn as ${rings.length} rectangular worktops round ${setIn.length === 1 ? 'it' : 'them'}; converted back to OFP, they become ${rings.length} worktops`)
+    if (cut) this.entry('changed', el.id, `the worktop is cut round ${units}, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}, so it is drawn as ${rings.length === 1 ? 'one rectangular worktop' : `${rings.length} rectangular worktops`} beside ${setIn.length === 1 ? 'it' : 'them'}; converted back to OFP, ${rings.length === 1 ? 'it becomes one worktop' : `they become ${rings.length} worktops`}`)
     else if (rings.length > 1) this.entry('changed', el.id, `${article(what)} that is not a rectangle: OpenCalque's ${what}s are rectangles, so it is drawn as ${rings.length} of them side by side; converted back to OFP, they become ${rings.length} ${what}s`)
     const first = this.base(el, list, parent, 'parametric')
     rings.forEach((ring, k) => {
@@ -636,7 +661,8 @@ class Writer {
     if (list === 'worktops' && el.finish) this.entry('changed', el.id, "the worktop's finish is not converted")
   }
 
-  item(i) {
+  item(given) {
+    const i = lengthways(given)
     // Drawn by another object: a chair its table draws, an oven its tall unit holds.
     const part = this.partOf.get(i.id)
     if (part) return this.entry('lost', i.id, part)
@@ -722,7 +748,8 @@ class Writer {
     if (kind === 'arch.baseunit' && (props.top === 'Hob' || props.top === 'Sink')) {
       // Standing on the floor, a hob or a sink is a whole unit: OpenCalque's
       // base unit with a hob or a sink on its worktop, as high as it is.
-      if (!(e > 0)) {
+      const standing = this.standing.get(i.id)
+      if (!(e > 0) && standing === undefined) {
         delete props.fronts
         return z
       }
@@ -731,12 +758,12 @@ class Writer {
       // hob's underside, and its unit has nothing under its worktop. A sink's
       // rim is the sink's top, and its unit is whole, its body forming the
       // sides of its bowls; in a cabinet run, as deep as the run (`groupItems`).
-      props.height = mm(props.top === 'Sink' ? e + (i.height ?? 0) : e)
+      props.height = mm(standing ?? (props.top === 'Sink' ? e + (i.height ?? 0) : e))
       props[props.top === 'Hob' ? 'hobWidth' : 'sinkWidth'] = props.width
       const fit = this.sinkFit.get(i.id)
       if (props.top === 'Sink' && !fit?.across) {
         delete props.fronts
-        if (fit) Object.assign(props, { width: fit.width, depth: fit.depth })
+        if (fit) Object.assign(props, { width: fit.width, depth: fit.depth, sinkWidth: Math.min(props.sinkWidth, fit.width) })
       }
       if (fit?.across) this.entry('changed', i.id, `a kitchen sink turned across the kitchen cabinet run "${fit.across}" it stands in: the run cannot be cut round it, so it is drawn as before, a sink in a worktop with nothing under it, its bowls with no sides`)
       return undefined
@@ -932,6 +959,10 @@ function validProps(kind, props, except) {
   return out
 }
 
+// A table with its long side as its width: OpenCalque draws a table's chairs along
+// its length, so one deeper than it is wide is the same table turned.
+const lengthways = (i) => (ITEM_KINDS[i.type]?.kind === 'furn.table' && i.vendor !== 'opencalque' && !i.host && i.depth > i.width ? { ...i, width: i.depth, depth: i.width, rotation: ((i.rotation ?? 0) + 90) % 360 } : i)
+
 // Seats for a table of this length (mm): about one to each 600 mm of each long
 // side, as OpenCalque's own examples have, and no more than its 450 mm chairs fit.
 export function tableSeats(length) {
@@ -945,10 +976,12 @@ const roundPoint = ({ x, y }) => ({ x: roundTo(x, 0.1), y: roundTo(y, 0.1) })
 const TALL_UNIT = 1.2
 // How high a kitchen unit's plinth is, in mm (OpenCalque's fronts.ts).
 const PLINTH = 100
-// How far from a table's long side a chair at it may stand, in mm, and how far
-// along it from where OpenCalque's table draws a chair.
+// How high, in m, a cabinet may be raised on a plinth and still be a base unit.
+const PLINTH_RAISED = 0.2
+// How far from a table's long side a chair at it may stand, and how wide
+// OpenCalque's chairs are, in mm.
 const CHAIR_REACH = 700
-const CHAIR_FIT = 75
+const CHAIR_WIDTH = 450
 // How thick a landing drawn as a slab is, in mm: as OpenCalque's own "Slab"
 // stair structure is by default (ext-architecture stair-structure.ts).
 const LANDING_THICKNESS = 150
@@ -996,7 +1029,7 @@ function rectangleOf(ring) {
 // rectangles found by cutting it into strips across its first edge and joining
 // those that line up, each a ring of four points. Null when an edge of the
 // outline or a hole is not in line with, or square to, its first edge, or the
-// outline is not closed (fewer than four points).
+// outline is not closed (fewer than four points); empty when the holes take it all.
 export function rectanglesOf(outer, holes = []) {
   if (!Array.isArray(outer) || outer.length < 4) return null
   const [a, b] = outer
@@ -1037,9 +1070,12 @@ export function rectanglesOf(outer, holes = []) {
     open = next
   }
   done.push(...open.values())
-  if (!done.length) return null
+  if (!done.length) return holes.length ? [] : null // cut away whole
   return done.map(({ i0, i1, j0, j1 }) => [[xs[i0], ys[j0]], [xs[i1], ys[j0]], [xs[i1], ys[j1]], [xs[i0], ys[j1]]].map(back))
 }
+
+// Whether a unit's ring lies over an outline: its centre, or well inside a corner.
+const liesOver = (ring, centre, outer) => [centre, ...ring.map(([x, y]) => [centre[0] + (x - centre[0]) * 0.9, centre[1] + (y - centre[1]) * 0.9])].some((p) => inRing(p, outer))
 
 // Whether a point is inside a ring (both [x, y]).
 function inRing([x, y], ring) {

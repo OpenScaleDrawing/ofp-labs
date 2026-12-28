@@ -15,7 +15,7 @@
 import { parseXml, children as kids } from './xml.mjs'
 import { r3, r4, ringArea, insideRing, parseStraightPath, ringTouchesItself } from './geometry.mjs'
 import { entryOf, appOnlyEntries } from './entries.mjs'
-import { openingKind, startsAtFloor } from './catalogue.mjs'
+import { RIM, openingKind, startsAtFloor } from './catalogue.mjs'
 
 export const GENERATOR = 'ofp-labs sweethome3d proof of concept'
 
@@ -433,7 +433,7 @@ export function convert (xmlText) {
     }
     const item = {
       id: uid(a.id || `p-${ofp.items.length}`), name: a.name, type: itemType({ catalogId: a.catalogId }), vendor: 'sweethome3d', catalogId: a.catalogId,
-      level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) / 100)
+      level: lvl(level), position: P(x, y), width: r4(f(a.widthInPlan, w) / 100), depth: r4(f(a.depthInPlan, d) / 100), height: r4(f(a.heightInPlan, h) * (RIM[a.catalogId] ?? 1) / 100)
     }
     if (f(a.elevation, 0)) item.elevation = r4(f(a.elevation) / 100)
     if (angle) item.rotation = deg(angle)

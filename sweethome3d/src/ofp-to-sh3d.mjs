@@ -13,13 +13,14 @@
 // written.
 
 import { el, xmlDocument } from './xml.mjs'
-import { FACE_INSET, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening, flipsKind } from './catalogue.mjs'
+import { FACE_INSET, RIM, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENGTH, HINGED, forType, forOpening, flipsKind } from './catalogue.mjs'
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
   cabinetAround, BUILT_IN_NARROWER, BUILT_IN_FORWARD
 } from './ofp.mjs'
 import { insideRing, worktopPieces } from './geometry.mjs'
+import { fitSinks } from './sinks.mjs'
 import { labelRaise } from './sh3d-to-ofp.mjs'
 import { roomOutline as findOutline } from './room-outline.mjs'
 import { entryOf } from './entries.mjs'
@@ -129,12 +130,17 @@ function swungOpen (catalogId, { pw, pd, open, front }) {
 
 export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
+  const { doc: ready, cuts, partOf, fitted, hidden } = fitSinks(doc)
+  const given = doc // labels hang on the plan's own items, not on what a cabinet is cut into
+  doc = ready
   const notes = [], entries = []
   // kind: 'lost', 'changed' or 'info'; id null for the file as a whole
   // Elements left out whole: they get their 'lost' entry and nothing about
   // their properties, which are not in the output either.
   const notWritten = new Set()
+  // a piece added where a cabinet was cut is spoken of only as that cabinet
   const note = (kind, id, text) => {
+    if (partOf.has(id)) return
     if (kind === 'lost' && id !== null) notWritten.add(id)
     notes.push(text)
     entries.push(entryOf(kind, id, text))
@@ -146,7 +152,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   // written for a reader who makes floor plan software, not for us.
   const lost = new Map() // "what" -> [ids, as the notes show them]
   const lose = (what, ids, { kind = 'changed', suffix } = {}) => {
-    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)))
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(id => !(kind === 'changed' && notWritten.has(id)) && !partOf.has(id))
     if (!list.length) return
     if (!lost.has(what)) lost.set(what, [])
     for (const id of list) {
@@ -280,7 +286,11 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     if (it.host && !walls.has(it.host.wall)) note('changed', it.id, `Item "${it.id}" hangs on wall "${it.host.wall}", which is missing; it is written where the file last placed it, on the lowest level.`)
     if (it.host) lose('The item is written where it hangs, but no longer moves with its wall', it.id)
     if (itemHeightDefaulted(it)) note('changed', it.id, `Item "${it.id}" has no height, so it is written ${fmt(itemHeight(it) * 100)} cm high${itemHeight({ type: it.type }) !== 0.8 ? ', a usual height for its type' : ''}.`)
-    const { height: itHeight, under } = itemHeightUnderWorktops(it, doc, place)
+    const { height: itHeight, under } = fitted.has(it.id) ? { height: it.height } : itemHeightUnderWorktops(it, doc, place)
+    if (fitted.has(it.id)) lose('The sink is written as a whole unit up to the worktop\'s top, with the cabinet and the worktop cut round it, so that its bowl shows', it.id)
+    const plan = fitted.get(it.id)
+    if (plan && (Math.abs(plan.width - it.width) > 0.001 || Math.abs(plan.depth - it.depth) > 0.001)) lose('The sink is written at the size of the gap it stands in', it.id, { suffix: `${fmt(it.width)} × ${fmt(it.depth)} m for ${fmt(plan.width)} × ${fmt(plan.depth)} m` })
+    if (hidden.includes(it.id)) lose('The worktop over the sink could not be cut round it, as it is not made of rectangles in line with it, so the bowl is hidden', it.id)
     if (under) lose('The item is cut down to the underside of the worktop over it', it.id, { suffix: `under ${under}` })
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('The other software\'s catalogue piece is not kept; the item is written as the Sweet Home 3D catalogue\'s piece for its type', it.id)
     if (it.finish?.material) lose('The item\'s material is not kept; only its color is written', it.id)
@@ -312,13 +322,13 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       const forward = BUILT_IN_FORWARD + (FACE_INSET[(original ?? p)?.catalogId] ?? 0) * it.depth
       at = [at[0] - Math.sin(r) * forward, at[1] - Math.cos(r) * forward]
       width = it.width - BUILT_IN_NARROWER
-      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and with its front ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${cabinet}` })
+      lose(`The appliance stands in a cabinet, so it is written ${Math.round(BUILT_IN_NARROWER * 100)} cm narrower and with its front ${Math.round(BUILT_IN_FORWARD * 1000)} mm in front of the cabinet, so their faces do not flicker into each other`, it.id, { suffix: `in ${partOf.get(cabinet) ?? cabinet}` })
     }
     pieceEls.push(el('pieceOfFurniture', {
       id: idFor(it.id), level: levelAttr(it.host ? walls.get(it.host.wall) ?? {} : it), name: it.name ?? it.type ?? 'Item',
       ...(original ? { catalogId: original.catalogId, model: original.model } : ref(p ?? BOX)),
       x: X(at), y: Y(at), elevation: cm(it.elevation ?? 0), angle: place.rotation ? rad(place.rotation) : undefined,
-      width: cm(width), depth: cm(it.depth), height: cm(itHeight),
+      width: cm(width), depth: cm(it.depth), height: cm(itHeight / (RIM[(original ?? p)?.catalogId] ?? 1)),
       modelMirrored: it.mirror ? 'true' : undefined, color: argb(it.finish?.color) ?? (rugShown ? RUG_COLOR : screenShown ? SCREEN_COLOR : steelShown ? STAINLESS : undefined),
       // a stair read from Sweet Home 3D keeps its cut-out in its extension
       staircaseCutOutShape: typeof it.extensions?.sweethome3d?.staircaseCutOutShape === 'string' ? it.extensions.sweethome3d.staircaseCutOutShape : undefined
@@ -326,7 +336,8 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   }
   for (const wt of doc.worktops || []) {
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
-    const { rects, exact } = worktopPieces(wt.polygon.outer)
+    const { rects, exact } = worktopPieces(wt.polygon.outer, cuts.get(wt.id))
+    if (!rects.length) { lose('The worktop is no bigger than the sink set in it, whose unit has its own, so it is not written', wt.id, { kind: 'lost' }); continue }
     if (!exact) lose('The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item', wt.id)
     else if (rects.length > 1) lose(`The worktop is written as ${rects.length} plain boxes side by side, one for each rectangle of its outline; read back into OFP, they are ${rects.length} items`, wt.id)
     else lose('The worktop is written as a plain box; read back into OFP, it is an item', wt.id)
@@ -618,14 +629,14 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   }
   const labelEls = []
   for (const lb of doc.labels || []) {
-    const pos = labelPosition(doc, lb)
+    const pos = labelPosition(given, lb)
     if (!pos) { note('lost', lb.id, `Label "${lb.id}" is attached to something that cannot be found, so it is not written.`); continue }
     if (lb.attachment) lose('The label is written where it is, but no longer moves with what it is attached to', lb.id)
     // Sweet Home 3D anchors the last line's baseline; OFP the block's centre
     const size = lb.size * 100, up = labelRaise(lb.text, size), a = (lb.rotation ?? 0) * Math.PI / 180
     const x = pos[0] * 100 - up * Math.sin(a), y = -pos[1] * 100 + up * Math.cos(a)
     labelEls.push(el('label', {
-      id: idFor(lb.id), level: levelAttr(lb.attachment ? { level: elementLevel(doc, lb.attachment.element) } : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
+      id: idFor(lb.id), level: levelAttr(lb.attachment ? { level: elementLevel(given, lb.attachment.element) } : lb), x: fmt(x), y: fmt(y), angle: lb.rotation ? rad(mod360(lb.rotation)) : undefined, color: argb(lb.style?.fill)
     }, [el('textStyle', { fontSize: fmt(size) }), el('text', {}, lb.text)]))
   }
 

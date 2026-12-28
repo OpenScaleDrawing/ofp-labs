@@ -96,7 +96,7 @@ export function ringTouchesItself (ring, eps = 1e-9) {
 // line up, each as { centre, width, depth, rotation } with rotation in degrees,
 // clockwise, of its width edge from the x axis. Null when an edge is not in line
 // with, or square to, the first edge.
-export function rectanglesOf (outer) {
+export function rectanglesOf (outer, cuts = []) {
   if (!Array.isArray(outer) || outer.length < 4) return null
   const [a, b] = outer
   const theta = Math.atan2(b[1] - a[1], b[0] - a[0])
@@ -109,9 +109,19 @@ export function rectanglesOf (outer) {
     const p = ring[i], q = ring[(i + 1) % ring.length]
     if (Math.abs(p[0] - q[0]) > EPS && Math.abs(p[1] - q[1]) > EPS) return null
   }
-  const lines = k => ring.map(p => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
+  // what is cut out of it, as boxes in the same frame; null when one is not in line with it
+  const boxes = cuts.map(c => {
+    const q = c.map(into), xs = q.map(p => p[0]), ys = q.map(p => p[1])
+    const box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    return q.every(p => (Math.min(p[0] - box[0], box[1] - p[0]) < 1e-3) && (Math.min(p[1] - box[2], box[3] - p[1]) < 1e-3)) ? box : null
+  })
+  if (boxes.includes(null)) return null
+  const lines = k => [...ring, ...boxes.flatMap(b => [[b[0], b[2]], [b[1], b[3]]])].map(p => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
   const xs = lines(0), ys = lines(1)
-  const filled = (i, j) => insideRing([(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2], ring)
+  const filled = (i, j) => {
+    const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2
+    return insideRing([x, y], ring) && !boxes.some(b => x > b[0] && x < b[1] && y > b[2] && y < b[3])
+  }
   const done = []
   let open = new Map()
   for (let j = 0; j < ys.length - 1; j++) {
@@ -130,7 +140,7 @@ export function rectanglesOf (outer) {
     open = next
   }
   done.push(...open.values())
-  if (!done.length) return null
+  if (!done.length) return boxes.length ? [] : null // cut away whole
   const rotation = r4(((-theta * 180 / Math.PI) % 360 + 360) % 360)
   return done.map(({ i0, i1, j0, j1 }) => ({
     centre: back([(xs[i0] + xs[i1]) / 2, (ys[j0] + ys[j1]) / 2]),
@@ -139,8 +149,11 @@ export function rectanglesOf (outer) {
 }
 
 // The boxes a worktop is written as: one per rectangle of an outline made of
-// rectangles, else one over the rectangle around its outline.
-export function worktopPieces (outer) {
+// rectangles, less any `cuts` in line with it, else one over the rectangle around
+// its outline. `cut` says whether the cuts were made; they may leave nothing.
+export function worktopPieces (outer, cuts = []) {
+  const less = cuts.length ? rectanglesOf(outer, cuts)?.filter(r => r.width > 0.005 && r.depth > 0.005) : undefined
+  if (less) return { rects: less, exact: true, cut: true }
   const rects = rectanglesOf(outer)
   if (rects) return { rects, exact: true }
   const xs = outer.map(p => p[0]), ys = outer.map(p => p[1])

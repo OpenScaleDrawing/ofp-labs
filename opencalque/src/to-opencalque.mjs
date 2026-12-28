@@ -635,22 +635,21 @@ class Writer {
     // does not cover the sink's bowls or the hob's worktop.
     const top = el.elevation ?? 0.9
     const setIn = list === 'worktops' ? this.setIn.filter((u) => u.parent === parent && Math.abs(u.top - top) < 0.005 && liesOver(u.ring, u.centre, outer)) : []
-    const plain = rectangleOf(outer) && !holes.length ? [outer] : (rectanglesOf(outer, holes) ?? []).length ? rectanglesOf(outer, holes) : null
-    const cut = setIn.length ? rectanglesOf(outer, [...holes, ...setIn.map((u) => u.ring)]) : null
-    const rings = cut ?? plain
+    const plain = rectsOf(outer, holes)
+    const cut = setIn.length ? rectsOf(outer, [...holes, ...setIn.map((u) => u.ring)]) : null
+    const rects = cut ?? (plain?.length ? plain : null)
     const units = listWords(setIn.map((u) => `the ${u.what} unit "${u.id}"`))
     if (cut && !cut.length) return this.entry('lost', el.id, `the worktop is no bigger than ${units} set in it, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}: left out`)
     if (setIn.length && !cut) this.entry('changed', el.id, `the worktop could not be cut round ${units}, as what would be left of it is not made of rectangles in line with it, so it is drawn whole and covers ${setIn.length === 1 ? 'that unit\'s own worktop' : 'their own worktops'}${setIn.some((u) => u.what === 'sink') ? ' and the sink\'s bowls' : ''}`)
-    if (!rings) {
+    if (!rects) {
       this.add({ ...this.base(el, list, parent, 'polyline'), points: outer.map(toOcPoint), closed: true })
       if (holes.length) this.entry('changed', el.id, `the holes in the ${what}'s outline are not converted`)
       return this.entry('changed', el.id, `${article(what)} whose outline is not made of rectangles: OpenCalque's ${what}s are rectangles, so it is drawn as its outline only, ${list === 'worktops' ? 'with nothing in 3D' : 'which cuts no floor'}`)
     }
-    if (cut) this.entry('changed', el.id, `the worktop is cut round ${units}, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}, so it is drawn as ${rings.length === 1 ? 'one rectangular worktop' : `${rings.length} rectangular worktops`} beside ${setIn.length === 1 ? 'it' : 'them'}; converted back to OFP, ${rings.length === 1 ? 'it becomes one worktop' : `they become ${rings.length} worktops`}`)
-    else if (rings.length > 1) this.entry('changed', el.id, `${article(what)} that is not a rectangle: OpenCalque's ${what}s are rectangles, so it is drawn as ${rings.length} of them side by side; converted back to OFP, they become ${rings.length} ${what}s`)
+    if (cut) this.entry('changed', el.id, `the worktop is cut round ${units}, which ${setIn.length === 1 ? 'has a worktop of its own' : 'have worktops of their own'}, so it is drawn as ${rects.length === 1 ? 'one rectangular worktop' : `${rects.length} rectangular worktops`} beside ${setIn.length === 1 ? 'it' : 'them'}; converted back to OFP, ${rects.length === 1 ? 'it becomes one worktop' : `they become ${rects.length} worktops`}`)
+    else if (rects.length > 1) this.entry('changed', el.id, `${article(what)} that is not a rectangle: OpenCalque's ${what}s are rectangles, so it is drawn as ${rects.length} of them side by side; converted back to OFP, they become ${rects.length} ${what}s`)
     const first = this.base(el, list, parent, 'parametric')
-    rings.forEach((ring, k) => {
-      const rect = rectangleOf(ring)
+    rects.forEach((rect, k) => {
       const node = k === 0 ? first : { ...first, id: this.fresh(`${el.id}-${k + 1}`) }
       if (list === 'worktops') {
         Object.assign(node, { kind: 'arch.worktop', props: { width: rect.w, depth: rect.d, thickness: mm(el.thickness ?? 0.03), height: mm(el.elevation ?? 0.9) } }, rect.at, rect.rotation ? { rotation: rect.rotation } : {})
@@ -1013,6 +1012,53 @@ export function hostedPlace(wall, item) {
   return [centre, ofpAngleOf([-n[0], -n[1]])]
 }
 
+// How far out of square, in m, an outline may be and still be made of rectangles:
+// one turned on the plan has its corners rounded when it is saved, to the
+// millimetre or the centimetre. An outline that is exact is not touched.
+const SQUARE = 0.015
+const EXACT = 1e-6
+// A piece no wider than this, in m, is what rounding leaves, not a worktop: what
+// stands in an outline is fitted to it, and to the rest in it, this closely.
+const SLIVER = 0.005
+
+// The direction of an outline made of rectangles, as an angle from the x axis:
+// its longest edge's, which rounding turns least, by quarter turns to the one
+// nearest its first edge's.
+function squareTo(ring) {
+  const angleOf = ([p, q]) => Math.atan2(q[1] - p[1], q[0] - p[0])
+  const lengthOf = ([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1])
+  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]])
+  const longest = edges.reduce((best, e) => (lengthOf(e) > lengthOf(best) + 1e-9 ? e : best))
+  const [first, theta] = [angleOf(edges[0]), angleOf(longest)]
+  return theta + (Math.round((first - theta) / (Math.PI / 2)) * Math.PI) / 2
+}
+
+// Numbers in groups no wider than `off`, lowest first: the middle of each.
+function middles(values, off) {
+  const groups = []
+  for (const v of [...values].sort((a, b) => a - b)) {
+    if (groups.length && v - groups.at(-1)[0] <= off) groups.at(-1).push(v)
+    else groups.push([v])
+  }
+  return groups.map((g) => (g[0] + g.at(-1)) / 2)
+}
+
+// An outline and its holes, in the frame the outline is square to, with their
+// edges made exactly so: along each axis, corners of the outline within `off` of
+// each other take one value, then a hole's take the nearest of those within
+// `offHole`, else one of their own. Null when an edge is still at an angle.
+function squared([outer, ...holes], off, offHole) {
+  const nearest = (v, among) => among.reduce((best, m) => (Math.abs(m - v) < Math.abs(best - v) ? m : best), Infinity)
+  const snap = (k) => {
+    const own = middles(outer.map((p) => p[k]), off)
+    const others = holes.flat().map((p) => p[k]).filter((v) => Math.abs(nearest(v, own) - v) > offHole)
+    return [own, [...own, ...middles(others, offHole)]]
+  }
+  const [xs, ys] = [snap(0), snap(1)]
+  const out = [outer, ...holes].map((ring, i) => ring.map(([x, y]) => (i ? [nearest(x, xs[1]), nearest(y, ys[1])] : [nearest(x, xs[0]), nearest(y, ys[0])])))
+  return out.every((ring) => ring.every((p, i) => { const q = ring[(i + 1) % ring.length]; return p[0] === q[0] || p[1] === q[1] })) ? out : null
+}
+
 // A ring that is a rectangle, in OpenCalque's frame: its first corner, its
 // sides along its own x (w) and y (d), and its rotation. Null otherwise.
 function rectangleOf(ring) {
@@ -1028,27 +1074,19 @@ function rectangleOf(ring) {
 }
 
 // An outline made of rectangles, in OFP's frame, less holes: the fewest
-// rectangles found by cutting it into strips across its first edge and joining
-// those that line up, each a ring of four points. Null when an edge of the
-// outline or a hole is not in line with, or square to, its first edge, or the
-// outline is not closed (fewer than four points); empty when the holes take it all.
-export function rectanglesOf(outer, holes = []) {
-  if (!Array.isArray(outer) || outer.length < 4) return null
-  const [a, b] = outer
-  const theta = Math.atan2(b[1] - a[1], b[0] - a[0])
+// rectangles found by cutting it into strips along the way it is square to and
+// joining those that line up. Null when an edge of the outline or a hole is not
+// in line with the rest, or square to it, or the outline is not closed (fewer
+// than four points); no boxes when the holes take it all. Each box is
+// [x0, x1, y0, y1] in the frame turned by `theta`.
+function boxesOf(outer, holes) {
+  if (!Array.isArray(outer) || outer.length < 4 || holes.some((hole) => hole.length < 3)) return null
+  const theta = squareTo(outer)
   const [c, s] = [Math.cos(theta), Math.sin(theta)]
-  const into = ([x, y]) => [x * c + y * s, -x * s + y * c]
-  const back = ([x, y]) => [roundTo(x * c - y * s, 0.00001), roundTo(x * s + y * c, 0.00001)]
-  const rings = [outer, ...holes].map((ring) => ring.map(into))
-  const EPS = 1e-6
-  for (const ring of rings) {
-    if (ring.length < 3) return null
-    for (let i = 0; i < ring.length; i++) {
-      const [p, q] = [ring[i], ring[(i + 1) % ring.length]]
-      if (Math.abs(p[0] - q[0]) > EPS && Math.abs(p[1] - q[1]) > EPS) return null
-    }
-  }
-  const lines = (k) => rings.flat().map((p) => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
+  const turned = [outer, ...holes].map((ring) => ring.map(([x, y]) => [x * c + y * s, -x * s + y * c]))
+  const rings = squared(turned, EXACT, SLIVER) ?? squared(turned, SQUARE, SQUARE)
+  if (!rings) return null
+  const lines = (k) => [...new Set(rings.flat().map((p) => p[k]))].sort((u, v) => u - v)
   const [xs, ys] = [lines(0), lines(1)]
   const filled = (i, j) => {
     const mid = [(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2]
@@ -1072,8 +1110,33 @@ export function rectanglesOf(outer, holes = []) {
     open = next
   }
   done.push(...open.values())
-  if (!done.length) return holes.length ? [] : null // cut away whole
-  return done.map(({ i0, i1, j0, j1 }) => [[xs[i0], ys[j0]], [xs[i1], ys[j0]], [xs[i1], ys[j1]], [xs[i0], ys[j1]]].map(back))
+  const boxes = done.map(({ i0, i1, j0, j1 }) => [xs[i0], xs[i1], ys[j0], ys[j1]]).filter(([x0, x1, y0, y1]) => x1 - x0 > SLIVER && y1 - y0 > SLIVER)
+  return boxes.length || holes.length ? { theta, boxes } : null
+}
+
+const cornersOf = ([x0, x1, y0, y1], theta) => {
+  const [c, s] = [Math.cos(theta), Math.sin(theta)]
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [x * c - y * s, x * s + y * c])
+}
+
+// The same rectangles as rings of four points.
+export function rectanglesOf(outer, holes = []) {
+  const made = boxesOf(outer, holes)
+  return made && made.boxes.map((box) => cornersOf(box, made.theta).map((p) => p.map((v) => roundTo(v, 0.00001))))
+}
+
+// The same rectangles as `rectangleOf` gives one, all turned alike: a small one's
+// own corners are too close together to say which way it lies.
+function rectsOf(outer, holes = []) {
+  const whole = holes.length ? null : rectangleOf(outer)
+  if (whole) return [whole]
+  const made = boxesOf(outer, holes)
+  return made && made.boxes.map((box) => {
+    // OpenCalque's y runs down the page, so its x lies along the box's second side.
+    const [x0, x1, y0, y1] = box
+    const [p, , , q] = cornersOf([x0, x1, y0, y0 + 1], made.theta).map(toOcPoint)
+    return { at: roundPoint(p), w: roundTo((y1 - y0) * 1000, 0.1), d: roundTo((x1 - x0) * 1000, 0.1), rotation: directionOf(p, q) }
+  })
 }
 
 // Whether a unit's ring lies over an outline: its centre, or well inside a corner.

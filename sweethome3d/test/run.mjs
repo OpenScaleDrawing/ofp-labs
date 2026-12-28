@@ -14,7 +14,7 @@ import { parseCatalogue } from '../scripts/catalogue-check.mjs'
 import { normalise, compare } from '../src/normalise.mjs'
 import { roomOutline } from '../src/room-outline.mjs'
 import { scan, MARKERS } from './guard.mjs'
-import { ringArea, ringTouchesItself } from '../src/geometry.mjs'
+import { ringArea, ringTouchesItself, worktopPieces } from '../src/geometry.mjs'
 import { isZip, readZip, writeZip } from '../bin/zip.mjs'
 import { PIECES, STAIRCASE_CLIMB, HINGED } from '../src/catalogue.mjs'
 import { convert as toSh3d, FORMAT_VERSION, FRAME } from '../src/ofp-to-sh3d.mjs'
@@ -1690,6 +1690,23 @@ test('worktops: an L-shaped worktop is two boxes, one per rectangle, not one ove
   const dims = [a, b].map(p => [Number(p.width), Number(p.depth)].map(Math.round)).sort()
   assertEqual(dims, [[260, 60], [60, 136]], 'the two rectangles, in cm')
   assert(notes.some(n => /2 plain boxes side by side.*: worktop$/.test(n)), `no note: ${notes.join(' | ')}`)
+})
+
+test('worktops: one turned on the plan is a box per rectangle however its corners are rounded; one with a corner cut off is one box round it', () => {
+  const shapes = { rectangle: [[0, 0], [2, 0], [2, 0.6], [0, 0.6]], L: [[0, 0], [3, 0], [3, 0.6], [0.6, 0.6], [0.6, 2], [0, 2]] }
+  for (const [name, ring] of Object.entries(shapes)) for (const turn of [17, 30, 45, 200]) for (const places of [3, 4, 6, 12]) {
+    const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180)
+    const { rects, exact } = worktopPieces(ring.map(([x, y]) => [x * c - y * s + 1.2345, x * s + y * c].map(v => Number(v.toFixed(places)))))
+    const what = `${name} turned ${turn} degrees, ${places} decimals`
+    assertEqual([exact, rects.length], [true, name === 'L' ? 2 : 1], what)
+    const area = rects.reduce((sum, r) => sum + r.width * r.depth, 0)
+    assert(Math.abs(area - (name === 'L' ? 2.64 : 1.2)) < 0.01, `${what}: ${area} m²`)
+  }
+  assertEqual(worktopPieces([[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]]).exact, false, 'a corner cut off by 50 mm')
+  assertEqual(worktopPieces([[0, 0], [3, 0], [3, 0.66], [0, 0.6]]).exact, false, 'a taper of 60 mm')
+  const c = Math.cos(Math.PI / 6), s = Math.sin(Math.PI / 6)
+  const strip = worktopPieces([[0, 0], [3, 0], [3, 0.012], [0, 0.012]].map(([x, y]) => [x * c - y * s, x * s + y * c]))
+  assertEqual([strip.exact, strip.rects.map(r => [r.width, r.depth])], [true, [[3, 0.012]]], 'an exact 12 mm strip')
 })
 
 test('stairs: a landing written as a box takes the staircase\'s wood color when the stair has none', () => {

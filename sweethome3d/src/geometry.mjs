@@ -111,29 +111,24 @@ function squareTo (ring) {
   return theta + (Math.round((first - theta) / (Math.PI / 2)) * Math.PI) / 2
 }
 
-// Rings, in the frame the first is square to, with their edges made exactly so:
-// corners within `off` of each other along an axis take one value, the first
-// ring's where it has one there. Null when an edge is still at an angle.
-function squared (rings, off) {
+// An outline, in the frame it is square to, with its edges made exactly so:
+// corners within `off` of each other along an axis take one value. Null when an
+// edge is still at an angle.
+function squared (ring, off) {
   const snap = k => {
     const to = new Map()
     let group = []
-    const close = () => {
-      const own = group.filter(g => g.own)
-      const from = own.length ? own : group
-      for (const g of group) to.set(g.v, (from[0].v + from.at(-1).v) / 2)
-    }
-    const all = rings.flatMap((ring, i) => ring.map(p => ({ v: p[k], own: i === 0 }))).sort((a, b) => a.v - b.v)
-    for (const g of all) {
-      if (group.length && g.v - group[0].v > off) { close(); group = [] }
-      group.push(g)
+    const close = () => { for (const v of group) to.set(v, (group[0] + group.at(-1)) / 2) }
+    for (const v of ring.map(p => p[k]).sort((a, b) => a - b)) {
+      if (group.length && v - group[0] > off) { close(); group = [] }
+      group.push(v)
     }
     close()
     return to
   }
   const [xs, ys] = [snap(0), snap(1)]
-  const out = rings.map(ring => ring.map(([x, y]) => [xs.get(x), ys.get(y)]))
-  return out.every(ring => ring.every((p, i) => { const q = ring[(i + 1) % ring.length]; return p[0] === q[0] || p[1] === q[1] })) ? out : null
+  const out = ring.map(([x, y]) => [xs.get(x), ys.get(y)])
+  return out.every((p, i) => { const q = out[(i + 1) % out.length]; return p[0] === q[0] || p[1] === q[1] }) ? out : null
 }
 
 // An outline made of rectangles (an L-shaped worktop): the fewest rectangles
@@ -147,9 +142,9 @@ export function rectanglesOf (outer, cuts = []) {
   const c = Math.cos(theta), s = Math.sin(theta)
   const into = ([x, y]) => [x * c + y * s, -x * s + y * c]
   const back = ([x, y]) => [r4(x * c - y * s), r4(x * s + y * c)]
-  const turned = [outer.map(into)]
+  const turned = outer.map(into)
   const exact = squared(turned, EXACT)
-  const [ring] = exact ?? squared(turned, SQUARE) ?? []
+  const ring = exact ?? squared(turned, SQUARE)
   if (!ring) return null
   const near = exact ? 1e-3 : SQUARE
   // what is cut out of it, as boxes in the same frame; null when one is not in line with it

@@ -1017,7 +1017,8 @@ export function hostedPlace(wall, item) {
 // millimetre or the centimetre. An outline that is exact is not touched.
 const SQUARE = 0.015
 const EXACT = 1e-6
-// A piece no wider than this, in m, is what rounding leaves, not a worktop.
+// A piece no wider than this, in m, is what rounding leaves, not a worktop: what
+// stands in an outline is fitted to it, and to the rest in it, this closely.
 const SLIVER = 0.005
 
 // The direction of an outline made of rectangles, as an angle from the x axis:
@@ -1032,28 +1033,29 @@ function squareTo(ring) {
   return theta + (Math.round((first - theta) / (Math.PI / 2)) * Math.PI) / 2
 }
 
-// Rings, in the frame the first is square to, with their edges made exactly so:
-// corners within `off` of each other along an axis take one value, the first
-// ring's where it has one there. Null when an edge is still at an angle.
-function squared(rings, off) {
+// Numbers in groups no wider than `off`, lowest first: the middle of each.
+function middles(values, off) {
+  const groups = []
+  for (const v of [...values].sort((a, b) => a - b)) {
+    if (groups.length && v - groups.at(-1)[0] <= off) groups.at(-1).push(v)
+    else groups.push([v])
+  }
+  return groups.map((g) => (g[0] + g.at(-1)) / 2)
+}
+
+// An outline and its holes, in the frame the outline is square to, with their
+// edges made exactly so: along each axis, corners of the outline within `off` of
+// each other take one value, then a hole's take the nearest of those within
+// `offHole`, else one of their own. Null when an edge is still at an angle.
+function squared([outer, ...holes], off, offHole) {
+  const nearest = (v, among) => among.reduce((best, m) => (Math.abs(m - v) < Math.abs(best - v) ? m : best), Infinity)
   const snap = (k) => {
-    const to = new Map()
-    let group = []
-    const close = () => {
-      const own = group.filter((g) => g.own)
-      const from = own.length ? own : group
-      for (const g of group) to.set(g.v, (from[0].v + from.at(-1).v) / 2)
-    }
-    const all = rings.flatMap((ring, i) => ring.map((p) => ({ v: p[k], own: i === 0 }))).sort((a, b) => a.v - b.v)
-    for (const g of all) {
-      if (group.length && g.v - group[0].v > off) { close(); group = [] }
-      group.push(g)
-    }
-    close()
-    return to
+    const own = middles(outer.map((p) => p[k]), off)
+    const others = holes.flat().map((p) => p[k]).filter((v) => Math.abs(nearest(v, own) - v) > offHole)
+    return [own, [...own, ...middles(others, offHole)]]
   }
   const [xs, ys] = [snap(0), snap(1)]
-  const out = rings.map((ring) => ring.map(([x, y]) => [xs.get(x), ys.get(y)]))
+  const out = [outer, ...holes].map((ring, i) => ring.map(([x, y]) => (i ? [nearest(x, xs[1]), nearest(y, ys[1])] : [nearest(x, xs[0]), nearest(y, ys[0])])))
   return out.every((ring) => ring.every((p, i) => { const q = ring[(i + 1) % ring.length]; return p[0] === q[0] || p[1] === q[1] })) ? out : null
 }
 
@@ -1082,7 +1084,7 @@ function boxesOf(outer, holes) {
   const theta = squareTo(outer)
   const [c, s] = [Math.cos(theta), Math.sin(theta)]
   const turned = [outer, ...holes].map((ring) => ring.map(([x, y]) => [x * c + y * s, -x * s + y * c]))
-  const rings = squared(turned, EXACT) ?? squared(turned, SQUARE)
+  const rings = squared(turned, EXACT, SLIVER) ?? squared(turned, SQUARE, SQUARE)
   if (!rings) return null
   const lines = (k) => [...new Set(rings.flat().map((p) => p[k]))].sort((u, v) => u - v)
   const [xs, ys] = [lines(0), lines(1)]

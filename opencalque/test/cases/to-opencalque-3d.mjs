@@ -335,6 +335,17 @@ export default [
         equal(new Set(tops(made).map((n) => Math.round(n.rotation))).size, 1, `${what}: turned alike`)
         ok(tops(made).every((n) => Math.abs(Math.max(n.props.width, n.props.depth) - 800) < 10), `${what}: 0.8 m either side`)
       }
+      // Two hobs 4 mm out of line: no slit between them.
+      const hob = (id, x, y) => ({ id, type: 'stovetop', position: [x, y], width: 0.6, depth: 0.5, height: 0.02, elevation: 0.9 })
+      const hobs = tops(drawn([[0, 0], [3, 0], [3, 0.6], [0, 0.6]], [hob('h1', 0.6, 0.3), hob('h2', 2, 0.304)]))
+      const covered = hobs.reduce((sum, n) => sum + (n.props.width * n.props.depth) / 1e6, 0)
+      ok(Math.abs(covered - (1.8 - 2 * 0.3)) < 0.004, `two hobs: ${covered} m² of worktop`)
+      // A hob 15 mm from the end of a turned worktop is still cut out.
+      for (const turn of [17, 30, 45, 73]) {
+        const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+        const near = drawn(turned([[0, 0], [2.4, 0], [2.4, 0.6], [0, 0.6]], turn, 3), [{ ...hob('h', 0.315 * c - 0.3 * s + 1.2345, 0.315 * s + 0.3 * c), rotation: 360 - turn }])
+        ok(!near.lists.losses.some((l) => /could not be cut/.test(l)), `a hob near the end, turned ${turn} degrees`)
+      }
       for (const [what, outer] of Object.entries({
         'a corner cut off by 50 mm': [[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]],
         'a taper of 60 mm': [[0, 0], [3, 0], [3, 0.66], [0, 0.6]],

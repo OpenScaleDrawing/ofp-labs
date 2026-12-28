@@ -92,44 +92,52 @@ export function ringTouchesItself (ring, eps = 1e-9) {
 }
 
 // How far out of square, in m, an outline may be and still be made of rectangles:
-// one turned on the plan has its corners rounded, each by up to 7 mm either way in
-// a file that keeps two decimals.
+// one turned on the plan has its corners rounded when it is saved, to the
+// millimetre or the centimetre. An outline that is exact is not touched.
 const SQUARE = 0.015
+const EXACT = 1e-6
+// A piece no wider than this, in m, is what rounding leaves, not a worktop.
+const SLIVER = 0.005
 
 // The direction of an outline made of rectangles, as an angle from the x axis:
 // its longest edge's, which rounding turns least, by quarter turns to the one
 // nearest its first edge's.
 function squareTo (ring) {
   const angleOf = ([p, q]) => Math.atan2(q[1] - p[1], q[0] - p[0])
-  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]])
   const lengthOf = ([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1])
+  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]])
   const longest = edges.reduce((best, e) => (lengthOf(e) > lengthOf(best) + 1e-9 ? e : best))
   const [first, theta] = [angleOf(edges[0]), angleOf(longest)]
   return theta + (Math.round((first - theta) / (Math.PI / 2)) * Math.PI) / 2
 }
 
-// A ring, in the frame it is square to, with its edges made exactly so: corners
-// less than SQUARE apart along an axis take one value. Null when an edge is
-// still at an angle.
-function squared (ring) {
-  const snap = (k) => {
+// Rings, in the frame the first is square to, with their edges made exactly so:
+// corners within `off` of each other along an axis take one value, the first
+// ring's where it has one there. Null when an edge is still at an angle.
+function squared (rings, off) {
+  const snap = k => {
     const to = new Map()
     let group = []
-    const close = () => { const mid = (group[0] + group.at(-1)) / 2; for (const v of group) to.set(v, mid) }
-    for (const v of ring.map((p) => p[k]).sort((a, b) => a - b)) {
-      if (group.length && v - group[0] > SQUARE) { close(); group = [] }
-      group.push(v)
+    const close = () => {
+      const own = group.filter(g => g.own)
+      const from = own.length ? own : group
+      for (const g of group) to.set(g.v, (from[0].v + from.at(-1).v) / 2)
+    }
+    const all = rings.flatMap((ring, i) => ring.map(p => ({ v: p[k], own: i === 0 }))).sort((a, b) => a.v - b.v)
+    for (const g of all) {
+      if (group.length && g.v - group[0].v > off) { close(); group = [] }
+      group.push(g)
     }
     close()
     return to
   }
   const [xs, ys] = [snap(0), snap(1)]
-  const out = ring.map(([x, y]) => [xs.get(x), ys.get(y)])
-  return out.every((p, i) => { const q = out[(i + 1) % out.length]; return p[0] === q[0] || p[1] === q[1] }) ? out : null
+  const out = rings.map(ring => ring.map(([x, y]) => [xs.get(x), ys.get(y)]))
+  return out.every(ring => ring.every((p, i) => { const q = ring[(i + 1) % ring.length]; return p[0] === q[0] || p[1] === q[1] })) ? out : null
 }
 
 // An outline made of rectangles (an L-shaped worktop): the fewest rectangles
-// found by cutting it into strips across its first edge and joining those that
+// found by cutting it into strips along the way it is square to and joining those that
 // line up, each as { centre, width, depth, rotation } with rotation in degrees,
 // clockwise, of its width edge from the x axis. Null when an edge is not in line
 // with the rest, or square to it.
@@ -139,17 +147,19 @@ export function rectanglesOf (outer, cuts = []) {
   const c = Math.cos(theta), s = Math.sin(theta)
   const into = ([x, y]) => [x * c + y * s, -x * s + y * c]
   const back = ([x, y]) => [r4(x * c - y * s), r4(x * s + y * c)]
-  const ring = squared(outer.map(into))
-  const EPS = 1e-6
+  const turned = [outer.map(into)]
+  const exact = squared(turned, EXACT)
+  const [ring] = exact ?? squared(turned, SQUARE) ?? []
   if (!ring) return null
+  const near = exact ? 1e-3 : SQUARE
   // what is cut out of it, as boxes in the same frame; null when one is not in line with it
   const boxes = cuts.map(c => {
     const q = c.map(into), xs = q.map(p => p[0]), ys = q.map(p => p[1])
     const box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-    return q.every(p => (Math.min(p[0] - box[0], box[1] - p[0]) < SQUARE) && (Math.min(p[1] - box[2], box[3] - p[1]) < SQUARE)) ? box : null
+    return q.every(p => (Math.min(p[0] - box[0], box[1] - p[0]) < near) && (Math.min(p[1] - box[2], box[3] - p[1]) < near)) ? box : null
   })
   if (boxes.includes(null)) return null
-  const lines = k => [...ring, ...boxes.flatMap(b => [[b[0], b[2]], [b[1], b[3]]])].map(p => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EPS)
+  const lines = k => [...ring, ...boxes.flatMap(b => [[b[0], b[2]], [b[1], b[3]]])].map(p => p[k]).sort((u, v) => u - v).filter((v, i, all) => i === 0 || v - all[i - 1] > EXACT)
   const xs = lines(0), ys = lines(1)
   const filled = (i, j) => {
     const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2
@@ -185,7 +195,7 @@ export function rectanglesOf (outer, cuts = []) {
 // rectangles, less any `cuts` in line with it, else one over the rectangle around
 // its outline. `cut` says whether the cuts were made; they may leave nothing.
 export function worktopPieces (outer, cuts = []) {
-  const less = cuts.length ? rectanglesOf(outer, cuts)?.filter(r => r.width > 0.005 && r.depth > 0.005) : undefined
+  const less = cuts.length ? rectanglesOf(outer, cuts)?.filter(r => r.width > SLIVER && r.depth > SLIVER) : undefined
   if (less) return { rects: less, exact: true, cut: true }
   const rects = rectanglesOf(outer)
   if (rects) return { rects, exact: true }

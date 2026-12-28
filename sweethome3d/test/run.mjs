@@ -1703,6 +1703,10 @@ test('worktops: one turned on the plan is a box per rectangle however its corner
     assert(Math.abs(area - (name === 'L' ? 2.64 : 1.2)) < 0.01, `${what}: ${area} m²`)
   }
   assertEqual(worktopPieces([[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]]).exact, false, 'a corner cut off by 50 mm')
+  assertEqual(worktopPieces([[0, 0], [3, 0], [3, 0.66], [0, 0.6]]).exact, false, 'a taper of 60 mm')
+  const c = Math.cos(Math.PI / 6), s = Math.sin(Math.PI / 6)
+  const strip = worktopPieces([[0, 0], [3, 0], [3, 0.012], [0, 0.012]].map(([x, y]) => [x * c - y * s, x * s + y * c]))
+  assertEqual([strip.exact, strip.rects.map(r => [r.width, r.depth])], [true, [[3, 0.012]]], 'an exact 12 mm strip')
 })
 
 test('stairs: a landing written as a box takes the staircase\'s wood color when the stair has none', () => {

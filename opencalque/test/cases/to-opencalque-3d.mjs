@@ -291,22 +291,58 @@ export default [
     },
   },
   {
-    name: 'a worktop turned on the plan is drawn as rectangles however its corners are rounded; one with a corner cut off is an outline',
+    name: 'a worktop turned on the plan is drawn as rectangles however its corners are rounded; one with an angled edge is an outline',
     async run() {
-      const shapes = { rectangle: [[0, 0], [2, 0], [2, 0.6], [0, 0.6]], L: [[0, 0], [3, 0], [3, 0.6], [0.6, 0.6], [0.6, 2], [0, 2]] }
-      const drawn = (outer, more = {}) => written(plan({ worktops: [{ id: 'top', polygon: { outer } }], ...more }))
-      for (const [name, ring] of Object.entries(shapes)) for (const turn of [17, 30, 45, 200]) for (const places of [3, 4, 6, 12]) {
+      const turned = (ring, turn, places) => {
         const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
-        const { lists, doc } = drawn(ring.map(([x, y]) => [x * c - y * s + 1.2345, x * s + y * c].map((v) => Number(v.toFixed(places)))))
-        const tops = lists.nodes.filter((n) => n.kind === 'arch.worktop')
-        const what = `${name} turned ${turn} degrees, ${places} decimals`
-        equal(tops.length, name === 'L' ? 2 : 1, what)
-        const m2 = tops.reduce((sum, n) => sum + (n.props.width * n.props.depth) / 1e6, 0)
-        ok(Math.abs(m2 - (name === 'L' ? 2.64 : 1.2)) < 0.01, `${what}: ${m2} m²`)
-        if (places === 6) await passes(doc, what)
+        return ring.map(([x, y]) => [x * c - y * s + 1.2345, x * s + y * c].map((v) => Number(v.toFixed(places))))
       }
-      const cut = drawn([[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]])
-      equal(cut.lists.nodes.filter((n) => n.id === 'top').map((n) => n.type), ['polyline'], 'a corner cut off by 50 mm')
+      const drawn = (outer, items = []) => written(plan({ items, worktops: [{ id: 'top', polygon: { outer } }] }))
+      const tops = ({ lists }) => lists.nodes.filter((n) => n.kind === 'arch.worktop')
+      // Each piece's corners, in the plan's own coordinates.
+      const corners = (n) => {
+        const [c, s] = [Math.cos(((n.rotation ?? 0) * Math.PI) / 180), Math.sin(((n.rotation ?? 0) * Math.PI) / 180)]
+        return [[0, 0], [n.props.width, 0], [n.props.width, n.props.depth], [0, n.props.depth]].map(([x, y]) => [(n.x + x * c - y * s) / 1000, -(n.y + x * s + y * c) / 1000])
+      }
+      // How far the outline's corners are from the nearest corner of a piece.
+      const off = (outer, nodes) => Math.max(...outer.map(([x, y]) => Math.min(...nodes.flatMap(corners).map(([u, v]) => Math.hypot(x - u, y - v)))))
+      const shapes = {
+        rectangle: [[0, 0], [2, 0], [2, 0.6], [0, 0.6]],
+        'rectangle from its short end': [[2, 0], [2, 0.6], [0, 0.6], [0, 0]],
+        L: [[0, 0], [3, 0], [3, 0.6], [0.6, 0.6], [0.6, 2], [0, 2]],
+      }
+      for (const [name, ring] of Object.entries(shapes)) for (const turn of [0, 17, 30, 45, 200]) for (const places of [2, 3, 4, 6, 12]) {
+        const outer = turned(ring, turn, places)
+        const made = drawn(outer)
+        const what = `${name} turned ${turn} degrees, ${places} decimals`
+        if (name === 'L' && places === 2 && !tops(made).length) continue // may be too far out to tell
+        equal(tops(made).length, name === 'L' ? 2 : 1, what)
+        // The L's inner corner is on an edge of a piece, not at a corner of one.
+        const at = off(outer.filter((_, k) => name !== 'L' || k !== 3), tops(made))
+        ok(at < (places === 2 ? 0.02 : 0.003), `${what}: a corner ${at} m out`)
+        if (places === 6) await passes(made.doc, what)
+      }
+      // Cut round a sink: a piece either side, all turned alike, and no slivers.
+      for (const turn of [17, 30, 45]) for (const places of [3, 6, 12]) {
+        const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+        const position = [1.2 * c - 0.3 * s + 1.2345, 1.2 * s + 0.3 * c]
+        const made = drawn(turned([[0, 0], [2.4, 0], [2.4, 0.6], [0, 0.6]], turn, places), [
+          { id: 'units', type: 'kitchenCabinet', position, width: 2.4, depth: 0.6, height: 0.87, rotation: 360 - turn },
+          { id: 'sink', type: 'kitchenSink', position, width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7, rotation: 360 - turn },
+        ])
+        const what = `with a sink, turned ${turn} degrees, ${places} decimals`
+        equal(tops(made).length, 2, what)
+        equal(new Set(tops(made).map((n) => Math.round(n.rotation))).size, 1, `${what}: turned alike`)
+        ok(tops(made).every((n) => Math.abs(Math.max(n.props.width, n.props.depth) - 800) < 10), `${what}: 0.8 m either side`)
+      }
+      for (const [what, outer] of Object.entries({
+        'a corner cut off by 50 mm': [[0, 0], [2, 0], [2, 0.55], [1.95, 0.6], [0, 0.6]],
+        'a taper of 60 mm': [[0, 0], [3, 0], [3, 0.66], [0, 0.6]],
+        'the same, from its sloping edge': [[3, 0.66], [0, 0.6], [0, 0], [3, 0]],
+      })) equal(drawn(outer).lists.nodes.filter((n) => n.id === 'top').map((n) => n.type), ['polyline'], what)
+      // An exact outline is not touched, however small its steps.
+      const strip = drawn(turned([[0, 0], [3, 0], [3, 0.012], [0, 0.012]], 30, 12))
+      equal(tops(strip).map((n) => [n.props.width, n.props.depth].sort((a, b) => a - b)), [[12, 3000]], 'a 12 mm strip')
       // A turned floor opening keeps its outline exactly.
       const well = [[1, 1], [2.913, 1.585], [2.621, 2.541], [0.708, 1.956]]
       const hole = written(plan({ levels: [{ id: 'g', elevation: 0, height: 2.4 }], floorOpenings: [{ id: 'well', level: 'g', polygon: { outer: well } }] }))

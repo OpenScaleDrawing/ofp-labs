@@ -42,11 +42,15 @@ export default [
       ok(lists.losses.some((l) => /^c1: a dining chair at the table "t": OpenCalque's table always draws its own chairs/.test(l)), lists.losses.join('\n'))
       await passes(doc, 'table')
 
-      // Three chairs on one side and none on the other: OpenCalque's table
-      // would still draw one each side, so both are kept, and that is said.
-      const odd = written(plan({ items: [{ id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.4, depth: 0.8 }, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
-      ok(['c1', 'c2', 'c3'].every((id) => odd.node(id)), 'chairs that do not fit are written')
-      ok(odd.lists.losses.some((l) => /^t: OpenCalque's table always draws its own chairs \(here 4\), and the plan's chairs round it \(c1, c2, c3\)/.test(l)), odd.lists.losses.join('\n'))
+      // Never both: chairs spaced otherwise, tucked under the table's edge, from
+      // another tool, or on one side only are drawn by the table all the same,
+      // and a chair at its end, where it draws none, stays.
+      const table = { id: 't', type: 'diningTable', position: [3.7, 5.7], width: 1.6, depth: 0.9 }
+      const spaced = written(plan({ items: [{ ...table, vendor: 'gridsnap', catalogId: 'dining-table' }, ...[chair('c1', 3.4, 6.1), chair('c2', 4, 6.1), chair('c3', 3.4, 5.3, 180), chair('c4', 4, 5.3, 180), chair('end', 4.6, 5.7, 90)].map((c) => ({ ...c, vendor: 'gridsnap', catalogId: 'chair' }))] }))
+      equal([spaced.node('t').props.seats, ...['c1', 'c2', 'c3', 'c4', 'end'].map((id) => !!spaced.node(id))], [4, false, false, false, false, true], 'chairs another tool spaced its own way')
+      const odd = written(plan({ items: [table, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
+      equal([odd.node('t').props.seats, ...['c1', 'c2', 'c3'].map((id) => !!odd.node(id))], [6, false, false, false], 'three chairs on one side')
+      ok(odd.lists.losses.some((l) => /^t: OpenCalque's table draws as many chairs on each long side: 6 in all, where the plan has 3/.test(l)), odd.lists.losses.join('\n'))
     },
   },
   {

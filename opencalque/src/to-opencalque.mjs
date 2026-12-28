@@ -191,13 +191,14 @@ class Writer {
 
   // Items OpenCalque draws as part of another, found before anything is
   // written: the chairs a table draws for itself, and an oven built into a tall
-  // kitchen cabinet. Each such item is left out, said in `partOf`.
+  // kitchen cabinet. Each such item is left out, said in `partOf`. Items another
+  // tool made count; only OpenCalque's own, which go back as they were, do not.
   groupItems() {
     this.partOf = new Map()
     this.seats = new Map()
     this.tallUnits = new Map()
     this.notes = new Map()
-    const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor === undefined)
+    const items = (this.ofp.items ?? []).filter((i) => isPlain(i) && typeof i.id === 'string' && Array.isArray(i.position) && !i.host && i.vendor !== 'opencalque')
     const note = (id, text) => this.notes.set(id, [...(this.notes.get(id) ?? []), text])
     // Where a point of the plan is in an item's own frame, as `item` writes it:
     // its box from (0, 0), x along its width (a table's length).
@@ -232,28 +233,25 @@ class Writer {
       const near = items
         .filter((c) => c.type === 'diningChair' && !this.partOf.has(c.id) && this.parentOf(c) === this.parentOf(table))
         .map((c) => ({ c, p: unplace(toOcPoint(c.position), frame) }))
-        .filter(({ p }) => p.x >= 0 && p.x <= length && ((p.y < 0 && p.y > -CHAIR_REACH) || (p.y > width && p.y < width + CHAIR_REACH)))
+        .filter(({ p }) => p.x >= 0 && p.x <= length && p.y > -CHAIR_REACH && p.y < width + CHAIR_REACH)
       if (!near.length) continue
       // OpenCalque's table draws floor(seats / 2) chairs along each long side,
       // whatever else is there, the k-th at (k + 0.5) × length / that many from
       // its end (warehouse furniture.json, furn.table): it cannot be drawn
-      // without them. Where the plan's chairs stand where they would, the table
-      // draws them and they are left out; elsewhere, both are drawn.
-      const sides = [near.filter(({ p }) => p.y < 0), near.filter(({ p }) => p.y > width)].map((side) => side.sort((a, b) => a.p.x - b.p.x))
-      const n = sides[0].length
-      const fits = n > 0 && sides[1].length === n && sides.every((side) => side.every(({ p }, k) => Math.abs(p.x - ((k + 0.5) * length) / n) <= CHAIR_FIT))
-      if (fits) {
-        this.seats.set(table.id, 2 * n)
-        for (const side of sides) {
-          side.forEach(({ c, p }, k) => {
-            const off = Math.round(Math.abs(p.x - ((k + 0.5) * length) / n))
-            this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`)
-          })
-        }
-      } else {
-        const seats = tableSeats(length)
-        note(table.id, `OpenCalque's table always draws its own chairs (here ${seats}), and the plan's chairs round it (${near.map(({ c }) => c.id).join(', ')}) do not stand where it would draw them, so both are drawn`)
+      // without them. So it draws the plan's chairs at its long sides, as many
+      // to each side as the fuller side has and fit, and they are left out as
+      // objects: drawn as well, they would be doubled. Chairs at its ends,
+      // where it draws none, stay objects.
+      const sides = [near.filter(({ p }) => p.y < width / 2), near.filter(({ p }) => p.y >= width / 2)].map((side) => side.sort((a, b) => a.p.x - b.p.x))
+      const n = Math.max(1, Math.min(Math.max(...sides.map((side) => side.length)), Math.floor(length / CHAIR_WIDTH)))
+      this.seats.set(table.id, 2 * n)
+      for (const side of sides) {
+        side.forEach(({ c, p }, k) => {
+          const off = Math.round(Math.abs(p.x - ((k + 0.5) * length) / n))
+          this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`)
+        })
       }
+      if (2 * n !== near.length) note(table.id, `OpenCalque's table draws as many chairs on each long side: ${2 * n} in all, where the plan has ${near.length}`)
     }
     // Hobs and sinks set in a worktop (`fitted`). A sink is a whole unit, as
     // its body forms the sides of its bowls (OpenCalque's kitchen.ts,
@@ -945,10 +943,10 @@ const roundPoint = ({ x, y }) => ({ x: roundTo(x, 0.1), y: roundTo(y, 0.1) })
 const TALL_UNIT = 1.2
 // How high a kitchen unit's plinth is, in mm (OpenCalque's fronts.ts).
 const PLINTH = 100
-// How far from a table's long side a chair at it may stand, in mm, and how far
-// along it from where OpenCalque's table draws a chair.
+// How far from a table's long side a chair at it may stand, and how wide
+// OpenCalque's chairs are, in mm.
 const CHAIR_REACH = 700
-const CHAIR_FIT = 75
+const CHAIR_WIDTH = 450
 // How thick a landing drawn as a slab is, in mm: as OpenCalque's own "Slab"
 // stair structure is by default (ext-architecture stair-structure.ts).
 const LANDING_THICKNESS = 150

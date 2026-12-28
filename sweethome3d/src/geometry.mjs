@@ -140,7 +140,7 @@ export function rectanglesOf (outer, cuts = []) {
     open = next
   }
   done.push(...open.values())
-  if (!done.length) return null
+  if (!done.length) return boxes.length ? [] : null // cut away whole
   const rotation = r4(((-theta * 180 / Math.PI) % 360 + 360) % 360)
   return done.map(({ i0, i1, j0, j1 }) => ({
     centre: back([(xs[i0] + xs[i1]) / 2, (ys[j0] + ys[j1]) / 2]),
@@ -150,10 +150,10 @@ export function rectanglesOf (outer, cuts = []) {
 
 // The boxes a worktop is written as: one per rectangle of an outline made of
 // rectangles, less any `cuts` in line with it, else one over the rectangle around
-// its outline. `cut` says whether the cuts were made.
+// its outline. `cut` says whether the cuts were made; they may leave nothing.
 export function worktopPieces (outer, cuts = []) {
   const less = cuts.length ? rectanglesOf(outer, cuts)?.filter(r => r.width > 0.005 && r.depth > 0.005) : undefined
-  if (less?.length) return { rects: less, exact: true, cut: true }
+  if (less) return { rects: less, exact: true, cut: true }
   const rects = rectanglesOf(outer)
   if (rects) return { rects, exact: true }
   const xs = outer.map(p => p[0]), ys = outer.map(p => p[1])

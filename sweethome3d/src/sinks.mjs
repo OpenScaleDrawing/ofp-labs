@@ -12,86 +12,90 @@ import { insideRing, worktopPieces } from './geometry.mjs'
 import { rectangle } from './ofp.mjs'
 
 const STRIP = 0.1 // a strip of cabinet narrower than this joins the sink unit, m
-const EPS = 1e-6
+const THIN = 0.002 // m, what is left that is too thin to be anything
 const r4 = v => Math.round(v * 10000) / 10000
 
-// Returns { doc, cuts, partOf, fitted }: the document with its sinks fitted; the
-// rings cut from each worktop, by its id; the cabinet each added piece is part of;
-// and for each fitted sink the worktop it stands in.
+// Returns { doc, cuts, partOf, fitted, hidden }: the document with its sinks fitted;
+// the rings cut from each worktop, by its id; the cabinet each added piece is part
+// of; each fitted sink's plan size, by its id; and the sinks left under a worktop
+// that could not be cut.
 export function fitSinks (doc) {
-  const cuts = new Map(), partOf = new Map(), fitted = new Map()
+  const cuts = new Map(), partOf = new Map(), fitted = new Map(), hidden = []
   let items = [...(doc.items || [])]
   const ids = new Set(['levels', 'walls', 'openings', 'rooms', 'areas', 'items', 'worktops', 'stairs', 'floorOpenings', 'shapes', 'labels', 'dimensions'].flatMap(k => (doc[k] || []).map(e => e.id)))
   const fresh = base => { let i = 2; while (ids.has(`${base}-${i}`)) i++; ids.add(`${base}-${i}`); return `${base}-${i}` }
-
   const first = doc.levels?.[0]?.id, levelOf = e => e.level ?? first // an element naming no level is on the first
-  const isCabinet = c => (c.type === 'kitchenCabinet' || c.type === 'kitchenIsland') && !c.host && !c.elevation && c.position
 
   for (const sink of doc.items || []) {
     if (sink.type !== 'kitchenSink' || sink.host || !sink.position) continue
-    const over = (doc.worktops || []).find(w => levelOf(w) === levelOf(sink) && insideRing(sink.position, w.polygon.outer))
-    if (!over) continue
-    const top = over.elevation ?? 0.9
-    // the cabinet it stands in; where it stands across two of a run, the two as one
-    const near = items.filter(c => isCabinet(c) && levelOf(c) === levelOf(sink))
-    const crossed = near.filter(c => { const f = square(sink, c); return f && Math.abs(f.across) < c.depth / 2 && Math.min(c.width / 2, f.along + f.w / 2) - Math.max(-c.width / 2, f.along - f.w / 2) > 0.01 })
-    let cab = crossed[0], gone = cab ? [cab] : []
-    for (const c of crossed.slice(1)) {
-      const one = joined(cab, c)
-      if (one) { cab = one; gone.push(c) }
-    }
-    if (cab && !frameIn(sink, cab)) { cab = undefined; gone = [] }
+    const tops = (doc.worktops || []).filter(w => levelOf(w) === levelOf(sink) && overlaps(rectangle(sink.position, sink.width, sink.depth, sink.rotation ?? 0), w.polygon.outer))
+    if (!tops.length) continue
+    const top = Math.max(...tops.map(w => w.elevation ?? 0.9))
+    // The base cabinets on its ground, each in its own frame; it is placed by the
+    // one it stands in most. A taller unit beside it is no part of its run.
+    const crossed = items.filter(c => (c.type === 'kitchenCabinet' || c.type === 'kitchenIsland') && !c.host && c.position && (c.elevation ?? 0) <= PLINTH && levelOf(c) === levelOf(sink) && (c.elevation ?? 0) + (c.height ?? 0) <= top + 0.05)
+      .map(c => ({ c, f: square(sink, c) })).filter(({ c, f }) => f && common(f.along, f.w, c.width) > 0.01 && common(f.across, f.d, c.depth) > 0.01)
+      .sort((p, q) => common(q.f.along, q.f.w, q.c.width) - common(p.f.along, p.f.w, p.c.width))
 
     let unit = { ...sink, height: top }
     delete unit.elevation
-    let pieces = []
-    if (cab) {
-      const { u, v, along, across, w, d, quarter } = frameIn(sink, cab)
-      // the cabinet's extent, and the sink's within it with narrow strips taken in
-      const W = cab.width / 2, D = cab.depth / 2
-      const take = (lo, hi, end) => [lo + end < STRIP ? -end : lo, end - hi < STRIP ? end : hi]
-      const [a, b] = take(Math.max(-W, along - w / 2), Math.min(W, along + w / 2), W)
-      const [f, k] = take(Math.max(-D, across - d / 2), Math.min(D, across + d / 2), D)
-      const at = (x, y) => [r4(cab.position[0] + u[0] * x + v[0] * y), r4(cab.position[1] + u[1] * x + v[1] * y)]
-      const box = (x0, x1, y0, y1) => ({ position: at((x0 + x1) / 2, (y0 + y1) / 2), width: r4(x1 - x0), depth: r4(y1 - y0) })
-      const sizes = box(a, b, f, k)
-      unit = { ...unit, position: sizes.position, width: quarter ? sizes.depth : sizes.width, depth: quarter ? sizes.width : sizes.depth }
-      pieces = [[-W, a, -D, D], [b, W, -D, D], [a, b, -D, f], [a, b, k, D]].filter(([x0, x1, y0, y1]) => x1 - x0 > EPS && y1 - y0 > EPS).map(p => box(...p))
+    if (crossed.length) {
+      const { c: cab, f } = crossed[0], { u, v } = f
+      // how far the run goes, its cabinets that line up with this one, the deepest of them
+      let W0 = -cab.width / 2, W1 = cab.width / 2, D0 = -cab.depth / 2, D1 = cab.depth / 2
+      for (const { c } of crossed.slice(1)) {
+        const g = square(c, cab)
+        if (g && Math.abs(Math.abs(g.across) + g.d / 2 - cab.depth / 2) < STRIP) { W0 = Math.min(W0, g.along - g.w / 2); W1 = Math.max(W1, g.along + g.w / 2); D0 = Math.min(D0, g.across - g.d / 2); D1 = Math.max(D1, g.across + g.d / 2) }
+      }
+      const take = (lo, hi, from, to) => { lo = Math.max(from, lo); hi = Math.min(to, hi); return [lo - from < STRIP ? from : lo, to - hi < STRIP ? to : hi] }
+      const [a, b] = take(f.along - f.w / 2, f.along + f.w / 2, W0, W1), [g, k] = take(f.across - f.d / 2, f.across + f.d / 2, D0, D1)
+      const x = (a + b) / 2, y = (g + k) / 2
+      unit = { ...unit, position: [r4(cab.position[0] + u[0] * x + v[0] * y), r4(cab.position[1] + u[1] * x + v[1] * y)], width: r4(f.quarter ? k - g : b - a), depth: r4(f.quarter ? b - a : k - g) }
     }
     const ring = rectangle(unit.position, unit.width, unit.depth, unit.rotation ?? 0)
-    const tried = [...(cuts.get(over.id) ?? []), ring]
-    if (!worktopPieces(over.polygon.outer, tried).cut) continue // not in line with it: left as it was
-    cuts.set(over.id, tried)
-    fitted.set(sink.id, over.id)
+    const tried = tops.map(w => [w, [...(cuts.get(w.id) ?? []), ring]])
+    if (tried.some(([w, t]) => !worktopPieces(w.polygon.outer, t).cut)) { hidden.push(sink.id); continue } // not in line with it: left as it was
+    for (const [w, t] of tried) cuts.set(w.id, t)
+    fitted.set(sink.id, { width: sink.width, depth: sink.depth })
+    const cut = new Map(crossed.map(({ c }) => [c, less(c, unit)]))
     items = items.flatMap(it => {
       if (it.id === sink.id) return [unit]
-      if (it !== gone[0]) return gone.includes(it) ? [] : [it]
+      const pieces = cut.get(it)
+      if (!pieces) return [it]
       return pieces.map((p, i) => {
-        const id = i ? fresh(cab.id) : cab.id
-        if (i) partOf.set(id, partOf.get(cab.id) ?? cab.id)
-        return { ...cab, ...p, id }
+        const id = i ? fresh(it.id) : it.id
+        if (i) partOf.set(id, partOf.get(it.id) ?? it.id)
+        return { ...it, ...p, id }
       })
     })
   }
-  return { doc: fitted.size ? { ...doc, items } : doc, cuts, partOf, fitted }
+  return { doc: fitted.size ? { ...doc, items } : doc, cuts, partOf, fitted, hidden }
 }
 
-// The sink in the cabinet's own frame (x along its width, y towards its back), when
-// its centre is within the cabinet and it is square to it; else null.
-function frameIn (sink, cab) {
-  const f = square(sink, cab)
-  return f && Math.abs(f.along) < cab.width / 2 && Math.abs(f.across) < cab.depth / 2 ? f : null
+const PLINTH = 0.2 // m, the highest a base cabinet stands off the floor
+// How much of a cabinet's extent `size`, centred on 0, a span `wide` centred on `at` covers.
+const common = (at, wide, size) => Math.min(size / 2, at + wide / 2) - Math.max(-size / 2, at - wide / 2)
+
+// Whether a sink's rectangle lies over a worktop: its centre, or well inside a corner.
+function overlaps (ring, outer) {
+  const c = [(ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2]
+  return [c, ...ring.map(p => [c[0] + (p[0] - c[0]) * 0.9, c[1] + (p[1] - c[1]) * 0.9])].some(p => insideRing(p, outer))
 }
 
-// Two cabinets as one when they stand end to end in one line, alike; else null.
-function joined (p, q) {
-  const f = square(q, p), NEAR = 0.005
-  if (!f || p.type !== q.type || (p.rotation ?? 0) !== (q.rotation ?? 0) || Math.abs(p.depth - q.depth) > NEAR || Math.abs((p.height ?? 0) - (q.height ?? 0)) > NEAR) return null
-  if (Math.abs(f.across) > NEAR || Math.abs(Math.abs(f.along) - (p.width + q.width) / 2) > NEAR) return null
-  const lo = Math.min(-p.width / 2, f.along - q.width / 2), hi = Math.max(p.width / 2, f.along + q.width / 2), mid = (lo + hi) / 2
-  return { ...p, position: [r4(p.position[0] + f.u[0] * mid), r4(p.position[1] + f.u[1] * mid)], width: r4(hi - lo) }
+// What is left of a cabinet once the sink unit takes its ground: up to four boxes.
+function less (cab, unit) {
+  const f = square(unit, cab), { u, v } = f, W = cab.width / 2, D = cab.depth / 2
+  const a = Math.max(-W, f.along - f.w / 2), b = Math.min(W, f.along + f.w / 2), g = Math.max(-D, f.across - f.d / 2), k = Math.min(D, f.across + f.d / 2)
+  if (b - a < THIN || k - g < THIN) return [cab]
+  return [[-W, a, -D, D], [b, W, -D, D], [a, b, -D, g], [a, b, k, D]].filter(([x0, x1, y0, y1]) => x1 - x0 > THIN && y1 - y0 > THIN).map(([x0, x1, y0, y1]) => {
+    const x = (x0 + x1) / 2, y = (y0 + y1) / 2
+    return { position: [r4(cab.position[0] + u[0] * x + v[0] * y), r4(cab.position[1] + u[1] * x + v[1] * y)], width: r4(x1 - x0), depth: r4(y1 - y0) }
+  })
 }
 
+// An item in a cabinet's own frame (x along its width, y towards its back), when it
+// is square to it: its centre, its size in that frame, and whether it is a quarter
+// turn round; else null.
 function square (sink, cab) {
   const turn = (((sink.rotation ?? 0) - (cab.rotation ?? 0)) % 90 + 90) % 90
   if (Math.min(turn, 90 - turn) > 0.5) return null

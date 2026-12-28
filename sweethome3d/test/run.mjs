@@ -1241,6 +1241,31 @@ test('worktops: a sink across two cabinets, in a gap, standing in a run, or with
   }
 })
 
+test('worktops: what a sink is cut out of keeps its own look, whatever order it is listed in; a worktop no bigger than the sink goes; joints and plinths do not matter', () => {
+  const cab = (id, x, more) => ({ id, type: 'kitchenCabinet', position: [x, 0], width: 1, depth: 0.6, height: 0.87, ...more })
+  const sink = (x, more) => ({ id: 'sink', type: 'kitchenSink', position: [x, 0], width: 0.8, depth: 0.5, height: 0.2, elevation: 0.7, ...more })
+  const top = (id, x0, x1) => ({ id, polygon: { outer: [[x0, -0.3], [x1, -0.3], [x1, 0.3], [x0, 0.3]] } })
+  const write = (items, worktops) => { const r = toSh3d({ openfloorplan: '0.0.1', metadata: { name: 'S' }, items, worktops }); return { ...r, els: homeOf(r.xml).children.filter(c => c.name === 'pieceOfFurniture').map(c => c.attrs) } }
+  const span = a => [(+a.x - a.width / 2).toFixed(1), (+a.x + a.width / 2).toFixed(1)].map(Number)
+  const clear = (els, name) => { const s = els.find(a => a.catalogId === 'eTeks#sink'), [p, q] = span(s); for (const a of els) if (a !== s) { const [r, t] = span(a); assert(t <= p + 0.1 || r >= q - 0.1, `${name}: ${a.id} at ${r}..${t} is in the sink at ${p}..${q}`) } }
+
+  const two = write([cab('a', -0.5, { finish: { color: '#ff0000' } }), cab('b', 0.5, { name: 'Blue', finish: { color: '#0000ff' } }), sink(0)], [top('t', -1, 1)])
+  clear(two.els, 'two')
+  assertEqual(two.els.filter(a => /^[ab]$/.test(a.id)).map(a => [a.id, a.name, a.color, ...span(a)]), [['a', 'kitchenCabinet', 'FFFF0000', -100, -40], ['b', 'Blue', 'FF0000FF', 40, 100]], 'two cabinets, each still itself')
+
+  const tall = cab('tall', -0.7, { width: 0.6, height: 2.2 }), base = cab('base', 0.6, { width: 2 }), shallow = cab('shallow', -0.9, { depth: 0.58 })
+  for (const list of [[tall, base], [base, tall]]) { const r = write([...list, sink(0.05)], [top('t', -0.4, 1.6)]); clear(r.els.filter(a => a.id !== 'tall'), `tall unit listed ${list.indexOf(tall)}`); assertEqual(+r.els.find(a => a.id === 'tall').width, 60, 'the tall unit is whole') }
+  clear(write([shallow, base, sink(-0.4)], [top('t', -1.4, 1.6)]).els, 'a shallower neighbour')
+  clear(write([cab('p', 0, { width: 3, elevation: 0.1, height: 0.77 }), sink(0)], [top('t', -1.5, 1.5)]).els, 'on a plinth')
+  clear(write([cab('r', 0, { width: 3 }), sink(0)], [top('t', -1.5, 0), top('u', 0, 1.5)]).els, 'a worktop joint at the sink')
+
+  const own = write([sink(0, { width: 0.6, depth: 0.6 })], [top('t', -0.3, 0.3)])
+  assertEqual(own.els.map(a => a.id), ['sink'], 'a worktop the size of its sink')
+  assert(own.entries.some(e => e.kind === 'lost' && e.elementId === 't'), 'and that is said')
+  const skew = write([sink(0)], [{ id: 't', polygon: { outer: [[-1, -0.3], [1, -0.3], [1, 0.1], [0.8, 0.3], [-1, 0.3]] } }])
+  assert(skew.entries.some(e => e.elementId === 'sink' && /bowl is hidden/.test(e.text)), 'a sink left hidden is said')
+})
+
 test('worktops: a label on a cabinet cut round a sink stays where it was, even when the sink takes the whole cabinet', () => {
   for (const width of [3, 0.7]) {
     const doc = { openfloorplan: '0.0.1', metadata: { name: 'Label' }, items: [

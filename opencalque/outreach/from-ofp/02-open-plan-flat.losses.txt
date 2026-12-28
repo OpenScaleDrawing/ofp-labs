@@ -7,7 +7,7 @@ w4: the finishes of the wall's faces are not converted: OpenCalque gives a wall 
 room-kitchen: the room's use (kitchen) is not converted: OpenCalque rooms have a name only
 room-living: the room's use (living) is not converted: OpenCalque rooms have a name only
 window-kitchen: a top-hung window: OpenCalque has no such window, so it is drawn as a fixed window, shut
-worktop-1: the worktop is cut round the sink unit "sink-1", which has a worktop of its own, so it is drawn as 1 rectangular worktops round it; converted back to OFP, they become 1 worktops
+worktop-1: the worktop is cut round the sink unit "sink-1", which has a worktop of its own, so it is drawn as one rectangular worktop beside it; converted back to OFP, it becomes one worktop
 worktop-1: its tags ("Furniture") are not converted: OpenCalque has no tags
 worktop-1: the worktop's finish is not converted
 cab-1: its tags ("Furniture") are not converted: OpenCalque has no tags

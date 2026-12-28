@@ -130,7 +130,7 @@ function swungOpen (catalogId, { pw, pd, open, front }) {
 
 export function convert (doc, { roomOutline = findOutline, flipSash = false } = {}) {
   if (!doc || typeof doc !== 'object' || typeof doc.openfloorplan !== 'string') throw new Error('not an OFP document (no "openfloorplan" version)')
-  const { doc: ready, cuts, partOf, fitted } = fitSinks(doc)
+  const { doc: ready, cuts, partOf, fitted, hidden } = fitSinks(doc)
   const given = doc // labels hang on the plan's own items, not on what a cabinet is cut into
   doc = ready
   const notes = [], entries = []
@@ -288,6 +288,9 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
     if (itemHeightDefaulted(it)) note('changed', it.id, `Item "${it.id}" has no height, so it is written ${fmt(itemHeight(it) * 100)} cm high${itemHeight({ type: it.type }) !== 0.8 ? ', a usual height for its type' : ''}.`)
     const { height: itHeight, under } = fitted.has(it.id) ? { height: it.height } : itemHeightUnderWorktops(it, doc, place)
     if (fitted.has(it.id)) lose('The sink is written as a whole unit up to the worktop\'s top, with the cabinet and the worktop cut round it, so that its bowl shows', it.id)
+    const plan = fitted.get(it.id)
+    if (plan && (Math.abs(plan.width - it.width) > 0.001 || Math.abs(plan.depth - it.depth) > 0.001)) lose('The sink is written at the size of the gap it stands in', it.id, { suffix: `${fmt(it.width)} × ${fmt(it.depth)} m for ${fmt(plan.width)} × ${fmt(plan.depth)} m` })
+    if (hidden.includes(it.id)) lose('The worktop over the sink could not be cut round it, as it is not made of rectangles in line with it, so the bowl is hidden', it.id)
     if (under) lose('The item is cut down to the underside of the worktop over it', it.id, { suffix: `under ${under}` })
     if (it.vendor !== undefined && it.vendor !== 'sweethome3d') lose('The other software\'s catalogue piece is not kept; the item is written as the Sweet Home 3D catalogue\'s piece for its type', it.id)
     if (it.finish?.material) lose('The item\'s material is not kept; only its color is written', it.id)
@@ -334,6 +337,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
   for (const wt of doc.worktops || []) {
     const top = wt.elevation ?? 0.9, t = wt.thickness ?? 0.03
     const { rects, exact } = worktopPieces(wt.polygon.outer, cuts.get(wt.id))
+    if (!rects.length) { lose('The worktop is no bigger than the sink set in it, whose unit has its own, so it is not written', wt.id, { kind: 'lost' }); continue }
     if (!exact) lose('The worktop is written as a plain box over the rectangle around its outline; read back into OFP, it is an item', wt.id)
     else if (rects.length > 1) lose(`The worktop is written as ${rects.length} plain boxes side by side, one for each rectangle of its outline; read back into OFP, they are ${rects.length} items`, wt.id)
     else lose('The worktop is written as a plain box; read back into OFP, it is an item', wt.id)

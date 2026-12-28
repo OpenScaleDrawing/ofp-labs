@@ -178,8 +178,9 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   "Slab" structure, with each landing a slab at its height (winders left out;
   no landings on a level with a floor of its own, which a slab would cut);
 - dining chairs at a table's long sides: OpenCalque's table cannot be drawn
-  without chairs, so it draws them, spaced its own way and as many to each side,
-  and the plan's are left out (chairs at its ends are kept);
+  without chairs, so the table draws the plan's, spaced its own way and as many
+  to each side, and they are not objects of their own (chairs at its ends are;
+  one the table has no room for is left out);
 - an oven inside a tall kitchen cabinet: drawn as a section of OpenCalque's
   tall unit, not as an object of its own;
 - worktops that are not rectangles: drawn as rectangles side by side where

@@ -191,8 +191,10 @@ class Writer {
 
   // Items OpenCalque draws as part of another, found before anything is
   // written: the chairs a table draws for itself, and an oven built into a tall
-  // kitchen cabinet. Each such item is left out, said in `partOf`. Items another
-  // tool made count; only OpenCalque's own, which go back as they were, do not.
+  // kitchen cabinet. Each such item gets no object of its own; `partOf` holds its
+  // entry: 'changed', as it is still drawn, or 'lost' for a chair its table has no
+  // room for. Items another tool made count; only OpenCalque's own, which go back
+  // as they were, do not.
   groupItems() {
     this.partOf = new Map()
     this.seats = new Map()
@@ -223,7 +225,7 @@ class Writer {
         const below = mm(oven.elevation ?? 0) - PLINTH
         if (below >= 50) sections.push({ type: 'Door', height: below })
         sections.push({ type: 'Oven', height: mm(oven.height ?? 0.6) }, { type: 'Door', height: 0 })
-        this.partOf.set(oven.id, `an oven built into the tall kitchen cabinet "${unit.id}": OpenCalque draws it as a section of that tall unit, not as an object of its own`)
+        this.partOf.set(oven.id, ['changed', `an oven built into the tall kitchen cabinet "${unit.id}": OpenCalque draws it as a section of that tall unit, not as an object of its own`])
       }
       this.tallUnits.set(unit.id, sections)
     }
@@ -247,10 +249,10 @@ class Writer {
       const n = Math.max(1, Math.min(Math.max(...sides.map((side) => side.length)), Math.floor(length / CHAIR_WIDTH)))
       this.seats.set(table.id, 2 * n)
       for (const side of sides) {
-        side.slice(n).forEach(({ c }) => this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table draws its own chairs, and has room for ${n} on this side, so this one is left out`))
+        side.slice(n).forEach(({ c }) => this.partOf.set(c.id, ['lost', `a dining chair at the table "${table.id}": OpenCalque's table draws its own chairs, and has room for ${n} on this side, so this one is left out`]))
         side.slice(0, n).forEach(({ c, p }, k) => {
           const off = Math.round(Math.abs(p.x - ((k + 0.5) * length) / n))
-          this.partOf.set(c.id, `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`)
+          this.partOf.set(c.id, ['changed', `a dining chair at the table "${table.id}": OpenCalque's table always draws its own chairs, so this one is drawn by the table${off ? `, ${off} mm from where the plan puts it` : ''}, not as an object of its own`])
         })
       }
       if (2 * n !== near.length) note(table.id, `OpenCalque's table draws as many chairs on each long side: ${2 * n} in all, where the plan has ${near.length}`)
@@ -665,7 +667,7 @@ class Writer {
     const i = lengthways(given)
     // Drawn by another object: a chair its table draws, an oven its tall unit holds.
     const part = this.partOf.get(i.id)
-    if (part) return this.entry('lost', i.id, part)
+    if (part) return this.entry(part[0], i.id, part[1])
     let position = i.position
     let rotation = i.rotation ?? 0
     let parent = this.parentOf(i)

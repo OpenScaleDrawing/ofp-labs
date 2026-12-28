@@ -25,7 +25,7 @@ export default [
   {
     // OpenCalque's table draws max(1, floor(seats / 2)) chairs on each long
     // side whatever its seats (warehouse furniture.json, furn.table).
-    name: "a table with the plan's chairs where OpenCalque's table draws its own: the table draws them, and they are left out",
+    name: "a table with the plan's chairs where OpenCalque's table draws its own: the table draws them, and they are reported as changed, not lost",
     async run() {
       const chair = (id, x, y, rotation) => ({ id, type: 'diningChair', position: [x, y], width: 0.45, depth: 0.5, ...(rotation ? { rotation } : {}) })
       const ofp = plan({
@@ -38,7 +38,7 @@ export default [
       const { lists, doc, node } = written(ofp)
       equal(node('t').props.seats, 4, 'the table draws four chairs')
       equal(['c1', 'c2', 'c3', 'c4', 'far'].map((id) => !!node(id)), [false, false, false, false, true], 'which chairs are written')
-      for (const id of ['c1', 'c2', 'c3', 'c4']) equal(lists.entries.filter((e) => e.elementId === id).map((e) => e.kind), ['lost'], `${id}: entry`)
+      for (const id of ['c1', 'c2', 'c3', 'c4']) equal(lists.entries.filter((e) => e.elementId === id).map((e) => e.kind), ['changed'], `${id}: entry`)
       ok(lists.losses.some((l) => /^c1: a dining chair at the table "t": OpenCalque's table always draws its own chairs/.test(l)), lists.losses.join('\n'))
       await passes(doc, 'table')
 
@@ -51,6 +51,9 @@ export default [
       const odd = written(plan({ items: [table, chair('c1', 3.2, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.2, 6.3)] }))
       equal([odd.node('t').props.seats, ...['c1', 'c2', 'c3'].map((id) => !!odd.node(id))], [6, false, false, false], 'three chairs on one side')
       ok(odd.lists.losses.some((l) => /^t: OpenCalque's table draws as many chairs on each long side: 6 in all, where the plan has 3/.test(l)), odd.lists.losses.join('\n'))
+      // A chair the table has no room for is not drawn at all, so it is lost.
+      const full = written(plan({ items: [{ ...table, width: 1 }, chair('c1', 3.3, 6.3), chair('c2', 3.7, 6.3), chair('c3', 4.1, 6.3)] }))
+      equal([full.node('t').props.seats, ...['c1', 'c2', 'c3'].map((id) => full.lists.entries.filter((e) => e.elementId === id).map((e) => e.kind).join())], [4, 'changed', 'changed', 'lost'], 'three chairs where two fit')
     },
   },
   {
@@ -111,7 +114,7 @@ export default [
       equal(node('tower').kind, 'arch.tallunit', 'kind')
       equal(node('tower').props, { width: 600, depth: 600, height: 2200, contents: 'Oven', sections: [{ type: 'Door', height: 700 }, { type: 'Oven', height: 600 }, { type: 'Door', height: 0 }] }, 'its sections: from its 100 mm plinth up, the oven at 0.8 m')
       equal(node('oven'), undefined, 'the oven is not an object of its own')
-      equal(lists.entries.filter((e) => e.elementId === 'oven').map((e) => e.kind), ['lost'], 'oven entry')
+      equal(lists.entries.filter((e) => e.elementId === 'oven').map((e) => e.kind), ['changed'], 'oven entry')
       equal([node('plain').kind, node('plain').props.contents, node('plain').props.sections], ['arch.tallunit', 'Doors', undefined], 'a tall cabinet with nothing in it')
       await passes(doc, 'tall units')
     },

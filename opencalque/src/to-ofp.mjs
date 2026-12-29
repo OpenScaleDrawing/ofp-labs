@@ -542,6 +542,11 @@ class Converter {
         if (op.glazed) el.glazed = true
         if (props.type === 'Single') el.hingeEnd = jamb(props.hinge === 'Left')
         if (SLIDING_DOORS.has(props.type)) el.hingeEnd = jamb(props.slide === 'Left')
+        // A garage door, written as a pocket door because OpenCalque has none (to-opencalque.mjs).
+        if (props.type === 'Pocket' && ['verticalSliding', 'rollUp'].includes(node.meta?.ofp?.risingDoor)) {
+          el.operation = node.meta.ofp.risingDoor
+          delete el.hingeEnd
+        }
         el.swingSide = side
         if (op.operation === 'swing' && props.angle !== 90) el.openAngle = props.angle
         if (op.operation === 'sliding') el.openFraction = roundTo(Math.min(100, Math.max(0, props.opened)) / 100, 0.001)

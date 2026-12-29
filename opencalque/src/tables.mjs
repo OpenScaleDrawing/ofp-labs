@@ -320,6 +320,10 @@ export function doorTypeOf(operation = 'swing', leaves = 1) {
     case 'pocket': return { type: 'Pocket' }
     case 'sliding': return { type: 'Sliding' }
     case 'slidingFace': return { type: leaves >= 2 ? 'Double sliding on wall' : 'Sliding on wall' }
+    // Garage doors. OpenCalque has none, and opens every swing door at least 5
+    // degrees: its pocket door is a solid panel, shut, within the wall.
+    case 'verticalSliding':
+    case 'rollUp': return { type: 'Pocket', rising: true }
     default: return { type: leaves >= 2 ? 'Double' : 'Single', nearest: true }
   }
 }

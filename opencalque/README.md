@@ -177,6 +177,9 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   is that of the finish it got;
 - door and window operations OpenCalque has no type for, drawn as the nearest
   (top-hung and sash windows as fixed windows, shut);
+- garage doors (up-and-over and roll-up), drawn as pocket doors: a solid panel,
+  shut, in the middle of the wall, marked in its `meta` so that it reads back as
+  what it was. The plan also shows, dashed, where a pocket door would slide to;
 - glazed swing doors: OpenCalque glazes only its sliding doors, so one is
   written as a casement window from the floor, a pane for each leaf, shut,
   marked in its `meta` so that it reads back as a glazed door (without the

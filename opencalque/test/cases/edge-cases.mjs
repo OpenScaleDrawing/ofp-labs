@@ -34,6 +34,26 @@ const drawing = (opening) => ({
 
 export default [
   {
+    name: 'garage doors are written shut, as pocket doors, reported, and read back as what they were; a pocket door stays one',
+    async run() {
+      const checks = await spec()
+      for (const [operation, words] of [['verticalSliding', 'an up-and-over door'], ['rollUp', 'a roll-up door']]) {
+        const { lists, doc } = written(room([
+          { id: 'garage', wall: 'w', kind: 'door', position: 1.5, width: 2.6, height: 2.2, operation, swingSide: 'right' },
+        ]))
+        equal(doc.nodes.garage.props.type, 'Pocket', `${operation}: a panel within the wall`)
+        ok(lists.losses.some((l) => l.startsWith(`garage: ${words}: OpenCalque has no such door, so it is drawn shut`)), `${operation}: reported, got ${lists.losses.join(' | ')}`)
+        equal(checkOpenCalque(doc, checks).errors, [], `${operation}: valid OpenCalque`)
+        const { ofp } = toOfp(doc)
+        const back = ofp.openings.find((o) => o.id === 'garage')
+        equal([back.operation, back.width, back.hingeEnd], [operation, 2.6, undefined], `${operation}: read back`)
+        equal(checkOfp(ofp, checks).errors, [], `${operation}: valid OFP`)
+      }
+      const { doc } = written(room([{ id: 'pocket', wall: 'w', kind: 'door', position: 1.5, width: 0.8, operation: 'pocket' }]))
+      equal([doc.nodes.pocket.meta, toOfp(doc).ofp.openings[0].operation], [undefined, 'pocket'], 'a pocket door')
+    },
+  },
+  {
     name: 'windows OpenCalque has no type for are written shut, as fixed windows, and reported',
     async run() {
       const words = { topHung: 'a top-hung window', bottomHung: 'a bottom-hung window', pivot: 'a pivot window', verticalSliding: 'a vertical sliding (sash) window' }

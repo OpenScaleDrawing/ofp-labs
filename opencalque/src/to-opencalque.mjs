@@ -524,6 +524,7 @@ class Writer {
 
     const lost = Object.keys(OPENING_PROPERTIES).filter((k) => o[k] !== undefined)
     let glazedDoor = false
+    let risingDoor = false
     if (o.kind === 'window') {
       kind = 'arch.window'
       const { type, nearest } = windowTypeOf(o.operation)
@@ -546,10 +547,15 @@ class Writer {
       } else Object.assign(props, { type: 'Opening only', height: mm(o.height ?? 2) })
     } else {
       if (o.kind === 'gate') this.entry('changed', o.id, 'a gate: OpenCalque has no gates, so it is drawn as a door')
-      const { type, nearest } = doorTypeOf(o.operation, o.leaves ?? 1)
+      const { type, nearest, rising } = doorTypeOf(o.operation, o.leaves ?? 1)
       // A glazed one becomes a window below, and is reported there, once.
       const glazedSwing = o.glazed && (type === 'Single' || type === 'Double')
       if (nearest && !glazedSwing) this.entry('changed', o.id, `${article(`${operationWords(o.operation)} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn as a ${type === 'Double' ? 'double' : 'single'} swing door`)
+      if (rising) {
+        // `meta` says what it was, so it can be read back as that.
+        risingDoor = true
+        this.entry('changed', o.id, `${article(`${o.operation === 'rollUp' ? 'roll-up' : 'up-and-over'} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn shut, as a pocket door, whose dashed outline beside it on the plan is where one would slide to`)
+      }
       props.type = type
       props.height = mm(o.height ?? 2)
       if (o.sillHeight) props.sillHeight = mm(o.sillHeight)
@@ -583,6 +589,7 @@ class Writer {
     const kept = o.extensions?.opencalque?.kind === kind ? o.extensions.opencalque.props ?? {} : {}
     const node = { ...this.base(o, 'openings', wall.parent, 'parametric'), kind, props: { ...validProps(kind, kept, OPENING_DERIVED), ...props } }
     if (glazedDoor) node.meta = { ofp: { glazedDoor: o.kind === 'gate' ? 'gate' : 'door' } }
+    if (risingDoor) node.meta = { ofp: { risingDoor: o.operation } }
     if (!o.tags?.some((t) => t.startsWith?.('layer:'))) node.layer = wall.layer
     const at = sub(centre, place({ x: width / 2, y: 0 }, { x: 0, y: 0, rotation }))
     Object.assign(node, roundPoint(at), rotation ? { rotation } : {})

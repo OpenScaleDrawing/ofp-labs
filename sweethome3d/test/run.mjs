@@ -1605,8 +1605,36 @@ test('items: an appliance standing in a cabinet is a little narrower and a littl
 test('walls: a glass balustrade says it is drawn as a railing with balusters; other walls keep the general line', () => {
   const { notes } = toSh3d(example('06-modern-open-plan-house'))
   assert(notes.includes('A glass balustrade is drawn as the catalogue\'s railing with balusters, which has no glass panel: rail-1, rail-2, rail-3, rail-left, rail-rear, rail-right'), `no note: ${notes.join(' | ')}`)
-  const general = notes.find(n => n.startsWith('The wall\'s material is not kept; only its colors are written: '))
+  const general = notes.find(n => n.startsWith('The wall\'s material is not kept; only its color is written: '))
   assert(general && !/rail-/.test(general) && /g-left/.test(general), `the general line: ${general}`)
+})
+
+test('walls: a face with no finish takes the color of what the wall is made of; the report says only what is lost', () => {
+  const wall = (id, y, more) => ({ id, start: [0, y], end: [4, y], leftWidth: 0.1, rightWidth: 0.1, height: 2.4, ...more })
+  const brick = { material: 'brick', color: '#a4553a' }
+  const doc = { openfloorplan: '0.0.1', walls: [
+    wall('whole', 0, { material: brick }),
+    wall('one', 1, { material: brick, leftFinish: { color: '#ffffff' } }),
+    wall('tiled', 2, { material: brick, leftFinish: { material: 'tile' } }),
+    wall('both', 3, { material: brick, leftFinish: { color: '#ffffff' }, rightFinish: { color: '#eeeeee' } }),
+    wall('plain', 4, { material: { material: 'concrete' } }),
+    wall('painted', 5, { material: { color: '#a4553a' } }),
+    wall('rail', 6, { construction: 'open', material: { material: 'metal', color: '#2f3336' } })
+  ] }
+  const { xml, notes } = toSh3d(doc)
+  const sides = id => { const a = byId(xml, id).attrs; return [a.leftSideColor, a.rightSideColor] }
+  assertEqual(['whole', 'one', 'tiled', 'both', 'plain', 'painted'].map(sides), [
+    ['FFA4553A', 'FFA4553A'], ['FFFFFFFF', 'FFA4553A'], [undefined, 'FFA4553A'], ['FFFFFFFF', 'FFEEEEEE'], [undefined, undefined], ['FFA4553A', 'FFA4553A']
+  ], 'side colors')
+  for (const line of [
+    'The wall\'s material is not kept; only its color is written: whole, one, tiled',
+    'The wall\'s own material and color are not kept, as each of its faces has a finish of its own: both',
+    'The wall\'s material is not kept: plain',
+    'The balustrade\'s material and color are not kept: it is the catalogue\'s railing: rail'
+  ]) assert(notes.includes(line), `no "${line}" in: ${notes.join(' | ')}`)
+  assert(!notes.some(n => /painted/.test(n)), 'a wall with only a color loses nothing')
+  const back = viaSh3d(doc).walls.find(w => w.id === 'whole')
+  assertEqual([back.leftFinish, back.rightFinish], [{ color: '#a4553a' }, { color: '#a4553a' }], 'back: the faces\' finishes')
 })
 
 test('sh3d -> ofp: door, window or doorway, and how it opens, come from the catalogue piece and whether the hole starts at the floor, never the name', () => {

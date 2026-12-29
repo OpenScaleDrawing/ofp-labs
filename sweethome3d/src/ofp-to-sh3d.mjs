@@ -17,7 +17,7 @@ import { FACE_INSET, RIM, BOX, STAIRCASE, STAIRCASE_CLIMB, RAILING, RAILING_LENG
 import {
   levelIndex, wallById, wallCentre, cornerJoins, itemHeightUnderWorktops, joinedCentres, elementLevel, wallHeight, itemPlacement, itemHeight, itemHeightDefaulted, flattenShape,
   labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, alongFromStart, openingHeight, openingSill, stairFootprint, stairRise, stairParts,
-  cabinetAround, BUILT_IN_NARROWER, BUILT_IN_FORWARD
+  cabinetAround, BUILT_IN_NARROWER, BUILT_IN_FORWARD, faceColor
 } from './ofp.mjs'
 import { insideRing, worktopPieces } from './geometry.mjs'
 import { fitSinks } from './sinks.mjs'
@@ -244,7 +244,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       let angle = Math.atan2(-(c.end[1] - c.start[1]), c.end[0] - c.start[0])
       if (angle < 0) angle += 2 * Math.PI
       if (w.material?.material === 'glass') lose('A glass balustrade is drawn as the catalogue\'s railing with balusters, which has no glass panel', w.id)
-      else if (w.material) lose('The wall\'s material is not kept; only its colors are written', w.id)
+      else if (w.material) lose('The balustrade\'s material and color are not kept: it is the catalogue\'s railing', w.id)
       for (const side of ['leftFinish', 'rightFinish']) if (w[side]) lose(`The balustrade's ${side === 'leftFinish' ? 'left' : 'right'}-hand finish is not kept: it is the catalogue's railing`, w.id)
       if (w.connections?.length) lose('The balustrade is not joined to the walls it meets: it is a railing, which Sweet Home 3D does not join', w.id)
       // The catalogue's railing stretches with its width, posts and all, so a
@@ -265,7 +265,8 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       }
       return undefined
     }
-    if (w.material) lose('The wall\'s material is not kept; only its colors are written', w.id)
+    if (w.material?.color && w.leftFinish && w.rightFinish) lose('The wall\'s own material and color are not kept, as each of its faces has a finish of its own', w.id)
+    else if (w.material?.material) lose(`The wall's material is not kept${w.material.color ? '; only its color is written' : ''}`, w.id)
     for (const side of ['leftFinish', 'rightFinish']) if (w[side]?.material) lose(`The material of the wall's ${side === 'leftFinish' ? 'left' : 'right'}-hand face is not kept; only its color is written`, w.id)
     if ((w.leftWidth ?? 0) !== (w.rightWidth ?? 0)) lose('The wall is placed by its center line, so which face it was drawn along is not kept', w.id)
     return el('wall', {
@@ -273,7 +274,7 @@ export function convert (doc, { roomOutline = findOutline, flipSash = false } = 
       wallAtStart: joinTo(w, 'start'), wallAtEnd: joinTo(w, 'end'),
       xStart: X(c.start), yStart: Y(c.start), xEnd: X(c.end), yEnd: Y(c.end),
       height: cm(wallHeight(w, levels)), thickness: cm(c.thickness),
-      leftSideColor: argb(w.leftFinish?.color), rightSideColor: argb(w.rightFinish?.color)
+      leftSideColor: argb(faceColor(w, 'leftFinish')), rightSideColor: argb(faceColor(w, 'rightFinish'))
     })
   }).filter(Boolean)
   if (doc.separators?.length) lose('Room separators are not written, as Sweet Home 3D has none; the rooms they divide are written with their outlines', doc.separators.map(s => s.id), { kind: 'lost' })

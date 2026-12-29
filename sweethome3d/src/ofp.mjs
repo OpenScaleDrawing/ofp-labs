@@ -417,3 +417,9 @@ export function itemHeightUnderWorktops (item, doc, place) {
   }
   return { height, under }
 }
+
+// The color of a wall's face ('leftFinish' or 'rightFinish'): its finish's, or,
+// where the face has no finish, that of what the wall is made of. A finish
+// covers the wall, so one with no color does not show the wall's. (An open wall is
+// written as a railing, which takes no color.)
+export const faceColor = (wall, side) => (wall[side] ? wall[side].color : wall.material?.color)

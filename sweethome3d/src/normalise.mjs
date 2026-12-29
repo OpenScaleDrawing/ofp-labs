@@ -10,7 +10,7 @@
 
 import {
   levelIndex, wallById, joinedCentres, itemHeightUnderWorktops, elementLevel, wallHeight, openingCentre, openingHeight, openingSill, itemPlacement, itemHeight,
-  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround
+  flattenShape, stairFootprint, rectangle, labelPosition, dimensionEnds, xmlId, mod360, LINE_WIDTH, cabinetAround, faceColor
 } from './ofp.mjs'
 import { ringArea, worktopPieces } from './geometry.mjs'
 import { fitSinks } from './sinks.mjs'
@@ -83,7 +83,7 @@ export function normalise (given, { roomOutline = findOutline } = {}) {
   const { centres } = joinedCentres(doc)
   for (const w of doc.walls || []) {
     const c = centres.get(w.id)
-    out.walls[id(w.id)] = { level: lvl(w.level), start: c.start, end: c.end, thickness: c.thickness, height: wallHeight(w, levels), leftColor: w.leftFinish?.color, rightColor: w.rightFinish?.color }
+    out.walls[id(w.id)] = { level: lvl(w.level), start: c.start, end: c.end, thickness: c.thickness, height: wallHeight(w, levels), ...(w.construction === 'open' ? {} : { leftColor: faceColor(w, 'leftFinish'), rightColor: faceColor(w, 'rightFinish') }) }
     for (const j of w.connections || []) {
       if (!j.toEnd || !walls.has(j.to)) continue
       // an open wall is written as a railing piece, which joins nothing

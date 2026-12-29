@@ -170,9 +170,10 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   gets the finish seen from indoors (a face with none of its own shows what the
   wall is made of). Where both faces are indoors and differ, it gets what the
   wall is made of, or, if that is not said, the finish of the face that has one,
-  or of the one with more of its length indoors. Indoors is a space the walls
-  close with a room in it, so not a walled garden, and not a room with a gap of
-  more than a few centimetres in its walls. The rest is left out, and the wall's hatching on the plan
+  or of the one with more of its length indoors. Indoors is a space the walls and
+  separators close with a room in it, so not a walled garden, and not a room
+  with a gap of more than a few centimetres round it; for a wall in no listed
+  room, it is any space they close. The rest is left out, and the wall's hatching on the plan
   is that of the finish it got;
 - door and window operations OpenCalque has no type for, drawn as the nearest
   (top-hung and sash windows as fixed windows, shut);

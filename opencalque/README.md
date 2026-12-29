@@ -166,7 +166,12 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   wall, as OpenCalque's railings take none;
 - walls whose two widths differ and are both non-zero (the line moves to the
   middle, the faces stay);
-- per-face finishes;
+- a finish for each face of a wall: OpenCalque gives a wall one material, so it
+  gets the finish seen from indoors (a face with none of its own shows what the
+  wall is made of). Where both faces are indoors and differ, it gets what the
+  wall is made of, or, if that is not said, the finish of the face with more of
+  its length indoors. The rest is left out, and the wall's hatching on the plan
+  is that of the finish it got;
 - door and window operations OpenCalque has no type for, drawn as the nearest
   (top-hung and sash windows as fixed windows, shut);
 - glazed swing doors: OpenCalque glazes only its sliding doors, so one is

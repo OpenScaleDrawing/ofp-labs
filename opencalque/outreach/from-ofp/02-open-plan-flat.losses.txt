@@ -1,9 +1,9 @@
 the file's "description" entry in its metadata is not converted: OpenCalque keeps only a drawing's name, author, client and project
 the plan's saved views (Everything, Empty flat, No appliances) are not converted: OpenCalque has no views of this kind
-w1: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
-w2: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
-w3: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
-w4: the finishes of the wall's faces are not converted: OpenCalque gives a wall one material
+w1: OpenCalque gives a wall one material, so this one is drawn in color #f2efe8 on both sides, the finish of its indoor face
+w2: OpenCalque gives a wall one material, so this one is drawn in color #f2efe8 on both sides, the finish of its indoor face
+w3: OpenCalque gives a wall one material, so this one is drawn in color #f2efe8 on both sides, the finish of its indoor face
+w4: OpenCalque gives a wall one material, so this one is drawn in tile (#dfe6e9) on both sides, the finish of its indoor face
 room-kitchen: the room's use (kitchen) is not converted: OpenCalque rooms have a name only
 room-living: the room's use (living) is not converted: OpenCalque rooms have a name only
 window-kitchen: a top-hung window: OpenCalque has no such window, so it is drawn as a fixed window, shut

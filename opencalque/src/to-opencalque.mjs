@@ -382,7 +382,7 @@ class Writer {
     }
     Object.assign(node, { a, b })
     if (typeof w.height === 'number') node.height = mm(w.height)
-    const material = this.materialFor(w.material)
+    const material = this.materialFor(w.construction === 'open' ? w.material : this.wallFinish(w))
     if (material) node.material = material
     if (w.construction !== 'open' && w.extensions?.opencalque?.railing === 'solid') Object.assign(node, { railing: true, railingStyle: 'solid' })
     if (w.construction === 'open') {
@@ -396,9 +396,70 @@ class Writer {
         if (!glass) this.entry('changed', w.id, `an open wall (a railing or balustrade): drawn as OpenCalque's railing of posts, a metal handrail on posts with upright bars between them${w.material?.material && w.material.material !== 'metal' ? `, though the plan says it is made of ${w.material.material}` : ''}`)
       }
     }
-    if (w.leftFinish || w.rightFinish) this.entry('changed', w.id, "the finishes of the wall's faces are not converted: OpenCalque gives a wall one material")
+    if (w.construction === 'open' && (w.leftFinish || w.rightFinish)) this.entry('changed', w.id, "the finishes of the wall's faces are not converted: OpenCalque gives a wall one material")
     this.add(node)
     this.walls.set(w.id, { node, ofp: w })
+  }
+
+  // The one finish OpenCalque gives a wall, where OFP can give one to each face
+  // and say what the wall is made of besides. A plan is mostly looked at from
+  // indoors, so it is the finish seen there: a face with none of its own shows
+  // what the wall is made of. Where both faces are indoors and look different,
+  // it is what the wall is made of, or, if that is not said, the finish of the
+  // face with more of its length indoors.
+  wallFinish(w) {
+    if (!w.leftFinish && !w.rightFinish) return w.material
+    const [left, right] = [w.leftFinish ?? w.material, w.rightFinish ?? w.material]
+    const [inLeft, inRight] = this.indoorLengths(w)
+    const same = (f, g) => (f?.material ?? '') === (g?.material ?? '') && (f?.color ?? '') === (g?.color ?? '')
+    // A face with under a tenth of the other's length indoors is an outdoor one.
+    const only = inLeft > 10 * inRight ? left : inRight > 10 * inLeft ? right : null
+    const oneSided = inLeft > 10 * inRight || inRight > 10 * inLeft
+    let used = w.material
+    let why = 'what it is made of'
+    if (same(left, right)) [used, why] = [left, 'the finish of both its faces']
+    else if (oneSided) [used, why] = [only, 'the finish of its indoor face']
+    else if (!used && (inLeft || inRight)) [used, why] = [inRight > inLeft ? right : left, 'the finish of the face with more of its length indoors']
+    const lost = [...new Set([left, right, w.material].filter((f) => f && !same(f, used)).map(finishWords))]
+    if (lost.length || !same(left, right)) {
+      const drawn = used ? `drawn in ${finishWords(used)} on both sides, ${why}` : `drawn with none${oneSided ? ', as its indoor face has none' : ''}`
+      this.entry('changed', w.id, `OpenCalque gives a wall one material, so this one is ${drawn}${lost.length ? `; its ${listWords(lost)} ${lost.length === 1 ? 'is' : 'are'} left out` : ''}`)
+    }
+    return used
+  }
+
+  // How much of each face of a wall is indoors, in m: [left, right].
+  indoorLengths(w) {
+    const parent = this.parentOf(w)
+    this.indoors ??= new Map()
+    if (!this.indoors.has(parent)) this.indoors.set(parent, indoorsOf(this.wallsRound(parent)))
+    const indoors = this.indoors.get(parent)
+    const [dx, dy] = [w.end[0] - w.start[0], w.end[1] - w.start[1]]
+    const long = Math.hypot(dx, dy)
+    if (!long) return [0, 0]
+    const steps = Math.max(1, Math.round(long / INDOOR_CELL))
+    const along = (width) => {
+      let n = 0
+      for (let k = 0; k < steps; k++) {
+        const t = (k + 0.5) / steps
+        if (indoors([w.start[0] + dx * t - (dy / long) * width, w.start[1] + dy * t + (dx / long) * width])) n++
+      }
+      return (n * long) / steps
+    }
+    const off = 2 * indoors.cell
+    return [along((w.leftWidth ?? 0) + off), along(-(w.rightWidth ?? 0) - off)]
+  }
+
+  // The solid walls that stand on a level or rise through it from below.
+  wallsRound(parent) {
+    const level = this.levelOf?.get(parent)
+    return (this.ofp.walls ?? []).filter((w) => {
+      if (!isPlain(w) || w.construction === 'open' || !Array.isArray(w.start) || !Array.isArray(w.end)) return false
+      const own = this.parentOf(w)
+      if (own === parent) return true
+      const under = this.levelOf?.get(own)
+      return !!level && !!under && under.e < level.e && under.e + (typeof w.height === 'number' ? w.height : under.height) > level.e + 0.001
+    })
   }
 
   room(r) {
@@ -946,6 +1007,9 @@ const OPENING_PROPERTIES = {
 const OPERATION_WORDS = { verticalSliding: 'vertical sliding (sash)', topHung: 'top-hung', bottomHung: 'bottom-hung', sideHung: 'side-hung', tiltAndTurn: 'tilt-and-turn', doubleActing: 'double-acting' }
 const operationWords = (op) => OPERATION_WORDS[op] ?? typeWords(op)
 
+// A finish as words: "plaster (#f4f4f2)".
+const finishWords = (f) => (f.material ? `${f.material}${f.color ? ` (${f.color})` : ''}` : `color ${f.color}`)
+
 // "a, b and c".
 const listWords = (words) => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
@@ -1150,6 +1214,54 @@ function inRing([x, y], ring) {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
   }
   return inside
+}
+
+// The size of the squares a level is divided into to tell indoors from outdoors,
+// in m, and how many there may be; a larger level gets larger ones.
+const INDOOR_CELL = 0.05
+const INDOOR_CELLS = 4e6
+
+// Whether a point is indoors: in a space the walls close. Squares a wall stands
+// in are barriers, and what can be reached from outside them all is outdoors.
+function indoorsOf(walls) {
+  const quads = walls.map(({ start: [x, y], end: [u, v], leftWidth = 0, rightWidth = 0 }) => {
+    const long = Math.hypot(u - x, v - y) || 1
+    const [nx, ny] = [-(v - y) / long, (u - x) / long]
+    return [[x + nx * leftWidth, y + ny * leftWidth], [u + nx * leftWidth, v + ny * leftWidth], [u - nx * rightWidth, v - ny * rightWidth], [x - nx * rightWidth, y - ny * rightWidth]]
+  })
+  if (!quads.length) return Object.assign(() => false, { cell: INDOOR_CELL })
+  const [xs, ys] = [0, 1].map((k) => quads.flat().map((p) => p[k]))
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const cell = Math.max(INDOOR_CELL, Math.sqrt(((x1 - x0) * (y1 - y0)) / INDOOR_CELLS), (x1 - x0) / INDOOR_CELLS, (y1 - y0) / INDOOR_CELLS)
+  const [nx, ny] = [Math.ceil((x1 - x0) / cell) + 4, Math.ceil((y1 - y0) / cell) + 4]
+  const at = ([x, y]) => [Math.floor((x - x0) / cell) + 2, Math.floor((y - y0) / cell) + 2]
+  const grid = new Uint8Array(nx * ny) // 1 a wall, 2 outdoors
+  for (const [a, b, c, d] of quads) {
+    // Lines half a square apart, across the wall and along it, leave no gap.
+    const [long, thick] = [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(d[0] - a[0], d[1] - a[1])]
+    const [n, m] = [Math.ceil((2 * long) / cell), Math.ceil((2 * thick) / cell)]
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+      const [s, t] = [n ? i / n : 0, m ? j / m : 0]
+      const [p, q] = at([a[0] + (b[0] - a[0]) * s + (d[0] - a[0]) * t, a[1] + (b[1] - a[1]) * s + (d[1] - a[1]) * t])
+      grid[q * nx + p] = 1
+    }
+  }
+  const stack = [0]
+  grid[0] = 2
+  while (stack.length) {
+    const here = stack.pop()
+    const p = here % nx
+    for (const next of [p > 0 && here - 1, p < nx - 1 && here + 1, here >= nx && here - nx, here < nx * (ny - 1) && here + nx]) {
+      if (next === false || grid[next]) continue
+      grid[next] = 2
+      stack.push(next)
+    }
+  }
+  const indoors = (point) => {
+    const [p, q] = at(point)
+    return p >= 0 && q >= 0 && p < nx && q < ny && grid[q * nx + p] === 0
+  }
+  return Object.assign(indoors, { cell })
 }
 
 // Segments [[x, y], [x, y]] as a graph, their ends joined where they meet to

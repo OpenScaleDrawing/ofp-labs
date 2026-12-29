@@ -86,6 +86,11 @@ export const KINDS = {
     role: 'item', type: 'deskChair', box: ['at', 330, 370, 660, 660], source: 'ext-architecture/src/furniture.ts',
     params: [],
   },
+  // OFP has no column or post: one is an item of type "other" that says so.
+  'arch.column': { label: 'Column',
+    role: 'item', type: 'other', box: ['centre', 'width', 'depth'], height: 'height', source: 'ext-architecture/src/column.ts',
+    params: [str('shape', 'Rectangular', ['Rectangular', 'Round']), num('width', 300), num('depth', 300), num('diameter', 300), num('height', 2500)],
+  },
   'arch.bedside': { label: 'Bedside table',
     role: 'item', type: 'bedsideTable', box: ['corner', 'width', 'depth'], height: 'height', source: 'ext-architecture/src/bedroom.ts',
     params: [num('width', 450), num('depth', 400), num('height', 550), num('drawers', 1)],
@@ -226,6 +231,7 @@ export const KINDS = {
 // The OFP item type each kind is written as, where it depends on its props.
 export function itemTypeOf(kind, props) {
   if (kind === 'arch.sofa' && props.seats === 2) return 'twoSeatSofa'
+  if (kind === 'furn.tv' && props.foot) return 'tvStand'
   return KINDS[kind]?.type ?? 'other'
 }
 
@@ -261,6 +267,7 @@ export const ITEM_KINDS = {
   sideboard: { kind: 'arch.sideboard' },
   tvUnit: { kind: 'arch.sideboard' },
   tv: { kind: 'furn.tv' },
+  tvStand: { kind: 'furn.tv', props: { foot: true } },
   basin: { kind: 'arch.washbasin' },
   toilet: { kind: 'arch.toilet' },
   showerTray: { kind: 'arch.showertray' },
@@ -285,7 +292,7 @@ export const MANY_TO_ONE = new Set(['kitchenIsland', 'kitchenSink', 'stovetop', 
 // A few words for an OFP item type, as a person would say it: "kingBed" is
 // "king-size bed". Types not listed are their name split into words.
 const TYPE_WORDS = {
-  kingBed: 'king-size bed', tv: 'television', tvUnit: 'TV unit', tvStand: 'TV stand', stovetop: 'hob',
+  kingBed: 'king-size bed', tv: 'television', tvUnit: 'TV unit', tvStand: 'television on a stand', stovetop: 'hob',
   kitchenSink: 'kitchen sink', fridgeFreezer: 'fridge-freezer', twoSeatSofa: 'two-seat sofa', cotBed: 'cot bed',
   shelves: 'set of shelves', other: 'other item',
 }

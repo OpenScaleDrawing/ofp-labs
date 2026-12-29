@@ -111,6 +111,12 @@ export function hostOf(doc, node) {
 // across (w) and front to back (d), and the centre, all in millimetres. Null
 // for a kind the table does not size.
 export function sizeOf(kind, props) {
+  // On its foot, a television is as deep as the foot: a fifth of its width, within limits.
+  if (kind === 'furn.tv' && props?.foot) {
+    const w = props.width ?? 1230
+    const d = Math.min(300, Math.max(120, w * 0.2))
+    return { w, d, centre: { x: w / 2, y: d / 2 } }
+  }
   const row = KINDS[kind]
   if (!row?.box) return null
   const p = resolveProps(kind, props)

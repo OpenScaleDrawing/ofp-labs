@@ -177,6 +177,9 @@ not all listed per drawing; OFP → OpenCalque returns `complete: true`.
   is that of the finish it got;
 - door and window operations OpenCalque has no type for, drawn as the nearest
   (top-hung and sash windows as fixed windows, shut);
+- cabinets and wardrobes too wide for their usual number of doors, given one for
+  about each 0.6 m (OFP does not say how their fronts are divided);
+- an item of type `other` named as a post, column or pillar, drawn as a column;
 - garage doors (up-and-over and roll-up), drawn as pocket doors: a solid panel,
   shut, in the middle of the wall, marked in its `meta` so that it reads back as
   what it was. The plan also shows, dashed, where a pocket door would slide to;

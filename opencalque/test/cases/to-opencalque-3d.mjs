@@ -391,6 +391,20 @@ export default [
       equal(drawn(house({}, { leftFinish: tile, rightFinish: tile }), 'part'), 'Tile', 'both faces alike')
       equal(drawn(house({}, { material: brick, leftFinish: tile, rightFinish: plaster }), 'part'), 'Brick #a4553a', 'both indoors and different: what it is made of')
       equal(drawn(house({}, { leftFinish: tile, rightFinish: plaster }), 'part'), 'Tile', 'the same, and that is not said')
+      equal([{ leftFinish: tile }, { rightFinish: tile }].map((f) => drawn(house({}, f), 'part')), ['Tile', 'Tile'], 'one face finished, whichever it is')
+
+      // A walled garden behind the house, and a house inside a walled plot, are outdoors.
+      const rooms = [{ id: 'r1', name: 'Living', point: [1.5, 2] }, { id: 'r2', name: 'Bedroom', point: [4.5, 2] }]
+      const fences = (list) => list.map(([start, end], k) => ({ id: `fence${k}`, start, end, leftWidth: 0.1, rightWidth: 0, height: 1.8, material: brick }))
+      const outer = (list) => plan({ rooms, walls: [...[[[0, 0], [0, 4]], [[0, 4], [6, 4]], [[6, 4], [6, 0]], [[6, 0], [0, 0]]].map(([start, end], k) => ({ id: `w${k}`, start, end, leftWidth: 0.3, rightWidth: 0, leftFinish: brick, rightFinish: plaster })), ...fences(list)] })
+      for (const [what, list] of Object.entries({
+        'a walled garden': [[[0, 4], [0, 12]], [[0, 12], [6, 12]], [[6, 12], [6, 4]]],
+        'a walled plot': [[[-5, -5], [-5, 9]], [[-5, 9], [11, 9]], [[11, 9], [11, -5]], [[11, -5], [-5, -5]]],
+      })) {
+        const made = written(outer(list))
+        equal(['w0', 'w1', 'w2', 'w3'].map((id) => drawn(made, id)), Array(4).fill('Plaster #f4f4f2'), what)
+        ok(/the finish of its indoor face/.test(said(made, 'w1')), said(made, 'w1'))
+      }
       const long = house({}, { start: [3, 0], end: [3, 8], leftFinish: tile, rightFinish: plaster })
       equal(drawn(long, 'part'), 'Tile', 'a wall that runs on outside')
 

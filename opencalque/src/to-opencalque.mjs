@@ -180,7 +180,7 @@ class Writer {
       previous = { e, height }
     }
     if (sorted[0].e !== 0) this.entry('changed', sorted[0].l.id, `the lowest level is at ${sorted[0].e} m: OpenCalque always puts its lowest level at 0`)
-    this.levelOf = new Map(sorted.map(({ l, e }) => [this.levelIds.get(l.id), { e, height: l.height ?? 2.4, id: l.id, name: l.name }]))
+    this.levelOf = new Map(sorted.map(({ l, e }) => [this.levelIds.get(l.id), { e, height: l.height ?? 2.4, cut: l.cutHeight ?? 1.2, id: l.id, name: l.name }]))
     this.firstLevel = this.levelIds.get(sorted[0].l.id)
   }
 
@@ -382,7 +382,7 @@ class Writer {
     }
     Object.assign(node, { a, b })
     if (typeof w.height === 'number') node.height = mm(w.height)
-    const material = this.materialFor(w.material)
+    const material = this.materialFor(w.construction === 'open' ? w.material : this.wallFinish(w))
     if (material) node.material = material
     if (w.construction !== 'open' && w.extensions?.opencalque?.railing === 'solid') Object.assign(node, { railing: true, railingStyle: 'solid' })
     if (w.construction === 'open') {
@@ -396,9 +396,93 @@ class Writer {
         if (!glass) this.entry('changed', w.id, `an open wall (a railing or balustrade): drawn as OpenCalque's railing of posts, a metal handrail on posts with upright bars between them${w.material?.material && w.material.material !== 'metal' ? `, though the plan says it is made of ${w.material.material}` : ''}`)
       }
     }
-    if (w.leftFinish || w.rightFinish) this.entry('changed', w.id, "the finishes of the wall's faces are not converted: OpenCalque gives a wall one material")
+    if (w.construction === 'open' && (w.leftFinish || w.rightFinish)) this.entry('changed', w.id, "the finishes of the wall's faces are not converted: OpenCalque gives a wall one material")
     this.add(node)
     this.walls.set(w.id, { node, ofp: w })
+  }
+
+  // The one finish OpenCalque gives a wall, where OFP can give one to each face
+  // and say what the wall is made of besides. A plan is mostly looked at from
+  // indoors, so it is the finish seen there: a face with none of its own shows
+  // what the wall is made of. Where both faces are indoors and look different,
+  // it is what the wall is made of, or, if that is not said, the finish of the
+  // face that has one, or of the one with more of its length indoors.
+  wallFinish(w) {
+    const said = (f) => {
+      const kept = Object.fromEntries(['material', 'color'].filter((k) => isPlain(f) && typeof f[k] === 'string').map((k) => [k, f[k]]))
+      return Object.keys(kept).length ? kept : undefined
+    }
+    const [ownLeft, ownRight] = [said(w.leftFinish), said(w.rightFinish)]
+    if (!ownLeft && !ownRight) return w.material
+    const body = said(w.material)
+    const [left, right] = [ownLeft ?? body, ownRight ?? body]
+    const [inLeft, inRight] = this.indoorLengths(w)
+    const same = (f, g) => (f?.material ?? '') === (g?.material ?? '') && (f?.color ?? '').toLowerCase() === (g?.color ?? '').toLowerCase()
+    // A face with under a tenth of the other's length indoors is an outdoor one.
+    const only = inLeft > 10 * inRight ? left : inRight > 10 * inLeft ? right : null
+    const oneSided = inLeft > 10 * inRight || inRight > 10 * inLeft
+    let used = body
+    let why = 'what it is made of'
+    if (same(left, right)) [used, why] = [left, 'the finish of both its faces']
+    else if (oneSided) [used, why] = [only, 'the finish of the face in a room']
+    else if (!used && (inLeft || inRight)) {
+      if (left && right) [used, why] = [inRight > inLeft ? right : left, 'the finish of the face with more of its length indoors']
+      else [used, why] = [left ?? right, 'the finish of the one face that has one']
+    }
+    const lost = [...new Set([left, right, body].filter((f) => f && !same(f, used)).map(finishWords))]
+    if (lost.length || !same(left, right)) {
+      const drawn = used ? `drawn in ${finishWords(used)} on both sides, ${why}` : `drawn with none${oneSided ? ', as the face in a room has none' : ''}`
+      this.entry('changed', w.id, `OpenCalque gives a wall one material, so this one is ${drawn}${lost.length ? `; its ${listWords(lost)} ${lost.length === 1 ? 'is' : 'are'} left out` : ''}`)
+    }
+    return used
+  }
+
+  // How much of each face of a wall is in a room, in m: [left, right]; for a wall
+  // in no room that is listed, how much is in any space the walls close.
+  indoorLengths(w) {
+    const parent = this.parentOf(w)
+    this.indoors ??= new Map()
+    if (!this.indoors.has(parent)) {
+      const separators = (this.ofp.separators ?? []).filter((s) => isPlain(s) && isPoint(s.start) && isPoint(s.end) && this.parentOf(s) === parent).map(({ start, end }) => ({ start, end }))
+      const walls = this.wallsRound(parent)
+      // A level that starts a little higher has the rest of a split level's rooms.
+      const e = this.levelOf?.get(parent)?.e
+      const levels = new Set([parent, ...walls.map((v) => this.parentOf(v)).filter((id) => this.levelOf?.get(id)?.e > e)])
+      const rooms = (this.ofp.rooms ?? []).filter((r) => isPlain(r) && isPoint(r.point) && levels.has(this.parentOf(r))).map((r) => r.point)
+      this.indoors.set(parent, indoorsOf([...walls, ...separators], rooms))
+    }
+    const indoors = this.indoors.get(parent)
+    const [dx, dy] = [w.end[0] - w.start[0], w.end[1] - w.start[1]]
+    const long = Math.hypot(dx, dy)
+    if (!(long > 0 && long < Infinity)) return [0, 0]
+    const steps = Math.min(2000, Math.max(1, Math.round(long / indoors.cell)))
+    const along = (width, inside) => {
+      let n = 0
+      for (let k = 0; k < steps; k++) {
+        const t = (k + 0.5) / steps
+        if (inside([w.start[0] + dx * t - (dy / long) * width, w.start[1] + dy * t + (dx / long) * width])) n++
+      }
+      return (n * long) / steps
+    }
+    const off = 2 * indoors.cell
+    const faces = (inside) => [along((w.leftWidth ?? 0) + off, inside), along(-(w.rightWidth ?? 0) - off, inside)]
+    const inRooms = faces(indoors.room)
+    return inRooms[0] || inRooms[1] ? inRooms : faces(indoors.closed)
+  }
+
+  // The solid walls round a level's rooms: those that stand on it, rise past its
+  // floor from below, or cross the height its plan is drawn at from a level that
+  // starts a little higher (a split level).
+  wallsRound(parent) {
+    const level = this.levelOf?.get(parent)
+    return (this.ofp.walls ?? []).filter((w) => {
+      if (!isPlain(w) || w.construction === 'open' || !isPoint(w.start) || !isPoint(w.end)) return false
+      const own = this.parentOf(w)
+      if (own === parent) return true
+      const other = this.levelOf?.get(own)
+      if (!level || !other) return false
+      return other.e < level.e ? other.e + (typeof w.height === 'number' ? w.height : other.height) > level.e + 0.001 : other.e <= level.e + level.cut
+    })
   }
 
   room(r) {
@@ -946,6 +1030,9 @@ const OPENING_PROPERTIES = {
 const OPERATION_WORDS = { verticalSliding: 'vertical sliding (sash)', topHung: 'top-hung', bottomHung: 'bottom-hung', sideHung: 'side-hung', tiltAndTurn: 'tilt-and-turn', doubleActing: 'double-acting' }
 const operationWords = (op) => OPERATION_WORDS[op] ?? typeWords(op)
 
+// A finish as words: "plaster (#f4f4f2)".
+const finishWords = (f) => (f.material ? `${f.material}${f.color ? ` (${f.color})` : ''}` : `color ${f.color}`)
+
 // "a, b and c".
 const listWords = (words) => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
@@ -1150,6 +1237,68 @@ function inRing([x, y], ring) {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
   }
   return inside
+}
+
+// The size of the squares a level is divided into to tell indoors from outdoors,
+// in m, and how many there may be, in all and along a side; a larger level gets
+// larger ones.
+const INDOOR_CELL = 0.05
+const INDOOR_CELLS = 4e6
+const INDOOR_SIDE = 2e4
+
+const isPoint = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+
+// Whether a point is in a `room`, a space the walls and separators close that
+// holds one of the rooms' points (so not a walled garden or a balcony), and
+// whether it is in any `closed` space. Squares a wall stands in are barriers, and
+// what can be reached from outside them all is outdoors.
+function indoorsOf(walls, rooms) {
+  const width = (v) => (Number.isFinite(v) ? v : 0)
+  const quads = walls.map(({ start: [x, y], end: [u, v], ...w }) => {
+    const [leftWidth, rightWidth] = [width(w.leftWidth), width(w.rightWidth)]
+    const long = Math.hypot(u - x, v - y) || 1
+    const [nx, ny] = [-(v - y) / long, (u - x) / long]
+    return [[x + nx * leftWidth, y + ny * leftWidth], [u + nx * leftWidth, v + ny * leftWidth], [u - nx * rightWidth, v - ny * rightWidth], [x - nx * rightWidth, y - ny * rightWidth]]
+  })
+  if (!quads.length) return { cell: INDOOR_CELL, room: () => false, closed: () => false }
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const quad of quads) for (const [x, y] of quad) [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)]
+  const cell = Math.max(INDOOR_CELL, Math.sqrt(((x1 - x0) * (y1 - y0)) / INDOOR_CELLS), (x1 - x0) / INDOOR_SIDE, (y1 - y0) / INDOOR_SIDE)
+  const [nx, ny] = [Math.ceil((x1 - x0) / cell) + 4, Math.ceil((y1 - y0) / cell) + 4]
+  const at = ([x, y]) => [Math.floor((x - x0) / cell) + 2, Math.floor((y - y0) / cell) + 2]
+  const grid = new Uint8Array(nx * ny) // 1 a wall, 2 outdoors, 3 a space with a room in it
+  for (const [a, b, c, d] of quads) {
+    // Lines half a square apart, across the wall and along it, leave no gap.
+    const [long, thick] = [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(d[0] - a[0], d[1] - a[1])]
+    const [n, m] = [Math.ceil((2 * long) / cell), Math.ceil((2 * thick) / cell)]
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+      const [s, t] = [n ? i / n : 0, m ? j / m : 0]
+      const [p, q] = at([a[0] + (b[0] - a[0]) * s + (d[0] - a[0]) * t, a[1] + (b[1] - a[1]) * s + (d[1] - a[1]) * t])
+      grid[q * nx + p] = 1
+    }
+  }
+  const fill = (from, mark) => {
+    if (grid[from]) return
+    const stack = [from]
+    grid[from] = mark
+    while (stack.length) {
+      const here = stack.pop()
+      const p = here % nx
+      for (const next of [p > 0 && here - 1, p < nx - 1 && here + 1, here >= nx && here - nx, here < nx * (ny - 1) && here + nx]) {
+        if (next === false || grid[next]) continue
+        grid[next] = mark
+        stack.push(next)
+      }
+    }
+  }
+  const inGrid = ([p, q]) => p >= 0 && q >= 0 && p < nx && q < ny
+  fill(0, 2)
+  for (const room of rooms.map(at).filter(inGrid)) fill(room[1] * nx + room[0], 3)
+  const markAt = (point) => {
+    const [p, q] = at(point)
+    return inGrid([p, q]) ? grid[q * nx + p] : 2
+  }
+  return { cell, room: (point) => markAt(point) === 3, closed: (point) => markAt(point) === 0 || markAt(point) === 3 }
 }
 
 // Segments [[x, y], [x, y]] as a graph, their ends joined where they meet to

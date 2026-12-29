@@ -361,6 +361,74 @@ export default [
     },
   },
   {
+    name: "a wall whose faces have finishes gets the one seen from indoors; the report says which, and what is left out",
+    async run() {
+      const [brick, plaster, tile] = [{ material: 'brick', color: '#a4553a' }, { material: 'plaster', color: '#f4f4f2' }, { material: 'tile' }]
+      // Outer walls clockwise along their inner faces, so indoors is on the right.
+      const house = (outer, inner = {}, more = {}) => written(plan({
+        ...more,
+        walls: [
+          ...[[[0, 0], [0, 4]], [[0, 4], [6, 4]], [[6, 4], [6, 0]], [[6, 0], [0, 0]]].map(([start, end], k) => ({ id: `w${k}`, start, end, leftWidth: 0.3, rightWidth: 0, ...outer })),
+          { id: 'part', start: [3, 0], end: [3, 4], leftWidth: 0.05, rightWidth: 0.05, ...inner },
+        ],
+      }))
+      const drawn = ({ lists, doc }, id) => doc.materials?.[lists.nodes.find((n) => n.id === id).material]?.name ?? null
+      const said = ({ lists }, id) => lists.losses.filter((l) => l.startsWith(`${id}: `)).join('\n')
+
+      const inside = house({ material: brick, rightFinish: plaster })
+      equal(['w0', 'w1', 'w2', 'w3'].map((id) => drawn(inside, id)), Array(4).fill('Plaster #f4f4f2'), 'plaster inside a brick wall')
+      ok(/drawn in plaster \(#f4f4f2\) on both sides, the finish of the face in a room; its brick \(#a4553a\) is left out/.test(said(inside, 'w0')), said(inside, 'w0'))
+      await passes(inside.doc, 'finishes')
+      equal(drawn(inside, 'part'), null, 'an unfinished wall is as it was')
+      const outside = house({ material: plaster, leftFinish: brick })
+      equal(drawn(outside, 'w0'), 'Plaster #f4f4f2', 'a brick outside face: the inside shows what the wall is made of')
+      const bare = house({ leftFinish: brick })
+      equal([drawn(bare, 'w0'), /drawn with none, as the face in a room has none; its brick \(#a4553a\) is left out/.test(said(bare, 'w0'))], [null, true], 'only an outside finish')
+      const painted = house({ rightFinish: plaster })
+      equal([drawn(painted, 'w0'), /left out/.test(said(painted, 'w0'))], ['Plaster #f4f4f2', false], 'only an inside finish: nothing is left out')
+
+      // Between two rooms.
+      equal(drawn(house({}, { leftFinish: tile, rightFinish: tile }), 'part'), 'Tile', 'both faces alike')
+      equal(drawn(house({}, { material: brick, leftFinish: tile, rightFinish: plaster }), 'part'), 'Brick #a4553a', 'both indoors and different: what it is made of')
+      equal(drawn(house({}, { leftFinish: tile, rightFinish: plaster }), 'part'), 'Tile', 'the same, and that is not said')
+      equal([{ leftFinish: tile }, { rightFinish: tile }].map((f) => drawn(house({}, f), 'part')), ['Tile', 'Tile'], 'one face finished, whichever it is')
+
+      // A walled garden behind the house, and a house inside a walled plot, are outdoors.
+      const rooms = [{ id: 'r1', name: 'Living', point: [1.5, 2] }, { id: 'r2', name: 'Bedroom', point: [4.5, 2] }]
+      const fences = (list) => list.map(([start, end], k) => ({ id: `fence${k}`, start, end, leftWidth: 0.1, rightWidth: 0, height: 1.8, material: brick }))
+      const outer = (list) => plan({ rooms, walls: [...[[[0, 0], [0, 4]], [[0, 4], [6, 4]], [[6, 4], [6, 0]], [[6, 0], [0, 0]]].map(([start, end], k) => ({ id: `w${k}`, start, end, leftWidth: 0.3, rightWidth: 0, leftFinish: brick, rightFinish: plaster })), ...fences(list)] })
+      for (const [what, list] of Object.entries({
+        'a walled garden': [[[0, 4], [0, 12]], [[0, 12], [6, 12]], [[6, 12], [6, 4]]],
+        'a walled plot': [[[-5, -5], [-5, 9]], [[-5, 9], [11, 9]], [[11, 9], [11, -5]], [[11, -5], [-5, -5]]],
+      })) {
+        const made = written(outer(list))
+        equal(['w0', 'w1', 'w2', 'w3'].map((id) => drawn(made, id)), Array(4).fill('Plaster #f4f4f2'), what)
+        ok(/the finish of the face in a room/.test(said(made, 'w1')), said(made, 'w1'))
+      }
+      const long = house({}, { start: [3, 0], end: [3, 8], leftFinish: tile, rightFinish: plaster })
+      equal(drawn(long, 'part'), 'Tile', 'a wall that runs on outside')
+
+      // An end cupboard no room is listed in; one side closed by a separator; a raised part of a room.
+      const ring = [[[0, 0], [0, 4]], [[0, 4], [9, 4]], [[9, 4], [9, 0]], [[9, 0], [0, 0]]].map(([start, end], k) => ({ id: `w${k}`, level: 'main', start, end, leftWidth: 0.3, rightWidth: 0, material: brick, rightFinish: plaster }))
+      const main = { levels: [{ id: 'main', elevation: 0, height: 3 }], rooms: [{ id: 'r', level: 'main', point: [2, 2] }] }
+      const thin = (id, level, x) => ({ id, level, start: [x, 0], end: [x, 4], leftWidth: 0.05, rightWidth: 0.05, height: 2.4 })
+      for (const [what, ofp] of Object.entries({
+        'a cupboard': { ...main, walls: [...ring, thin('part', 'main', 8)] },
+        'a separator': { ...main, walls: ring.filter((w) => w.id !== 'w2'), separators: [{ id: 's', level: 'main', start: [9, 4], end: [9, 0] }] },
+        'a split level': { levels: [...main.levels, { id: 'plat', elevation: 0.6, height: 2.4 }], rooms: [...main.rooms, { id: 'p', level: 'plat', point: [7.5, 2] }], walls: [...ring, thin('step', 'plat', 6)] },
+      })) {
+        const made = written(plan(ofp))
+        const outer = ofp.walls.filter((w) => w.material).map((w) => drawn(made, w.id))
+        equal(outer, outer.map(() => 'Plaster #f4f4f2'), what)
+      }
+
+      // No enclosed space: what the wall is made of. A plan with no face finishes says nothing new.
+      const alone = written(plan({ walls: [{ id: 'w', start: [0, 0], end: [4, 0], leftWidth: 0.1, rightWidth: 0.1, material: brick, leftFinish: tile }] }))
+      equal(drawn(alone, 'w'), 'Brick #a4553a', 'a wall on its own')
+      ok(!house({ material: brick }).lists.losses.some((l) => /one material/.test(l)), 'no finishes: no line')
+    },
+  },
+  {
     // OpenCalque makes a level's floor under its walls and the spaces they
     // close, and nowhere else (document schema, "level"; core rooms.ts,
     // levelFloor).

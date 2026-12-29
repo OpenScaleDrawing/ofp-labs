@@ -29,13 +29,26 @@
   "materials": {
     "material_1": {
       "id": "material_1",
+      "name": "Colour #f2efe8",
+      "fill": "#f2efe8"
+    },
+    "material_2": {
+      "id": "material_2",
+      "name": "Tile #dfe6e9",
+      "fill": "#dfe6e9",
+      "pattern": {
+        "kind": "Tiles"
+      }
+    },
+    "material_3": {
+      "id": "material_3",
       "name": "Tile",
       "pattern": {
         "kind": "Tiles"
       }
     },
-    "material_2": {
-      "id": "material_2",
+    "material_4": {
+      "id": "material_4",
       "name": "Wood #b08a5e",
       "fill": "#b08a5e",
       "pattern": {
@@ -68,7 +81,8 @@
       "b": {
         "x": 6000,
         "y": 0
-      }
+      },
+      "material": "material_1"
     },
     "w2": {
       "id": "w2",
@@ -85,7 +99,8 @@
       "b": {
         "x": 6000,
         "y": -4000
-      }
+      },
+      "material": "material_1"
     },
     "w3": {
       "id": "w3",
@@ -102,7 +117,8 @@
       "b": {
         "x": 0,
         "y": -4000
-      }
+      },
+      "material": "material_1"
     },
     "w4": {
       "id": "w4",
@@ -119,7 +135,8 @@
       "b": {
         "x": 0,
         "y": 0
-      }
+      },
+      "material": "material_2"
     },
     "sep-1": {
       "id": "sep-1",
@@ -145,7 +162,7 @@
       "name": "Kitchen",
       "x": 1600,
       "y": -800,
-      "material": "material_1"
+      "material": "material_3"
     },
     "room-living": {
       "id": "room-living",
@@ -156,7 +173,7 @@
       "name": "Living room",
       "x": 3600,
       "y": -800,
-      "material": "material_2"
+      "material": "material_4"
     },
     "door-entry": {
       "id": "door-entry",

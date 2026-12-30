@@ -1,0 +1,12 @@
+{
+  "name": "ofp-labs-gridsnap",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Proof-of-concept converter between Gridsnap project files and Open Floor Plan files.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}

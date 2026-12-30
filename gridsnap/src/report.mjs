@@ -12,6 +12,9 @@
 
 export const APP = 'gridsnap'
 
+// A name from either format as words: "fridgeFreezer" and "bed-double".
+export const words = s => String(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/-/g, ' ').toLowerCase()
+
 export class Report {
   lines = []
   entries = []
@@ -47,15 +50,16 @@ export class Report {
 
 // One appOnly entry for each element and level that keeps data in
 // extensions.gridsnap, and one for the file's own, leaving out what only says
-// how the file was made.
-const BOOKKEEPING = ['version', 'floorModel', 'groundLevel', 'settings']
+// how the file or element was made, or is in the plan as well.
+const BOOKKEEPING = ['version', 'floorModel', 'groundLevel', 'settings', 'slabThickness', 'variant', 'swing', 'hinge', 'auto', 'labelOffset', 'orientation',
+  'anchor1', 'anchor2', 'slab', 'of', 'guard', 'box', 'partOf', 'well', 'follows']
 export function appOnlyEntries (ofp) {
   const out = []
-  const one = (ext, id, skip = []) => {
-    const keys = Object.entries(ext?.[APP] ?? {}).filter(([k, v]) => v !== undefined && v !== null && !skip.includes(k)).map(([k]) => k)
+  const one = (ext, id) => {
+    const keys = Object.entries(ext?.[APP] ?? {}).filter(([k, v]) => v !== undefined && v !== null && !BOOKKEEPING.includes(k)).map(([k]) => k)
     if (keys.length) out.push({ kind: 'appOnly', app: APP, ...(id === null ? { fileLevel: true } : { elementId: id }), text: `Gridsnap data: ${keys.join(', ')}` })
   }
-  one(ofp.extensions, null, BOOKKEEPING)
+  one(ofp.extensions, null)
   for (const list of Object.values(ofp)) {
     if (Array.isArray(list)) for (const el of list) if (typeof el?.id === 'string') one(el.extensions, el.id)
   }

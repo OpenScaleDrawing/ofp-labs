@@ -104,7 +104,7 @@ the same. A floor opening Gridsnap links to a stair keeps the link. OFP has no
 spiral: a spiral (which turns clockwise on screen going up, from a bottom step
 below its center) is written as quarter-turn winders turning right round its
 center, so its hand, start and rise are kept but it is drawn square; its size,
-core and top landing stay in the extension ("spiral written as").
+core and top landing stay in the extension .
 
 **Kept in `extensions.gridsnap` only, not drawn** (an OFP reader keeps them; the
 renderer does not draw them). From the generated inventory in `out/SUMMARY.md`:
@@ -112,7 +112,7 @@ renderer does not draw them). From the generated inventory in `out/SUMMARY.md`:
 | Gridsnap element | Keys |
 |---|---|
 | file | `appearances` (the material library), `elevationDims`, `finishPalette`, `layers`, `optionName`, `savedViews` |
-| floor | `ceilings`, `finishAreas`, `floorLayouts`, `roofs`, `sketches`, `slabs`, `terraces`, `wallCuts` (reported as "kept in extension only") |
+| floor | `ceilings`, `finishAreas`, `floorLayouts`, `roofs`, `sketches`, `slabs`, `terraces`, `wallCuts` (reported as "kept for Gridsnap only") |
 | wall | `appearance` (face finishes), `glazing` (curtain wall detail) |
 | door | `casing`, `faceAlign`, `finishes`, `frameDepth`, `frosted`, `glassFull`, `material`, `open`, `sill`, `tint` |
 | window | `cillInside`, `cillOutside`, `division`, `faceAlign`, `finishes`, `frosted`, `material`, `tint` |
@@ -141,10 +141,10 @@ placed where its point on the arc projects onto the straight wall.
 
 - A room outline that doubles back on itself (Gridsnap writes a spike in 2
   areas of one sample) is cleaned so it passes OFP's ring check; Gridsnap's own
-  points go in the extension ("outline cleaned").
+  points go in the extension ("outline tidied").
 - Files older than version 14 are read with version 14's field names; what
   `t`, `swing` and `hinge` meant before Gridsnap migrates them is unverified
-  ("meaning of t, swing, hinge unverified").
+  (reported as "an old Gridsnap file").
 
 ### OFP → Gridsnap
 
@@ -177,8 +177,7 @@ Reported per file, as the conversion meets them:
   example apartment has four with shared edges and no wall between).
 - **`auto`** (Gridsnap's "outline follows the walls"): written `true` on a
   room that walls alone enclose, and left out where a separator bounds it,
-  since Gridsnap has no separators ("not bounded by walls alone; written
-  without auto"). Gridsnap regenerates a room's outline from its walls when a
+  since Gridsnap has no separators ("not bounded by walls alone"). Gridsnap regenerates a room's outline from its walls when a
   wall is moved and released; in example 02 both rooms, bounded only by a
   separator, survive that and keep their names (checked by Diarmid). A room
   that came from Gridsnap keeps its own `auto`, or its absence.
@@ -255,9 +254,9 @@ of this converter from before it was published here.
 
 | File | Version opened | Result | Changed since? |
 |---|---|---|---|
-| `from-ofp/01-single-room.gridsnap.json` | ca37614 (and earlier, the analysis prototype's version) | "Looks good". Earlier, on the prototype's version: opens cleanly; walls join cleanly; the door is on the bottom wall near the left, hinged on its left jamb, opening into the room; "Bedroom 12.0 sqm"; the outline recomputes when a moved wall is released | No |
+| `from-ofp/01-single-room.gridsnap.json` | ca37614 (and earlier, an earlier version's) | "Looks good". Earlier, on an earlier version: opens cleanly; walls join cleanly; the door is on the bottom wall near the left, hinged on its left jamb, opening into the room; "Bedroom 12.0 sqm"; the outline recomputes when a moved wall is released | No |
 | `from-ofp/02-open-plan-flat.gridsnap.json` | d8d513c, 2026-12-18 (and ca37614, 5f7a674) | "Both 02 files look good": the rooms meet on the separator line with no gap. At ca37614 there was "a 20mm gap between the two room zones", since fixed. Earlier: Kitchen and Living room named, one level; both survive outline regeneration; the radiator, as a towel rail, runs along its wall | No |
-| `from-ofp/03-two-level-house.gridsnap.json` | ca37614 (and 5f7a674) | "Looks good": one named room on each level, with the stair, the floor opening and both balustrade pieces (written as solid 900 mm walls). The 1st floor at +2.65 m was checked on the prototype's version | No |
+| `from-ofp/03-two-level-house.gridsnap.json` | ca37614 (and 5f7a674) | "Looks good": one named room on each level, with the stair, the floor opening and both balustrade pieces (written as solid 900 mm walls). The 1st floor at +2.65 m was checked on an earlier version | No |
 | `from-ofp/04-basic-shed-base.gridsnap.json` | Never | — | Not worth showing: its shapes, compass and scale bar are lost |
 
 **Gridsnap → OFP: plans drawn in Gridsnap to test the readings.** Diarmid

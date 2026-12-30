@@ -124,7 +124,7 @@ async function main (argv) {
     const g1 = toGridsnap(example('01-single-room.json'))
     const twoPane = example('01-single-room.json').openings.find(o => o.kind === 'window' && o.leaves === 2)
     const win = twoPane && g1.out.floors[0].windows.find(w => w.width === Math.round(twoPane.width * 1000))
-    const kind = r2.some(l => /radiator-1: type radiator written as kind/.test(l))
+    const kind = r2.some(l => /radiator-1: radiator written as a Gridsnap towel rail/.test(l))
     const rail = toGridsnap(example('02-open-plan-flat.json')).out.floors[0].furniture.find(f => f.width === 1000 && f.depth === 100)?.kind
     return [kind && rail === 'towel-rail' && (!twoPane || win?.division === 'v2'), `kind reported ${kind}; radiator kind ${rail}; two-pane window division ${win?.division}`]
   })
@@ -752,6 +752,29 @@ async function main (argv) {
     return [!bad.length, bad.join('; ') || 'as drawn, and with a wall turned round']
   })
 
+  test('a wall bent only slightly, or bowed in short pieces, bounds its room at its face', () => {
+    const bad = []
+    const bow = n => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (0.25 + 0.5 * i / n); return [3 + 2 * Math.cos(a), 2 * Math.sin(Math.PI / 4) - 2 * Math.sin(a)] })
+    for (const [name, front] of [['5 degrees', [[3, -3 * Math.tan(Math.PI / 36)]]], ['14 degrees', [[3, -3 * Math.tan(14 * Math.PI / 180)]]], ['a bow of 16', bow(16)]]) {
+      const pts = [[6, 0], ...front, [0, 0], [0, 4], [6, 4]]
+      const walls = pts.map((p, i) => ({ id: `w${i}`, start: p, end: pts[(i + 1) % pts.length], leftWidth: 0.3, rightWidth: 0, connections: [{ at: 'end', to: `w${(i + 1) % pts.length}`, toEnd: 'start' }] }))
+      const o = roomOutline(plan(walls, []), { id: 'r', point: [3, 2] }), want = ringArea(pts)
+      if (o.open || Math.abs(ringArea(o.polygon) - want) > 0.05) bad.push(`${name}: ${o.open ? 'open' : ringArea(o.polygon).toFixed(3)} m² (want ${want.toFixed(3)})`)
+    }
+    return [!bad.length, bad.join('; ') || 'three fronts']
+  })
+
+  test('a level too far across to draw leaves its rooms as names, and does not fail', () => {
+    const doc = plan([...box(4, 4), wall('far', [90000, 0], [90001, 0])], [{ id: 'r', name: 'Den', point: [1, 1] }])
+    const r = ofpToGridsnap(doc)
+    return [r.gridsnap.floors[0].labels[0]?.text === 'Den' && r.entries.some(e => e.elementId === 'r' && /too far across/.test(e.text)), JSON.stringify(r.entries.map(e => e.text))]
+  })
+
+  test('levels that state no height give a report with no hole in it', () => {
+    const r = ofpToGridsnap({ openfloorplan: '0.0.1', levels: [{ id: 'a' }, { id: 'b', elevation: 2.4 }], walls: [] })
+    return [r.entries.length > 0 && !r.entries.some(e => /undefined|NaN/.test(e.text)), JSON.stringify(r.entries.map(e => e.text))]
+  })
+
   const names = readdirSync(join(dir, 'examples')).filter(n => n.endsWith('.json'))
   const plain = () => ({ version: 45, projectName: 'P', floors: [{ id: 'g', name: 'G', level: 0, defaultWallHeight: 2700, slabThickness: 200, walls: [{ id: 1, type: 'wall', x1: 0, y1: 0, x2: 4000, y2: 0, thickness: 100, bulge: 0.2 }], furniture: [{ id: 3, type: 'furniture', kind: 'sofa', x: 900, y: 900, width: 1800, depth: 800, rotation: 0 }], roofs: [{ id: 9 }], underlay: { src: 'data:image/png;base64,AA' } }] })
 
@@ -775,7 +798,7 @@ async function main (argv) {
     const has = (kind, id, re) => r.entries.some(e => e.kind === kind && e.elementId === id && re.test(e.text))
     if (!has('changed', '1', /^curved/)) bad.push('the curved wall is not a changed entry on wall 1')
     if (!has('appOnly', 'level-g', /roofs/)) bad.push('the roof is not an appOnly entry on its level')
-    if (!has('lost', 'level-g', /background image/)) bad.push('the background image is not a lost entry on its level')
+    if (!has('changed', 'level-g', /background image/)) bad.push('the background image is not a changed entry on its level')
     return [!bad.length, bad.slice(0, 5).join('; ') || `${n} entries`]
   })
 
@@ -788,7 +811,8 @@ async function main (argv) {
 
   test('what is not a Gridsnap plan is refused; a plan whose floor leaves out empty lists is read', () => {
     const bad = []
-    for (const v of [null, 1, 'x', [], {}, { floors: {} }, { floors: [] }, { floors: [null] }, { floors: [{ walls: 3 }] }, { floors: [{ walls: [null] }] }]) {
+    for (const v of [null, 1, 'x', [], {}, { floors: {} }, { floors: [] }, { floors: [null] }, { floors: [{ walls: 3 }] }, { floors: [{ walls: [null] }] },
+      ...[{ level: undefined }, { stairs: [null] }, { areas: [{ id: 5 }] }, { floorOpenings: [{ id: 5, points: [null] }] }, { walls: [{ id: 1, x1: 0, y1: 0, x2: 1, y2: 0 }] }].map(more => ({ version: 30, floors: [{ ...plain().floors[0], ...more }] }))]) {
       try { gridsnapToOfp(v); bad.push(`read ${JSON.stringify(v)}`) } catch (e) { if (!(e instanceof Refused)) bad.push(`${JSON.stringify(v)}: ${e.message}`) }
     }
     const input = plain(), before = JSON.stringify(input), r = gridsnapToOfp(input)

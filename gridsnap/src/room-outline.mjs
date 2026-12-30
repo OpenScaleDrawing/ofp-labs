@@ -16,6 +16,7 @@ import { isRailing } from './railing.mjs'
 
 export const CELL = 0.01
 const MARGIN = 0.5
+const MAX_CELLS = 1e8 // a level 100 m by 100 m
 
 const WALL = 1, SEPARATOR = 2, RAILING = 3
 
@@ -26,18 +27,28 @@ function connectedEnds (el, all) {
   return ends
 }
 
-// For each end of wall w joined at a corner, how far to extend it past its end:
+// Every corner of every wall: wall id -> [[which of its ends, the other wall,
+// which of the other's ends]...].
+function cornersOf (walls) {
+  const byId = new Map(walls.map(x => [x.id, x])), out = new Map(walls.map(x => [x.id, []]))
+  for (const w of walls) {
+    for (const c of w.connections ?? []) {
+      if (!c.toEnd || !byId.has(c.to)) continue
+      out.get(w.id).push([c.at, byId.get(c.to), c.toEnd])
+      out.get(c.to).push([c.toEnd, w, c.at])
+    }
+  }
+  return out
+}
+
+// For each end of wall w joined at a corner (`met`, from cornersOf), how far to extend it past its end:
 // the other wall's larger side width, lengthened as the angle between the two
 // narrows (capped at four times, for near-parallel walls).
-function cornerExtensions (w, walls) {
-  const byId = new Map(walls.map(x => [x.id, x]))
+function cornerExtensions (w, met) {
   const ext = { start: 0, end: 0 }
-  const corners = []
-  for (const c of w.connections ?? []) if (c.toEnd && byId.has(c.to)) corners.push([c.at, byId.get(c.to)])
-  for (const o of walls) for (const c of o.connections ?? []) if (c.to === w.id && c.toEnd) corners.push([c.toEnd, o])
   const dir = x => { const dx = x.end[0] - x.start[0], dy = x.end[1] - x.start[1], L = Math.hypot(dx, dy); return L ? [dx / L, dy / L] : [1, 0] }
   const d = dir(w)
-  for (const [at, o] of corners) {
+  for (const [at, o] of met) {
     const e = dir(o)
     const sin = Math.abs(d[0] * e[1] - d[1] * e[0])
     const need = Math.max(o.leftWidth ?? 0, o.rightWidth ?? 0) / Math.max(sin, 0.25)
@@ -51,10 +62,8 @@ function cornerExtensions (w, walls) {
 // with null for an end that has no such corner. Lengthening the wall squarely
 // instead would push its end into the room on the inside of an angled corner, as
 // at a bay window whose walls have all their width on one side.
-function cornerCuts (w, walls) {
-  const cuts = { start: null, end: null }, byId = new Map(walls.map(x => [x.id, x])), met = { start: [], end: [] }
-  for (const c of w.connections ?? []) if (c.toEnd && byId.has(c.to)) met[c.at]?.push([byId.get(c.to), c.toEnd])
-  for (const o of walls) for (const c of o.connections ?? []) if (c.to === w.id && c.toEnd) met[c.toEnd]?.push([o, c.at])
+function cornerCuts (w, corners) {
+  const cuts = { start: null, end: null }
   const faces = x => {
     const dx = x.end[0] - x.start[0], dy = x.end[1] - x.start[1], L = Math.hypot(dx, dy)
     if (!L) return null
@@ -64,13 +73,17 @@ function cornerCuts (w, walls) {
   const me = faces(w)
   if (!me) return cuts
   for (const at of ['start', 'end']) {
-    if (new Set(met[at].map(([o]) => o.id)).size !== 1) continue
-    const [o, oAt] = met[at][0], it = faces(o)
-    // Too near parallel, straight on or doubling back, for the faces to meet close by.
-    if (!it || Math.abs(me.d[0] * it.d[1] - me.d[1] * it.d[0]) < 0.25) continue
+    const met = corners.filter(c => c[0] === at)
+    if (new Set(met.map(([, o]) => o.id)).size !== 1) continue
+    const [, o, oAt] = met[0], it = faces(o)
+    if (!it) continue
     // End to start, left runs on into left; end to end, left into the other's right.
     const same = at !== oAt
-    cuts[at] = [lineIntersect(me.left, me.d, same ? it.left : it.right, it.d), lineIntersect(me.right, me.d, same ? it.right : it.left, it.d)]
+    const cut = [lineIntersect(me.left, me.d, same ? it.left : it.right, it.d), lineIntersect(me.right, me.d, same ? it.right : it.left, it.d)]
+    // Walls straight on, or doubling back, or of unequal widths and nearly straight
+    // on, have faces that meet far off or nowhere.
+    const near = 4 * Math.max(w.leftWidth ?? 0, w.rightWidth ?? 0, o.leftWidth ?? 0, o.rightWidth ?? 0)
+    if (cut.every(p => p && Math.hypot(p[0] - w[at][0], p[1] - w[at][1]) <= near + 1e-9)) cuts[at] = cut
   }
   // A wall shorter than its cuts would turn inside out: leave it to be extended.
   const along = p => (p[0] - w.start[0]) * me.d[0] + (p[1] - w.start[1]) * me.d[1], L = along(w.end)
@@ -109,17 +122,27 @@ export function wallsThrough (ofp, levelId) {
 // Builds the raster for one level: its walls, its separators and the walls that
 // rise through it from below, or only those `of` names (`solid`: its walls less
 // its railings, which Gridsnap keeps apart from walls).
-export function rasterise (ofp, levelId, of = ['walls', 'separators', 'through']) {
+// Returns null for no walls, and { tooLarge: true } for a level too far across to
+// draw. `drawn` keeps what one conversion has drawn, so each is drawn once.
+export function rasterise (ofp, levelId, of = ['walls', 'separators', 'through'], drawn) {
+  const key = JSON.stringify([levelId ?? null, of])
+  if (!drawn) return draw(ofp, levelId, of)
+  if (!drawn.has(key)) drawn.set(key, draw(ofp, levelId, of))
+  return drawn.get(key)
+}
+
+function draw (ofp, levelId, of) {
   const first = ofp.levels?.[0]?.id
   const on = el => (el.level ?? first) === levelId
   const walls = [...(of.includes('walls') ? (ofp.walls ?? []).filter(on) : []), ...(of.includes('solid') ? (ofp.walls ?? []).filter(w => on(w) && !isRailing(w, ofp.openings ?? [])) : []), ...(of.includes('through') ? wallsThrough(ofp, levelId) : [])]
   const seps = of.includes('separators') ? (ofp.separators ?? []).filter(on) : []
   const shapes = []
+  const corners = cornersOf(ofp.walls ?? [])
   for (const w of walls) {
-    const ext = cornerExtensions(w, ofp.walls ?? [])
+    const met = corners.get(w.id), ext = cornerExtensions(w, met)
     const q = quad(w.start, w.end, w.leftWidth ?? 0, w.rightWidth ?? 0, ext.start, ext.end)
     if (!q) continue
-    const cut = cornerCuts(w, ofp.walls ?? [])
+    const cut = cornerCuts(w, met)
     if (cut.start) [q[0], q[3]] = cut.start
     if (cut.end) [q[1], q[2]] = cut.end
     shapes.push([q, isRailing(w, ofp.openings ?? []) ? RAILING : WALL])
@@ -134,6 +157,7 @@ export function rasterise (ofp, levelId, of = ['walls', 'separators', 'through']
   for (const [q] of shapes) for (const p of q) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]) }
   const ox = Math.floor((x0 - MARGIN) / CELL) * CELL, oy = Math.floor((y0 - MARGIN) / CELL) * CELL
   const nx = Math.ceil((x1 + MARGIN - ox) / CELL), ny = Math.ceil((y1 + MARGIN - oy) / CELL)
+  if (!(nx * ny <= MAX_CELLS)) return { tooLarge: true }
   const cells = new Uint8Array(nx * ny)
   for (const [q, kind] of shapes) {
     const xs = q.map(p => p[0]), ys = q.map(p => p[1])
@@ -169,7 +193,7 @@ export function flood (raster, point) {
   const filled = new Uint8Array(nx * ny)
   if (i < 0 || j < 0 || i >= nx || j >= ny) return { open: true, filled, count: 0, bySeparator: false }
   if (cells[j * nx + i]) return { open: true, inWall: true, filled, count: 0, bySeparator: false }
-  const queue = new Int32Array(nx * ny)
+  const queue = raster.queue ??= new Int32Array(nx * ny)
   let head = 0, tail = 0, open = false, bySeparator = false, byRailing = false
   filled[j * nx + i] = 1; queue[tail++] = j * nx + i
   while (head < tail) {
@@ -288,10 +312,11 @@ function snapToSeparators (ring, seps) {
 // The outline of `room`: { open: true } when its walls do not close around its
 // point (inWall: true when the point lies in a wall or separator), else { open: false, polygon: [[x, y]...] (anticlockwise), area,
 // bySeparator, ownWalls (whether the walls of its own level alone enclose it), holes }.
-export function roomOutline (ofp, room) {
+export function roomOutline (ofp, room, drawn) {
   const level = room.level ?? ofp.levels?.[0]?.id
-  const raster = rasterise(ofp, level)
+  const raster = rasterise(ofp, level, undefined, drawn)
   if (!raster) return { open: true }
+  if (raster.tooLarge) return { open: true, tooLarge: true }
   const f = flood(raster, room.point)
   if (f.open) return { open: true, inWall: !!f.inWall }
   const { outer, holes } = trace(raster, f.filled)
@@ -300,12 +325,12 @@ export function roomOutline (ofp, room) {
   const seps = (ofp.separators ?? []).filter(s => (s.level ?? first) === level)
   const ring = snapToSeparators(traced, seps)
     .map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000])
-  return { open: false, polygon: ring, area: f.count * CELL * CELL, bySeparator: f.bySeparator, byRailing: f.byRailing, ownWalls: enclosedByOwnWalls(ofp, level, room.point), holes }
+  return { open: false, polygon: ring, area: f.count * CELL * CELL, bySeparator: f.bySeparator, byRailing: f.byRailing, ownWalls: enclosedByOwnWalls(ofp, level, room.point, drawn), holes }
 }
 
-function enclosedByOwnWalls (ofp, level, point) {
-  const raster = rasterise(ofp, level, ['solid'])
-  return !!raster && !flood(raster, point).open
+function enclosedByOwnWalls (ofp, level, point, drawn) {
+  const raster = rasterise(ofp, level, ['solid'], drawn)
+  return !!raster && !raster.tooLarge && !flood(raster, point).open
 }
 
 const insideRing = (p, r) => {
@@ -328,31 +353,31 @@ function pointIn (ring) {
 // null when its own walls enclose them all, else { polygons, walls, bare }: the
 // floors to draw, whether the storey's wall loops need theirs too, and the rooms
 // left with no floor.
-export function drawnFloor (ofp, levelId) {
+export function drawnFloor (ofp, levelId, drawn) {
   const first = ofp.levels?.[0]?.id
   const rooms = (ofp.rooms ?? []).filter(r => (r.level ?? first) === levelId && r.point)
   const me = ofp.levels?.find(l => l.id === levelId)
   // A level that states its floor's outer edge has exactly that floor.
   if (me?.footprint) return { polygons: [me.footprint], bare: [], walls: false }
-  const out = rooms.filter(r => !enclosedByOwnWalls(ofp, levelId, r.point))
+  const out = rooms.filter(r => !enclosedByOwnWalls(ofp, levelId, r.point, drawn))
   const lowest = Math.min(...(ofp.levels ?? []).map(l => l.elevation ?? 0))
   const outside = !me || (me.elevation ?? 0) <= lowest ? [] : (ofp.areas ?? []).filter(a => {
     if ((a.level ?? first) !== levelId || !a.polygon?.outer) return false
     const p = pointIn(a.polygon.outer)
-    return p && !enclosedByOwnWalls(ofp, levelId, p)
+    return p && !enclosedByOwnWalls(ofp, levelId, p, drawn)
   })
   if (!out.length && !outside.length) return null
   const polygons = [], bare = []
-  const through = rasterise(ofp, levelId, ['through'])
+  const through = rasterise(ofp, levelId, ['through'], drawn)
   for (const r of out) {
     if (polygons.some(p => insideRing(r.point, p))) continue
-    const f = through && flood(through, r.point)
+    const f = through && !through.tooLarge && flood(through, r.point)
     if (f && !f.open) {
       const { outer } = trace(through, f.filled)
       polygons.push(simplifyRing(outer.map(([i, j]) => [through.ox + i * CELL, through.oy + j * CELL]), SIMPLIFY).map(p => p.map(v => Math.round(v * 10000) / 10000)))
       continue
     }
-    const o = roomOutline(ofp, r)
+    const o = roomOutline(ofp, r, drawn)
     const stored = r.derived?.polygon?.outer
     if (!o.open) polygons.push(o.polygon); else if (stored) polygons.push(stored); else bare.push(r.id)
   }

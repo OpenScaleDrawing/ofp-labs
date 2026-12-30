@@ -58,7 +58,7 @@ export function unconsumed (kind, el, name, report) {
   for (const [k, v] of Object.entries(el)) {
     if (consumed.includes(k) || isEmptyList(v) || v === null) continue
     if (leftOut.includes(k)) {
-      report.lost(name, `its background image left out`)
+      report.changed(name, `its background image left out`)
       continue
     }
     if (isDataUrl(v)) { report.changed(name, `${k}, an embedded image, left out`); continue }

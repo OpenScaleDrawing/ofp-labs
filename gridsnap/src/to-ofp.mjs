@@ -59,6 +59,8 @@ export function toOfp (gs, { ringIssues } = {}) {
       extensions: { gridsnap: { slabThickness: f.slabThickness, ...unconsumed('floor', f, `floor ${fi}`, report) } }
     })
     const walls = new Map(f.walls.map(w => [w.id, w]))
+    // Where each wall can be met: its box, with room for half its thickness.
+    const boxes = f.walls.map(v => { const m = v.thickness / 2 + 5; return [Math.min(v.x1, v.x2) - m, Math.max(v.x1, v.x2) + m, Math.min(v.y1, v.y2) - m, Math.max(v.y1, v.y2) + m] })
     for (const w of f.walls) {
       if (w.bulge) {
         // bulge = tan(sweep / 4), as in DXF. A negative bulge bows to the left of
@@ -71,11 +73,12 @@ export function toOfp (gs, { ringIssues } = {}) {
       if (w.height) o.height = r4(w.height / 1000)
       const conns = []
       for (const [at, x, y] of [['start', w.x1, w.y1], ['end', w.x2, w.y2]]) {
-        for (const v of f.walls) {
-          if (v === w) continue
+        for (let vi = 0; vi < boxes.length; vi++) {
+          const b = boxes[vi], v = f.walls[vi]
+          if (x < b[0] || x > b[1] || y < b[2] || y > b[3] || v === w) continue
           // A corner is stated once, on the wall that comes first.
           const corner = v.x1 === x && v.y1 === y ? 'start' : v.x2 === x && v.y2 === y ? 'end' : null
-          if (corner) { if (f.walls.indexOf(w) < f.walls.indexOf(v)) conns.push({ at, to: String(v.id), toEnd: corner }) }
+          if (corner) { if (f.walls.indexOf(w) < vi) conns.push({ at, to: String(v.id), toEnd: corner }) }
           else {
             // A T-junction: Gridsnap stops the wall at the other wall's face, so
             // the end lies inside the other wall's body rather than on its line.
@@ -93,7 +96,10 @@ export function toOfp (gs, { ringIssues } = {}) {
     }
     for (const g of f.guardings ?? []) {
       const pieces = railingToOfp(g, unconsumed('guard', g, `railing ${g.id}`, report), { P, r4 })
-      if (pieces) out.walls.push(...pieces.map(w => ({ ...w, level: lid })))
+      // A railing or stair kept for Gridsnap is kept on its level.
+      if (!pieces?.length) report.called(`railing ${g.id}`, lid)
+      if (pieces && !pieces.length) report.changed(`railing ${g.id}`, 'left out: it has no length')
+      else if (pieces) out.walls.push(...pieces.map(w => ({ ...w, level: lid })))
       else {
         (out.levels.at(-1).extensions.gridsnap.guardings ??= []).push(g)
         report.appOnly(`railing ${g.id}`, `follows the edge of a floor or stair, with no line of its own; kept for Gridsnap only`)
@@ -249,7 +255,8 @@ export function toOfp (gs, { ringIssues } = {}) {
         if (named) to = named.id
         else report.changed(`stair ${st.id}`, `the level it rises to was not understood; taken as the next one up`)
       }
-      const o = stairToOfp(st, { from: lid, to }, report)
+      const before = report.entries.length, o = stairToOfp(st, { from: lid, to }, report)
+      if (!o) for (const e of report.entries.slice(before)) if (e.elementId === String(st.id)) e.elementId = lid
       if (!o) { kept.push(st); continue }
       const ext = unconsumed('stair', st, `stair ${st.id}`, report)
       // A spiral's own size, core and landing, for the way back.

@@ -8,7 +8,7 @@ import { footprint, stairToGridsnap } from './stairs.mjs'
 import { fitKitchen } from './kitchen.mjs'
 import { isRailing, railingsToGridsnap } from './railing.mjs'
 import { cornerBox, shift } from './corner.mjs'
-import { Report } from './report.mjs'
+import { Report, words } from './report.mjs'
 
 // Every list a version-14 floor carries, written empty when there is nothing for it.
 export const FLOOR_LISTS = ['walls', 'doors', 'windows', 'dimensions', 'labels', 'areas', 'furniture', 'stairs',
@@ -28,6 +28,8 @@ const NAMED = {
 // changed as lines of text and as entries (see report.mjs).
 export function toGridsnap (ofp) {
   const report = new Report()
+  report.called('level __default', null)
+  const drawn = new Map() // each level's walls, drawn once for all its rooms
   let nextId = 1
   const ids = new Map(); const gid = s => { if (!ids.has(s)) ids.set(s, nextId++); return ids.get(s) }
   const given = ofp.levels?.length ? ofp.levels : [{ id: '__default', name: 'Ground floor', elevation: 0, height: 2.4 }]
@@ -48,7 +50,7 @@ export function toGridsnap (ofp) {
       slabs[i + 1] = 200
       if (gap > 200) {
         wallHeights[i] = gap - 200
-        report.changed(`level ${levels[i].id}`, `its height of ${levels[i].height} m leaves no room for a floor under ${levels[i + 1].id}; wall height written as ${wallHeights[i]} mm, with a 200 mm floor above`)
+        report.changed(`level ${levels[i].id}`, `its height of ${levels[i].height ?? 2.4} m leaves no room for a floor under ${levels[i + 1].id}; wall height written as ${wallHeights[i]} mm, with a 200 mm floor above`)
       } else report.changed(`level ${levels[i].id}`, `only ${gap} mm below ${levels[i + 1].id}; Gridsnap cannot stack them as they are`)
     }
   }
@@ -59,6 +61,7 @@ export function toGridsnap (ofp) {
     // Stairs Gridsnap made that OFP could not hold (a spiral) come back as they were.
     for (const st of lv.extensions?.gridsnap?.stairs ?? []) {
       floor.stairs.push({ ...st, id: gid(`${lv.id}/stair/${st.id}`) })
+      report.called(`stair ${st.id}`, lv.id)
       report.info(`stair ${st.id}`, `restored from the file's Gridsnap data`)
     }
     floor.underlay = null
@@ -134,7 +137,7 @@ export function toGridsnap (ofp) {
       // null records a key Gridsnap had left out, so it is left out again.
       const had = o.extensions?.gridsnap ?? {}
       if (op === 'sliding') v.variant = 'sliding'; else if (op === 'fixed') { if (had.variant !== null) v.variant = 'fixed' }
-      else if (op !== 'sideHung') report.changed(`opening ${o.id}`, `its way of opening (${op}) written as casement`)
+      else if (op !== 'sideHung') report.changed(`opening ${o.id}`, `its way of opening (${words(op)}) written as casement`)
       const leaves = o.leaves ?? 1
       if (leaves === 2) { if (had.division !== null) v.division = 'v2' }
       else if (leaves === 3) v.division = 'v3'
@@ -170,11 +173,11 @@ export function toGridsnap (ofp) {
     // A room that began as OFP: find its outline from the walls, also to learn
     // whether walls alone bound it.
     if (fromGridsnap && !poly && !ext.points) { report.lost(`room ${r.id}`, `not converted (no outline)`); continue }
-    const found = fromGridsnap ? null : roomOutline(ofp, r)
+    const found = fromGridsnap ? null : roomOutline(ofp, r, drawn)
     if (!poly && !ext.points && found.open) {
       const p = G(r.point)
       if (r.name) fl(r.level).labels.push({ id: gid(r.id), type: 'label', text: r.name, x: p.x, y: p.y, fontSize: 100 })
-      const why = found.inWall ? 'its point lies in a wall' : 'its walls do not enclose its point'
+      const why = found.tooLarge ? 'its level is too far across to find its outline' : found.inWall ? 'its point lies in a wall' : 'its walls do not enclose its point'
       report[r.name ? 'changed' : 'lost'](`room ${r.id}`, `left out: ${why}${r.name ? '; its name written as a label' : ''}`)
       continue
     }
@@ -204,7 +207,7 @@ export function toGridsnap (ofp) {
   }
   // A plan that came from Gridsnap has its floors as Gridsnap made them.
   if (!(ofp.rooms ?? []).some(r => r.extensions?.gridsnap)) for (const lv of levels) {
-    const floor = drawnFloor(ofp, ofp.levels?.length ? lv.id : undefined)
+    const floor = drawnFloor(ofp, ofp.levels?.length ? lv.id : undefined, drawn)
     if (!floor) continue
     const slabs = fl(lv.id).slabs
     floor.polygons.forEach((p, i) => slabs.push({ id: gid(`${lv.id}/floor/${i}`), type: 'slab', boundary: { kind: 'polygon', points: p.map(G) } }))
@@ -229,11 +232,11 @@ export function toGridsnap (ofp) {
     else if (it.gs?.kind) kind = it.gs.kind
     else if (TYPE_KIND[it.type]) {
       kind = TYPE_KIND[it.type]
-      if (KIND_TYPE[kind] !== it.type) report.changed(`item ${it.id}`, `type ${it.type} written as kind ${kind}, the nearest Gridsnap has`)
+      if (KIND_TYPE[kind] !== it.type) report.changed(`item ${it.id}`, `${words(it.type)} written as a Gridsnap ${words(kind)}, the nearest it has`)
     } else {
       kind = kindFromName(it.name)
-      if (!kind) { report.lost(`item ${it.id}`, `type ${it.type}${it.name ? ` "${it.name}"` : ''} left out: Gridsnap has nothing like it`); continue }
-      report.changed(`item ${it.id}`, `type ${it.type} "${it.name}" written as kind ${kind}, from its name`)
+      if (!kind) { report.lost(`item ${it.id}`, `${words(it.type)}${it.name ? ` "${it.name}"` : ''} left out: Gridsnap has nothing like it`); continue }
+      report.changed(`item ${it.id}`, `${words(it.type)} "${it.name}" written as a Gridsnap ${words(kind)}, from its name`)
     }
     // A hosted item's stated rotation is ignored: the wall gives it one (derived.rotation).
     const deg = it.host ? (it.derived?.rotation ?? it.rotation ?? 0) : (it.rotation ?? 0)
@@ -339,7 +342,7 @@ function restoreLists (ofp, levels, floors, gid, report) {
   levels.forEach((lv, i) => {
     for (const k of LISTS) for (const e of lv.extensions?.gridsnap?.[k] ?? []) {
       const { id, ...rest } = bare(e)
-      if (namesOthers(rest)) { report.lost(`level ${lv.id}`, `${k} ${id} from Gridsnap not written back: it follows another element`); continue }
+      if (namesOthers(rest)) { report.changed(`level ${lv.id}`, `${k} ${id} from Gridsnap not written back: it follows another element`); continue }
       floors[i][k].push({ id: gid(`${lv.id}/${k}/${id}`), ...rest })
     }
   })

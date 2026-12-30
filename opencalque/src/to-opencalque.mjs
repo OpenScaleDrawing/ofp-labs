@@ -524,6 +524,7 @@ class Writer {
 
     const lost = Object.keys(OPENING_PROPERTIES).filter((k) => o[k] !== undefined)
     let glazedDoor = false
+    let risingDoor = false
     if (o.kind === 'window') {
       kind = 'arch.window'
       const { type, nearest } = windowTypeOf(o.operation)
@@ -546,10 +547,15 @@ class Writer {
       } else Object.assign(props, { type: 'Opening only', height: mm(o.height ?? 2) })
     } else {
       if (o.kind === 'gate') this.entry('changed', o.id, 'a gate: OpenCalque has no gates, so it is drawn as a door')
-      const { type, nearest } = doorTypeOf(o.operation, o.leaves ?? 1)
+      const { type, nearest, rising } = doorTypeOf(o.operation, o.leaves ?? 1)
       // A glazed one becomes a window below, and is reported there, once.
       const glazedSwing = o.glazed && (type === 'Single' || type === 'Double')
       if (nearest && !glazedSwing) this.entry('changed', o.id, `${article(`${operationWords(o.operation)} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn as a ${type === 'Double' ? 'double' : 'single'} swing door`)
+      if (rising) {
+        // `meta` says what it was, so it can be read back as that.
+        risingDoor = true
+        this.entry('changed', o.id, `${article(`${o.operation === 'rollUp' ? 'roll-up' : 'up-and-over'} ${o.kind === 'gate' ? 'gate' : 'door'}`)}: OpenCalque has no such door, so it is drawn shut, as a pocket door, whose dashed outline beside it on the plan is where one would slide to`)
+      }
       props.type = type
       props.height = mm(o.height ?? 2)
       if (o.sillHeight) props.sillHeight = mm(o.sillHeight)
@@ -583,6 +589,7 @@ class Writer {
     const kept = o.extensions?.opencalque?.kind === kind ? o.extensions.opencalque.props ?? {} : {}
     const node = { ...this.base(o, 'openings', wall.parent, 'parametric'), kind, props: { ...validProps(kind, kept, OPENING_DERIVED), ...props } }
     if (glazedDoor) node.meta = { ofp: { glazedDoor: o.kind === 'gate' ? 'gate' : 'door' } }
+    if (risingDoor) node.meta = { ofp: { risingDoor: o.operation } }
     if (!o.tags?.some((t) => t.startsWith?.('layer:'))) node.layer = wall.layer
     const at = sub(centre, place({ x: width / 2, y: 0 }, { x: 0, y: 0, rotation }))
     Object.assign(node, roundPoint(at), rotation ? { rotation } : {})
@@ -766,7 +773,7 @@ class Writer {
     const own = i.vendor === 'opencalque' && KINDS[i.catalogId]?.role === 'item'
     const spec = own
       ? { kind: i.catalogId, props: validProps(i.catalogId, i.extensions?.opencalque?.props ?? {}, new Set()) }
-      : this.tallUnits.has(i.id) ? { kind: 'arch.tallunit' } : ITEM_KINDS[i.type]
+      : this.tallUnits.has(i.id) ? { kind: 'arch.tallunit' } : isColumn(i) ? { kind: 'arch.column' } : ITEM_KINDS[i.type]
     const centre = toOcPoint(position)
     const [w, d] = [mm(i.width), mm(i.depth)]
     if (!spec) return this.box(i, parent, centre, w, d, rotation)
@@ -781,6 +788,7 @@ class Writer {
     if (row.height && typeof i.height === 'number') props[row.height] = mm(i.height)
     let z = typeof i.elevation === 'number' && i.elevation !== 0 ? mm(i.elevation) : undefined
     if (!own) z = this.fitted(i, spec.kind, props, z)
+    if (!own) setDoors(spec.kind, props)
     const size = sizeOf(spec.kind, props)
     const t = { x: 0, y: 0, rotation: angle(rotation), flipX: !!i.mirror }
     const node = { ...this.base(i, 'items', parent, 'parametric'), kind: spec.kind, props, ...roundPoint(sub(centre, place(size.centre, t))) }
@@ -818,7 +826,7 @@ class Writer {
     const frame = { x: node.x, y: node.y, rotation: node.rotation ?? 0 }
     pieces.forEach(([a, b], k) => {
       const corner = roundPoint(place({ x: a, y: 0 }, frame))
-      this.add({ ...node, ...(k === 0 ? {} : { id: this.fresh(`${i.id}-${k + 1}`) }), props: { ...node.props, width: roundTo(b - a, 0.1) }, x: corner.x, y: corner.y })
+      this.add({ ...node, ...(k === 0 ? {} : { id: this.fresh(`${i.id}-${k + 1}`) }), props: setDoors(node.kind, { ...node.props, width: roundTo(b - a, 0.1) }), x: corner.x, y: corner.y })
     })
     this.entry('changed', i.id, `the kitchen cabinet run is cut round ${units}, which ${sinks.length === 1 ? 'is a whole unit of its own' : 'are whole units of their own'}, so it is drawn as ${pieces.length === 1 ? 'one unit' : `${pieces.length} units`} beside ${sinks.length === 1 ? 'it' : 'them'}; converted back to OFP, the run comes back as ${pieces.length === 1 ? 'one cabinet' : `${pieces.length} cabinets`}`)
     if (i.finish) this.entry('changed', i.id, "the item's finish (its material or color) is not converted")
@@ -853,6 +861,8 @@ class Writer {
       if (fit?.across) this.entry('changed', i.id, `a kitchen sink turned across the kitchen cabinet run "${fit.across}" it stands in: the run cannot be cut round it, so it is drawn as before, a sink in a worktop with nothing under it, its bowls with no sides`)
       return undefined
     }
+    // One as high as its top, and as wide as a vanity unit, is one: it has a cupboard under it.
+    if (kind === 'arch.washbasin' && !(e > 0) && (i.height ?? 0) >= 0.6 && i.width >= 0.55) Object.assign(props, { below: 'Doors', feet: true })
     if (kind === 'arch.washbasin' && typeof i.elevation === 'number' && typeof i.height === 'number') {
       // OpenCalque's washbasin has its counter's top at a fixed height,
       // whatever its z, which raises the whole basin: z lifts it to the top the
@@ -992,6 +1002,19 @@ class Writer {
 // The props that come from OFP values, never from what an earlier conversion kept.
 const OPENING_DERIVED = new Set(['width', 'height', 'sillHeight', 'type', 'hinge', 'slide', 'flip', 'angle', 'panes', 'leaves', 'opened'])
 const STAIR_DERIVED = new Set(['width', 'steps', 'tread', 'before', 'gap', 'turn', 'height'])
+
+// A post or column, by its name: OFP has no type for one.
+const isColumn = (i) => i.type === 'other' && i.height > 0 && /^(post|column|pillar)\b/i.test(i.name ?? '')
+
+// A cabinet's doors, where its kind's usual number would make each over 0.9 m
+// wide: one for about each 0.6 m. OFP does not say how a cabinet's front is divided.
+function setDoors(kind, props) {
+  const doors = KINDS[kind].params?.find((p) => p.key === 'doors')
+  if (!doors || props.fronts === 'None') return props
+  delete props.doors
+  if (props.width / doors.default > 900) props.doors = Math.min(8, Math.round(props.width / 600))
+  return props
+}
 
 // How an item type sharing its kind with others is drawn, where more is to be
 // said than the kind's name.

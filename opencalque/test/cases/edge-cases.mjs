@@ -34,6 +34,59 @@ const drawing = (opening) => ({
 
 export default [
   {
+    name: 'wide cabinets get doors of a plausible width, a post is a column, and a basin down to the floor has a cupboard',
+    async run() {
+      const checks = await spec()
+      const item = (id, type, x, width, depth, height, more = {}) => ({ id, type, position: [x, 1], width, depth, height, ...more })
+      const ofp = { openfloorplan: '0.0.1', items: [
+        item('narrow', 'wallCabinet', 0, 0.6, 0.34, 0.72, { elevation: 1.48 }),
+        item('wide', 'wallCabinet', 2, 1.8, 0.34, 0.72, { elevation: 1.48 }),
+        item('run', 'kitchenCabinet', 5, 2.4, 0.6, 0.87),
+        item('wardrobe', 'wardrobe', 8, 1.2, 0.6, 2.2),
+        item('post', 'other', 10, 0.06, 0.08, 1.65, { name: 'Post' }),
+        item('poster', 'other', 11, 0.6, 0.02, 0.9, { name: 'Poster' }),
+        item('vanity', 'basin', 12, 0.8, 0.53, 0.85),
+        item('tv', 'tv', 16, 1.2, 0.06, 0.7, { elevation: 1 }),
+        item('stood', 'tvStand', 18, 1.2, 0.24, 0.76, { elevation: 0.5 }),
+        item('hung', 'basin', 14, 0.8, 0.45, 0.15, { elevation: 0.7 }),
+      ] }
+      equal(checkOfp(ofp, checks).errors, [], 'the plan is valid')
+      const { doc } = written(ofp)
+      equal(checkOpenCalque(doc, checks).errors, [], 'output passes')
+      const props = (id) => doc.nodes[id].props
+      equal(['narrow', 'wide', 'run', 'wardrobe'].map((id) => props(id).doors), [undefined, 3, 4, undefined], 'doors, where not the usual number')
+      const { kind, props: post, x, y } = doc.nodes.post
+      equal([kind, post.width, post.depth, post.height, x, y], ['arch.column', 60, 80, 1650, 10000, -1000], 'the post, about its middle')
+      equal(doc.nodes.poster.type, 'rect', 'a poster is not a post')
+      equal([props('tv').foot, props('stood').foot, doc.nodes.tv.z, doc.nodes.stood.z], [undefined, true, 1000, 500], 'a television on the wall, and one on its foot on a unit')
+      const stood = toOfp(doc).ofp.items.find((i) => i.id === 'stood')
+      equal([stood.type, stood.depth, stood.elevation, stood.position], ['tvStand', 0.24, 0.5, [18, 1]], 'the one on its foot, read back')
+      equal([props('vanity').below, props('vanity').feet, props('hung').below], ['Doors', true, undefined], 'cupboards under basins')
+      const back = toOfp(doc).ofp.items.find((i) => i.id === 'post')
+      equal([back.type, back.width, back.depth, back.height, back.position], ['other', 0.06, 0.08, 1.65, [10, 1]], 'the post, read back')
+    },
+  },
+  {
+    name: 'garage doors are written shut, as pocket doors, reported, and read back as what they were; a pocket door stays one',
+    async run() {
+      const checks = await spec()
+      for (const [operation, words] of [['verticalSliding', 'an up-and-over door'], ['rollUp', 'a roll-up door']]) {
+        const { lists, doc } = written(room([
+          { id: 'garage', wall: 'w', kind: 'door', position: 1.5, width: 2.6, height: 2.2, operation, swingSide: 'right' },
+        ]))
+        equal(doc.nodes.garage.props.type, 'Pocket', `${operation}: a panel within the wall`)
+        ok(lists.losses.some((l) => l.startsWith(`garage: ${words}: OpenCalque has no such door, so it is drawn shut`)), `${operation}: reported, got ${lists.losses.join(' | ')}`)
+        equal(checkOpenCalque(doc, checks).errors, [], `${operation}: valid OpenCalque`)
+        const { ofp } = toOfp(doc)
+        const back = ofp.openings.find((o) => o.id === 'garage')
+        equal([back.operation, back.width, back.hingeEnd], [operation, 2.6, undefined], `${operation}: read back`)
+        equal(checkOfp(ofp, checks).errors, [], `${operation}: valid OFP`)
+      }
+      const { doc } = written(room([{ id: 'pocket', wall: 'w', kind: 'door', position: 1.5, width: 0.8, operation: 'pocket' }]))
+      equal([doc.nodes.pocket.meta, toOfp(doc).ofp.openings[0].operation], [undefined, 'pocket'], 'a pocket door')
+    },
+  },
+  {
     name: 'windows OpenCalque has no type for are written shut, as fixed windows, and reported',
     async run() {
       const words = { topHung: 'a top-hung window', bottomHung: 'a bottom-hung window', pivot: 'a pivot window', verticalSliding: 'a vertical sliding (sash) window' }
